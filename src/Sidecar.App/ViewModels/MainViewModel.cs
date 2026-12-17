@@ -1,0 +1,109 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Sidecar.Core.Apps;
+using Sidecar.Core.Config;
+
+namespace Sidecar.App.ViewModels;
+
+public sealed partial class MainViewModel : ObservableObject
+{
+    private readonly SettingsStore settingsStore;
+    private readonly AppLauncher launcher;
+
+    public MainViewModel(SettingsStore settingsStore, AppLauncher launcher)
+    {
+        this.settingsStore = settingsStore;
+        this.launcher = launcher;
+        Notes = new NotesViewModel(msg => StatusMessage = msg);
+        Reload();
+    }
+
+    public ObservableCollection<GameEntry> Games { get; } = [];
+    public ObservableCollection<PageViewModel> Pages { get; } = [];
+    public ObservableCollection<AppButtonViewModel> Apps { get; } = [];
+    public NotesViewModel Notes { get; }
+
+    [ObservableProperty] private GameEntry? selectedGame;
+    [ObservableProperty] private PageViewModel? selectedPage;
+    [ObservableProperty] private string configFolder = "";
+    [ObservableProperty] private string? statusMessage;
+    [ObservableProperty] private string? gameProblems;
+
+    public bool HasGames => Games.Count > 0;
+    public bool HasNoGames => Games.Count == 0;
+    public SettingsStore SettingsStore => settingsStore;
+
+    /// <summary>Re-reads settings and every game, keeping the selected game when it still exists.</summary>
+    public void Reload(string? selectFolder = null)
+    {
+        var (settings, error) = settingsStore.Load();
+        ConfigFolder = settings.EffectiveConfigFolder;
+        if (error is not null) StatusMessage = error;
+
+        var keep = selectFolder ?? SelectedGame?.FolderName;
+        Games.Clear();
+        foreach (var game in GameLibrary.Load(ConfigFolder)) Games.Add(game);
+        OnPropertyChanged(nameof(HasGames));
+        OnPropertyChanged(nameof(HasNoGames));
+
+        var match = Games.FirstOrDefault(g => string.Equals(g.FolderName, keep, StringComparison.OrdinalIgnoreCase));
+        if (!ReferenceEquals(match, SelectedGame)) SelectedGame = match;
+        else ShowGame(match, launchAutostart: false);
+    }
+
+    partial void OnSelectedGameChanged(GameEntry? value) => ShowGame(value, launchAutostart: true);
+
+    private void ShowGame(GameEntry? game, bool launchAutostart)
+    {
+        Pages.Clear();
+        Apps.Clear();
+        GameProblems = game is { Problems.Count: > 0 } ? string.Join("\n", game.Problems) : null;
+        Notes.Show(game);
+        if (game?.Config is not { } config) { SelectedPage = null; return; }
+
+        foreach (var page in config.Pages.Where(p => GameLibrary.IsWebUrl(p.Url)))
+            Pages.Add(new PageViewModel(page.Title, new Uri(page.Url)));
+        SelectedPage = Pages.FirstOrDefault();
+        foreach (var app in config.Apps)
+            Apps.Add(new AppButtonViewModel(app, LaunchApp));
+
+        if (launchAutostart) _ = LaunchAutostartAsync(config);
+    }
+
+    private async Task LaunchAutostartAsync(GameConfig config)
+    {
+        var errors = new List<string>();
+        // Listing processes takes a moment; keep it off the UI thread.
+        var launched = await Task.Run(() => launcher.LaunchAutostart(config, (app, e) => errors.Add($"Couldn't start {app.Name}: {e.Message}")));
+        if (errors.Count > 0) StatusMessage = string.Join("  ", errors);
+        else if (launched.Count > 0) StatusMessage = "Started " + string.Join(", ", launched.Select(a => a.Name));
+    }
+
+    private void LaunchApp(AppConfig app)
+    {
+        try { launcher.Launch(app); StatusMessage = $"Started {app.Name}"; }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            StatusMessage = $"Couldn't start {app.Name}: {e.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private void DismissStatus() => StatusMessage = null;
+}
+
+public sealed partial class PageViewModel(string title, Uri url) : ObservableObject
+{
+    public string Title { get; } = string.IsNullOrWhiteSpace(title) ? url.Host : title;
+    public Uri Url { get; } = url;
+}
+
+public sealed partial class AppButtonViewModel(AppConfig app, Action<AppConfig> launch) : ObservableObject
+{
+    public string Name { get; } = string.IsNullOrWhiteSpace(app.Name) ? Path.GetFileNameWithoutExtension(app.Path) : app.Name;
+    public string ToolTip { get; } = app.Path;
+
+    [RelayCommand]
+    private void Launch() => launch(app);
+}
