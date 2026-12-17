@@ -1,0 +1,6 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Sidecar.App.Views.MainWindow"
+        Title="Sidecar" Width="1400" Height="900">
+  <TextBlock Text="Sidecar" HorizontalAlignment="Center" VerticalAlignment="Center" />
+</Window>

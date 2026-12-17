@@ -1,0 +1,8 @@
+bin/
+obj/
+*.user
+.vs/
+.idea/
+node_modules/
+*.WebView2/
+TestResults/
