@@ -85,6 +85,18 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// Saves, then lets go of the open note and the folder watcher without clearing the panel,
+    /// so the settings screens can rename or delete the game's folder. Show() picks up again.
+    /// </summary>
+    public void Detach()
+    {
+        Flush();
+        watcher?.Dispose();
+        watcher = null;
+        session = null;
+    }
+
     /// <summary>The editor's text changed by typing.</summary>
     public void OnEditorChanged(string text)
     {

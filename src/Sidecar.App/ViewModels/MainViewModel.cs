@@ -35,8 +35,11 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasNoGames => Games.Count == 0;
     public SettingsStore SettingsStore => settingsStore;
 
-    /// <summary>Re-reads settings and every game, keeping the selected game when it still exists.</summary>
-    public void Reload(string? selectFolder = null)
+    /// <summary>
+    /// Re-reads settings and every game, selecting the given folder (or keeping the current one).
+    /// Autostart apps launch only when asked: re-reading after a settings change isn't a new pick.
+    /// </summary>
+    public void Reload(string? selectFolder = null, bool launchAutostart = true)
     {
         var (settings, error) = settingsStore.Load();
         ConfigFolder = settings.EffectiveConfigFolder;
@@ -49,11 +52,18 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(HasNoGames));
 
         var match = Games.FirstOrDefault(g => string.Equals(g.FolderName, keep, StringComparison.OrdinalIgnoreCase));
-        if (!ReferenceEquals(match, SelectedGame)) SelectedGame = match;
-        else ShowGame(match, launchAutostart: false);
+        suppressAutostart = !launchAutostart;
+        try
+        {
+            if (!ReferenceEquals(match, SelectedGame)) SelectedGame = match;
+            else ShowGame(match, launchAutostart: false);
+        }
+        finally { suppressAutostart = false; }
     }
 
-    partial void OnSelectedGameChanged(GameEntry? value) => ShowGame(value, launchAutostart: true);
+    private bool suppressAutostart;
+
+    partial void OnSelectedGameChanged(GameEntry? value) => ShowGame(value, launchAutostart: !suppressAutostart);
 
     private void ShowGame(GameEntry? game, bool launchAutostart)
     {

@@ -49,12 +49,18 @@ public static class NoteFiles
 public interface IRecycleBin
 {
     void Delete(string path);
+    void DeleteFolder(string path);
 }
 
 public sealed class WindowsRecycleBin : IRecycleBin
 {
     public void Delete(string path) =>
         Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path,
+            Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+            Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+
+    public void DeleteFolder(string path) =>
+        Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(path,
             Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
             Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
 }

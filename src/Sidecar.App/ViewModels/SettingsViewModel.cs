@@ -1,0 +1,233 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Sidecar.App.Services;
+using Sidecar.Core.Config;
+using Sidecar.Core.Yaml;
+
+namespace Sidecar.App.ViewModels;
+
+/// <summary>
+/// The settings window: every setting in settings.yaml and game.yaml has an action here.
+/// Each change is written immediately; the list re-reads the files after every change.
+/// </summary>
+public sealed partial class SettingsViewModel : ObservableObject
+{
+    private readonly SettingsStore store;
+    private readonly Dictionary<string, string> renames = new(StringComparer.OrdinalIgnoreCase);
+
+    public SettingsViewModel(SettingsStore store, string? selectFolder)
+    {
+        this.store = store;
+        Reload(selectFolder);
+    }
+
+    public IDialogs? Dialogs { get; set; }
+
+    public ObservableCollection<GameEntry> Games { get; } = [];
+    public ObservableCollection<PageConfig> Pages { get; } = [];
+    public ObservableCollection<AppConfig> Apps { get; } = [];
+
+    [ObservableProperty] private string configFolder = "";
+    [ObservableProperty] private GameEntry? selectedGame;
+    [ObservableProperty] private string gameName = "";
+    [ObservableProperty] private string gameProcess = "";
+    [ObservableProperty] private PageConfig? selectedPage;
+    [ObservableProperty] private AppConfig? selectedApp;
+    [ObservableProperty] private string? error;
+
+    public bool HasSelection => SelectedGame?.Config is not null;
+    public string? SelectedProblems => SelectedGame is { Problems.Count: > 0 } g ? string.Join("\n", g.Problems) : null;
+
+    /// <summary>Where a game's folder went, following renames made in this window.</summary>
+    public string? FinalFolder(string? folder)
+    {
+        while (folder is not null && renames.TryGetValue(folder, out var next)) folder = next;
+        return folder;
+    }
+
+    private GameEditor Editor => new(ConfigFolder);
+
+    private void Reload(string? selectFolder)
+    {
+        var (settings, loadError) = store.Load();
+        if (loadError is not null) Error = loadError;
+        ConfigFolder = settings.EffectiveConfigFolder;
+        var keep = selectFolder ?? SelectedGame?.FolderName;
+        Games.Clear();
+        foreach (var game in GameLibrary.Load(ConfigFolder)) Games.Add(game);
+        SelectedGame = Games.FirstOrDefault(g => string.Equals(g.FolderName, keep, StringComparison.OrdinalIgnoreCase)) ?? Games.FirstOrDefault();
+    }
+
+    partial void OnSelectedGameChanged(GameEntry? value)
+    {
+        Pages.Clear();
+        Apps.Clear();
+        GameName = value?.Config?.Name ?? "";
+        GameProcess = value?.Config?.Process ?? "";
+        foreach (var page in value?.Config?.Pages ?? []) Pages.Add(page);
+        foreach (var app in value?.Config?.Apps ?? []) Apps.Add(app);
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(SelectedProblems));
+    }
+
+    /// <summary>Runs a change, shows any error, and re-reads the files.</summary>
+    private void Apply(Action change, string? selectFolder = null, int? selectPage = null, int? selectApp = null)
+    {
+        Error = null;
+        try { change(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or YamlPatchException or GameChangedException)
+        {
+            Error = e.Message;
+        }
+        Reload(selectFolder);
+        if (selectPage is { } p && p >= 0 && p < Pages.Count) SelectedPage = Pages[p];
+        if (selectApp is { } a && a >= 0 && a < Apps.Count) SelectedApp = Apps[a];
+    }
+
+    // ---- config folder ----
+
+    [RelayCommand]
+    private async Task ChangeConfigFolder()
+    {
+        if (Dialogs is null) return;
+        var folder = await Dialogs.PickFolder("Pick the folder that holds (or will hold) Sidecar's games");
+        if (folder is null) return;
+        Apply(() => store.SaveConfigFolder(folder));
+    }
+
+    [RelayCommand]
+    private void UseDefaultConfigFolder() => Apply(() => store.SaveConfigFolder(AppSettings.DefaultConfigFolder));
+
+    [RelayCommand]
+    private void OpenConfigFolder()
+    {
+        Directory.CreateDirectory(ConfigFolder);
+        Process.Start(new ProcessStartInfo(ConfigFolder) { UseShellExecute = true })?.Dispose();
+    }
+
+    // ---- games ----
+
+    [RelayCommand]
+    private async Task AddGame()
+    {
+        if (Dialogs is null) return;
+        var name = await Dialogs.AskText("Add game", "Game name:");
+        if (name is null) return;
+        string? folder = null;
+        Apply(() => folder = Editor.CreateGame(name));
+        if (folder is not null) Reload(folder);
+    }
+
+    [RelayCommand]
+    private async Task DeleteGame()
+    {
+        if (SelectedGame is not { } game || Dialogs is null) return;
+        if (!await Dialogs.Confirm("Delete game", $"Move \"{game.DisplayName}\" and its notes to the Recycle Bin?", "Delete")) return;
+        Apply(() => Editor.DeleteGame(game.FolderName), selectFolder: "");
+    }
+
+    [RelayCommand]
+    private void SaveName()
+    {
+        if (SelectedGame is not { } game || GameName.Trim() == game.Config?.Name) return;
+        var folder = game.FolderName;
+        Apply(() =>
+        {
+            folder = Editor.RenameGame(game.FolderName, GameName, out var problem);
+            if (folder != game.FolderName) renames[game.FolderName] = folder;
+            if (problem is not null) throw new IOException(problem);
+        }, selectFolder: null);
+        Reload(folder);
+    }
+
+    [RelayCommand]
+    private void SaveProcess()
+    {
+        if (SelectedGame is not { } game || GameProcess.Trim() == (game.Config?.Process ?? "")) return;
+        Apply(() => Editor.SetProcess(game.FolderName, GameProcess));
+    }
+
+    // ---- pages ----
+
+    [RelayCommand]
+    private async Task AddPage()
+    {
+        if (SelectedGame is not { } game || Dialogs is null) return;
+        var page = await Dialogs.EditPage(null);
+        if (page is null) return;
+        Apply(() => Editor.AddPage(game.FolderName, page), selectPage: Pages.Count);
+    }
+
+    [RelayCommand]
+    private async Task EditPage()
+    {
+        if (SelectedGame is not { } game || SelectedPage is not { } current || Dialogs is null) return;
+        var index = Pages.IndexOf(current);
+        var page = await Dialogs.EditPage(current);
+        if (page is null) return;
+        Apply(() => Editor.UpdatePage(game.FolderName, index, current, page), selectPage: index);
+    }
+
+    [RelayCommand]
+    private void RemovePage()
+    {
+        if (SelectedGame is not { } game || SelectedPage is not { } current) return;
+        var index = Pages.IndexOf(current);
+        Apply(() => Editor.RemovePage(game.FolderName, index, current), selectPage: Math.Min(index, Pages.Count - 2));
+    }
+
+    [RelayCommand] private void MovePageUp() => MovePage(-1);
+    [RelayCommand] private void MovePageDown() => MovePage(1);
+
+    private void MovePage(int delta)
+    {
+        if (SelectedGame is not { } game || SelectedPage is not { } current) return;
+        var from = Pages.IndexOf(current);
+        var to = from + delta;
+        if (to < 0 || to >= Pages.Count) return;
+        Apply(() => Editor.MovePage(game.FolderName, from, to, current), selectPage: to);
+    }
+
+    // ---- apps ----
+
+    [RelayCommand]
+    private async Task AddApp()
+    {
+        if (SelectedGame is not { } game || Dialogs is null) return;
+        var app = await Dialogs.EditApp(null);
+        if (app is null) return;
+        Apply(() => Editor.AddApp(game.FolderName, app), selectApp: Apps.Count);
+    }
+
+    [RelayCommand]
+    private async Task EditApp()
+    {
+        if (SelectedGame is not { } game || SelectedApp is not { } current || Dialogs is null) return;
+        var index = Apps.IndexOf(current);
+        var app = await Dialogs.EditApp(current);
+        if (app is null) return;
+        Apply(() => Editor.UpdateApp(game.FolderName, index, current, app), selectApp: index);
+    }
+
+    [RelayCommand]
+    private void RemoveApp()
+    {
+        if (SelectedGame is not { } game || SelectedApp is not { } current) return;
+        var index = Apps.IndexOf(current);
+        Apply(() => Editor.RemoveApp(game.FolderName, index, current), selectApp: Math.Min(index, Apps.Count - 2));
+    }
+
+    [RelayCommand] private void MoveAppUp() => MoveApp(-1);
+    [RelayCommand] private void MoveAppDown() => MoveApp(1);
+
+    private void MoveApp(int delta)
+    {
+        if (SelectedGame is not { } game || SelectedApp is not { } current) return;
+        var from = Apps.IndexOf(current);
+        var to = from + delta;
+        if (to < 0 || to >= Apps.Count) return;
+        Apply(() => Editor.MoveApp(game.FolderName, from, to, current), selectApp: to);
+    }
+}

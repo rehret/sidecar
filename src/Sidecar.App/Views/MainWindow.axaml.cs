@@ -22,8 +22,13 @@ public partial class MainWindow : Window
 
     private MainViewModel ViewModel => (MainViewModel)DataContext!;
 
-    private void OnSettingsClick(object? sender, RoutedEventArgs e)
+    private async void OnSettingsClick(object? sender, RoutedEventArgs e)
     {
-        // Settings screens arrive in the settings phase.
+        var current = ViewModel.SelectedGame?.FolderName;
+        // Let go of the open note and its folder watcher, so the game can be renamed or deleted.
+        ViewModel.Notes.Detach();
+        var settings = new SettingsViewModel(ViewModel.SettingsStore, current);
+        await new SettingsWindow { DataContext = settings }.ShowDialog(this);
+        ViewModel.Reload(selectFolder: settings.FinalFolder(current), launchAutostart: false);
     }
 }

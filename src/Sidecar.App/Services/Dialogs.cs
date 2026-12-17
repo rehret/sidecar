@@ -1,5 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Platform.Storage;
+using Sidecar.Core.Config;
 
 namespace Sidecar.App.Services;
 
@@ -11,6 +13,9 @@ public interface IDialogs
     /// <summary>Returns the index of the chosen option, or -1 when the dialog is closed.</summary>
     Task<int> Choose(string title, string message, params string[] options);
     Task Inform(string title, string message);
+    Task<PageConfig?> EditPage(PageConfig? page);
+    Task<AppConfig?> EditApp(AppConfig? app);
+    Task<string?> PickFolder(string title);
 }
 
 /// <summary>Small modal windows built in code; Avalonia has no built-in message box.</summary>
@@ -49,6 +54,81 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         window.Content = Layout(message, null, row);
         await window.ShowDialog(owner);
         return chosen;
+    }
+
+    public async Task<PageConfig?> EditPage(PageConfig? page)
+    {
+        var title = new TextBox { Text = page?.Title ?? "", PlaceholderText = "Fextralife wiki" };
+        var url = new TextBox { Text = page?.Url ?? "", PlaceholderText = "https://" };
+        var form = Form(("Title", title), ("Address", url));
+        PageConfig? result = null;
+        var window = Build(page is null ? "Add page" : "Edit page", "A web page shown as a tab.", form, [("OK", true), ("Cancel", false)], ok =>
+        {
+            if (ok) result = new PageConfig { Title = title.Text?.Trim() ?? "", Url = url.Text?.Trim() ?? "" };
+        });
+        window.Opened += (_, _) => title.Focus();
+        await window.ShowDialog(owner);
+        return result;
+    }
+
+    public async Task<AppConfig?> EditApp(AppConfig? app)
+    {
+        var name = new TextBox { Text = app?.Name ?? "" };
+        var path = new TextBox { Text = app?.Path ?? "", PlaceholderText = @"C:\Program Files\...\app.exe" };
+        var browse = new Button { Content = "Browse..." };
+        var pathRow = new DockPanel();
+        DockPanel.SetDock(browse, Dock.Right);
+        pathRow.Children.Add(browse);
+        pathRow.Children.Add(path);
+        var args = new TextBox { Text = string.Join("\n", app?.Args ?? []), AcceptsReturn = true, Height = 80, PlaceholderText = "One argument per line" };
+        var autostart = new CheckBox { Content = "Start when the game is picked", IsChecked = app?.Autostart ?? false };
+        var form = Form(("Name", name), ("Program", pathRow), ("Arguments", args), ("", autostart));
+        AppConfig? result = null;
+        var window = Build(app is null ? "Add app" : "Edit app", "A program Sidecar can start for this game.", form, [("OK", true), ("Cancel", false)], ok =>
+        {
+            if (!ok) return;
+            result = new AppConfig
+            {
+                Name = name.Text?.Trim() ?? "",
+                Path = path.Text?.Trim() ?? "",
+                Args = (args.Text ?? "").Split('\n').Select(a => a.TrimEnd('\r')).Where(a => a.Length > 0).ToList(),
+                Autostart = autostart.IsChecked == true,
+            };
+        });
+        browse.Click += async (_, _) =>
+        {
+            var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Pick a program", AllowMultiple = false });
+            if (files.FirstOrDefault()?.TryGetLocalPath() is { } picked)
+            {
+                path.Text = picked;
+                if (string.IsNullOrWhiteSpace(name.Text)) name.Text = System.IO.Path.GetFileNameWithoutExtension(picked);
+            }
+        };
+        window.Opened += (_, _) => name.Focus();
+        await window.ShowDialog(owner);
+        return result;
+    }
+
+    public async Task<string?> PickFolder(string title)
+    {
+        var folders = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
+        return folders.FirstOrDefault()?.TryGetLocalPath();
+    }
+
+    private static Control Form(params (string Label, Control Field)[] rows)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), MinWidth = 460, RowSpacing = 8, ColumnSpacing = 8 };
+        for (var i = 0; i < rows.Length; i++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var label = new TextBlock { Text = rows[i].Label, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetRow(label, i);
+            Grid.SetRow(rows[i].Field, i);
+            Grid.SetColumn(rows[i].Field, 1);
+            grid.Children.Add(label);
+            grid.Children.Add(rows[i].Field);
+        }
+        return grid;
     }
 
     public Task Inform(string title, string message) =>

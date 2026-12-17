@@ -104,6 +104,21 @@ public class NoteSessionTests
     }
 
     [Fact]
+    public void Save_refuses_when_the_folder_was_moved_away()
+    {
+        using var dir = new TempDir();
+        var folder = dir.Combine("game", "notes");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "n.md");
+        File.WriteAllText(path, "x");
+        var note = NoteSession.Open(path);
+        note.Edit("y");
+        Directory.Move(dir.Combine("game"), dir.Combine("renamed"));
+        Assert.Throws<IOException>(note.Save);
+        Assert.False(Directory.Exists(dir.Combine("game")));
+    }
+
+    [Fact]
     public void Deleted_file_is_reported()
     {
         using var dir = new TempDir();

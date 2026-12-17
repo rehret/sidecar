@@ -46,6 +46,9 @@ public sealed class NoteSession
     {
         var text = ToDisk(EditorText);
         if (text == diskText) return;
+        // A game rename moves the folder; writing here would bring the old folder back.
+        if (!Directory.Exists(System.IO.Path.GetDirectoryName(Path)))
+            throw new IOException("The note's folder no longer exists (was the game renamed or deleted?).");
         if (Equals(format.Encoding, Encoding.Latin1) && text.Any(c => c > 0xFF))
             format = format with { Encoding = new UTF8Encoding(false) };   // Latin-1 can't hold the new text
         TextFile.Write(Path, text, format);

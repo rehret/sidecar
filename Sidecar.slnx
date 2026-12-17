@@ -4,6 +4,7 @@
     <Project Path="src/Sidecar.Core/Sidecar.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Sidecar.App.Tests/Sidecar.App.Tests.csproj" />
     <Project Path="tests/Sidecar.Core.Tests/Sidecar.Core.Tests.csproj" />
   </Folder>
 </Solution>
