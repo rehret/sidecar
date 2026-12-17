@@ -1,0 +1,11 @@
+name: 'Quoted: Name'
+pages:
+  - title: "Q&A"
+    url: 'https://example.com/?a=1#top'
+  # a comment between items
+  - title: Second
+    url: https://example.com/2
+apps:
+  - name: Tool
+    path: "C:\\Tools\\tool.exe"
+    autostart: true # no trailing newline after this line

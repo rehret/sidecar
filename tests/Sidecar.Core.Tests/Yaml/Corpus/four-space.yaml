@@ -1,0 +1,13 @@
+name: Hades
+pages:
+-   title: Wiki     # unindented list, four-space content
+    url: https://hades.fandom.com
+-   title: Boons
+    url: https://example.com/boons
+apps:
+-   name: Timer
+    path: D:\Tools\timer.exe
+    args:
+    - --mode
+    - speedrun
+    autostart: true

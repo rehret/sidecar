@@ -1,0 +1,25 @@
+using Sidecar.Core.IO;
+
+namespace Sidecar.Core.Yaml;
+
+public static class YamlFile
+{
+    /// <summary>
+    /// Reads the file fresh, applies the edits, checks the result still parses, and writes it back
+    /// in its original encoding. Reading at edit time means changes made in another editor since
+    /// Sidecar loaded the file are kept, not spliced over at stale positions.
+    /// </summary>
+    public static void Edit(string path, Action<YamlPatcher> edit)
+    {
+        var (text, format) = File.Exists(path) ? TextFile.Read(path) : ("", TextFormat.Default);
+        var patcher = new YamlPatcher(text);
+        edit(patcher);
+        if (patcher.Text == text) return;
+        try { YamlTree.Parse(patcher.Text); }
+        catch (YamlDotNet.Core.YamlException e)
+        {
+            throw new YamlPatchException($"The edit would have left {Path.GetFileName(path)} invalid ({e.Message}); nothing was written.");
+        }
+        TextFile.Write(path, patcher.Text, format);
+    }
+}

@@ -1,0 +1,25 @@
+# Elden Ring: things to come back to
+name: Elden Ring   # display name
+process: eldenring.exe
+
+pages:
+  # wikis first
+  - title: Fextralife   # main wiki
+    url: https://eldenring.wiki.fextralife.com
+  - title: Map
+    url: https://mapgenie.io/elden-ring
+
+  # builds
+  - title: Builds
+    url: https://example.com/builds
+
+apps:
+  - name: Discord
+    path: C:\Users\player\AppData\Local\Discord\Update.exe
+    args: ["--processStart", "Discord.exe"]
+    autostart: true  # always want this
+  - name: Overlay
+    path: C:\Apps\overlay.exe
+    autostart: false
+
+# end of file

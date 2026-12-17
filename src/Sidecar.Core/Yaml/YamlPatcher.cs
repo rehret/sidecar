@@ -1,0 +1,248 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Sidecar.Core.Yaml;
+
+/// <summary>
+/// Edits YAML as text: each change is spliced in at the positions the parser reports,
+/// so lines it doesn't touch, comments and key order stay exactly as written.
+/// Paths are keys (string) and list indexes (int) from the root, e.g. ["apps", 0, "autostart"].
+/// Edits it can't make safely throw <see cref="YamlPatchException"/> and leave the text unchanged.
+/// </summary>
+public sealed partial class YamlPatcher(string text)
+{
+    public string Text { get; private set; } = text;
+
+    private string Newline => Text.Contains("\r\n") ? "\r\n" : "\n";
+
+    /// <summary>Sets a scalar (string, bool, number) or a list of strings, adding the key to its mapping if missing.</summary>
+    public void Set(IReadOnlyList<object> path, object value)
+    {
+        var (parent, last) = ResolveParent(path);
+        if (last is not string key) throw new YamlPatchException("Only mapping keys can be set.");
+        var rendered = YamlScalar.Render(value);
+
+        if (parent is null)
+        {
+            AppendRootLine($"{key}: {rendered}");
+            return;
+        }
+        RequireBlockMapping(parent, path);
+        var i = parent.FindKey(key);
+        if (i < 0)
+        {
+            InsertAfterContent(parent.End, $"{Indent(Column(parent.Start))}{key}: {rendered}");
+            return;
+        }
+
+        var (k, v) = parent.Entries[i];
+        if (v.Kind == YamlNodeKind.Scalar && !(v.IsPlainEmpty && v.Start == v.End))
+        {
+            Replace(v.Start, v.End, rendered);
+            return;
+        }
+        if (v.Kind == YamlNodeKind.Mapping)
+            throw new YamlPatchException($"'{key}' holds a mapping; Sidecar won't replace it with a value.");
+        // An empty value, or a sequence being replaced by a flow list: rewrite everything after the colon.
+        Replace(ColonAfter(k), v.End, " " + rendered);
+    }
+
+    /// <summary>Removes a key and its value, or an item from a list, with the lines it occupied.</summary>
+    public void Remove(IReadOnlyList<object> path)
+    {
+        var (parent, last) = ResolveParent(path);
+        if (parent is null) return;
+        if (last is string key)
+        {
+            RequireBlockMapping(parent, path);
+            var i = parent.FindKey(key);
+            if (i < 0) return;
+            var (k, v) = parent.Entries[i];
+            var lineStart = LineStart(k.Start);
+            if (!IsBlank(lineStart, k.Start))
+                throw new YamlPatchException($"'{key}' shares its line with a list dash; Sidecar won't remove it.");
+            RemoveRange(lineStart, LineEndWithBreak(v.End == v.Start ? k.End : v.End));
+            return;
+        }
+        var index = (int)last;
+        var (start, end) = ItemLines(parent, index, path);
+        RemoveRange(start, end);
+    }
+
+    /// <summary>Appends a mapping item to a list, creating the list if its key is missing or empty.</summary>
+    public void Append(IReadOnlyList<object> listPath, IReadOnlyList<KeyValuePair<string, object?>> item)
+    {
+        var (parent, last) = ResolveParent(listPath);
+        if (last is not string key) throw new YamlPatchException("Lists are found by their key.");
+
+        if (parent is null)
+        {
+            AppendRootLine($"{key}:{Newline}{ItemText(item, 2, 2)}");
+            return;
+        }
+        RequireBlockMapping(parent, listPath);
+        var keyColumn = Column(parent.Start);
+        var i = parent.FindKey(key);
+        if (i < 0)
+        {
+            InsertAfterContent(parent.End, $"{Indent(keyColumn)}{key}:{Newline}{ItemText(item, keyColumn + 2, 2)}");
+            return;
+        }
+
+        var (k, v) = parent.Entries[i];
+        switch (v)
+        {
+            case { Kind: YamlNodeKind.Scalar, IsPlainEmpty: true }:
+            case { Kind: YamlNodeKind.Sequence, IsFlow: true, Items.Count: 0 }:
+                Replace(ColonAfter(k), v.End, Newline + ItemText(item, keyColumn + 2, 2));
+                return;
+            case { Kind: YamlNodeKind.Sequence, IsFlow: false }:
+            {
+                var dash = Column(v.Start);
+                var first = v.Items[0];
+                var offset = first.Kind == YamlNodeKind.Mapping && !first.IsFlow ? Column(first.Start) - dash : 2;
+                InsertAfterContent(v.End, ItemText(item, dash, offset));
+                return;
+            }
+            default:
+                throw new YamlPatchException($"'{key}' isn't a list Sidecar can add to (only block lists, empty values and []).");
+        }
+    }
+
+    /// <summary>Moves a list item, with its lines, to a new position in the same list.</summary>
+    public void Move(IReadOnlyList<object> listPath, int from, int to)
+    {
+        if (from == to) return;
+        var list = Resolve(listPath) ?? throw new YamlPatchException("List not found.");
+        if (list.Kind != YamlNodeKind.Sequence || list.IsFlow) throw new YamlPatchException("Only block lists can be reordered.");
+        if (to < 0 || to >= list.Items.Count) throw new ArgumentOutOfRangeException(nameof(to));
+
+        var itemPath = listPath.Append(from).ToList();
+        var (parent, _) = ResolveParent(itemPath);
+        var (start, end) = ItemLines(parent!, from, itemPath);
+        var block = Text[start..end];
+        if (!block.EndsWith('\n')) block += Newline;
+        RemoveRange(start, end);
+
+        list = Resolve(listPath)!;
+        if (to < list.Items.Count)
+            Insert(LineStart(list.Items[to].Start), block);
+        else
+            InsertAfterContent(list.End, block.TrimEnd('\r', '\n'));
+    }
+
+    // ---- resolution ----
+
+    private YamlNodeInfo? Resolve(IReadOnlyList<object> path)
+    {
+        var node = YamlTree.Parse(Text).Root;
+        foreach (var segment in path)
+        {
+            if (node is null) return null;
+            node = segment switch
+            {
+                string key when node.Kind == YamlNodeKind.Mapping => node.FindKey(key) is var i and >= 0 ? node.Entries[i].Value : null,
+                int index when node.Kind == YamlNodeKind.Sequence => index >= 0 && index < node.Items.Count ? node.Items[index] : null,
+                _ => null,
+            };
+        }
+        return node;
+    }
+
+    /// <summary>The node holding the last segment, or null when the document is empty and the path is a root key.</summary>
+    private (YamlNodeInfo? Parent, object Last) ResolveParent(IReadOnlyList<object> path)
+    {
+        if (path.Count == 0) throw new ArgumentException("Empty path.");
+        var parentPath = path.Take(path.Count - 1).ToList();
+        var parent = Resolve(parentPath);
+        if (parent is null && (parentPath.Count > 0 || YamlTree.Parse(Text).Root is not null))
+            throw new YamlPatchException($"Nothing at {string.Join(".", parentPath)}.");
+        if (parent is { Kind: YamlNodeKind.Scalar, IsPlainEmpty: true } && parentPath.Count == 0) return (null, path[^1]);
+        return (parent, path[^1]);
+    }
+
+    private static void RequireBlockMapping(YamlNodeInfo node, IReadOnlyList<object> path)
+    {
+        if (node.Kind != YamlNodeKind.Mapping) throw new YamlPatchException($"Expected a mapping holding {path[^1]}.");
+        if (node.IsFlow) throw new YamlPatchException("Sidecar can't edit inline {...} mappings.");
+    }
+
+    private (int Start, int End) ItemLines(YamlNodeInfo list, int index, IReadOnlyList<object> path)
+    {
+        if (list.Kind != YamlNodeKind.Sequence) throw new YamlPatchException($"Expected a list at {path.Count - 1}.");
+        if (list.IsFlow) throw new YamlPatchException("Sidecar can't remove items from inline [...] lists.");
+        if (index < 0 || index >= list.Items.Count) throw new ArgumentOutOfRangeException(nameof(index));
+        var item = list.Items[index];
+        var lineStart = LineStart(item.Start);
+        if (!DashPrefix().IsMatch(Text[lineStart..item.Start]))
+            throw new YamlPatchException("A list item doesn't start its own line; Sidecar won't move or remove it.");
+        return (lineStart, LineEndWithBreak(item.End));
+    }
+
+    // ---- text helpers ----
+
+    private string ItemText(IReadOnlyList<KeyValuePair<string, object?>> item, int dashColumn, int contentOffset)
+    {
+        var sb = new StringBuilder();
+        var first = true;
+        foreach (var (key, value) in item)
+        {
+            if (value is null) continue;
+            if (!first) sb.Append(Newline);
+            sb.Append(first ? Indent(dashColumn) + "-" + Indent(contentOffset - 1) : Indent(dashColumn + contentOffset));
+            sb.Append(key).Append(": ").Append(YamlScalar.Render(value));
+            first = false;
+        }
+        if (first) throw new ArgumentException("An item needs at least one value.");
+        return sb.ToString();
+    }
+
+    /// <summary>Puts text on a new line right after the line holding the end of some content, ahead of any trailing comments.</summary>
+    private void InsertAfterContent(int contentEnd, string lines) => Insert(LineContentEnd(Math.Max(0, contentEnd - 1)), Newline + lines);
+
+    private void AppendRootLine(string line)
+    {
+        var prefix = Text.Length == 0 || Text.EndsWith('\n') ? "" : Newline;
+        Text = Text + prefix + line + Newline;
+    }
+
+    private int ColonAfter(YamlNodeInfo key)
+    {
+        var i = key.End;
+        while (i < Text.Length && Text[i] is ' ' or '\t') i++;
+        if (i >= Text.Length || Text[i] != ':') throw new YamlPatchException("Couldn't find the colon after a key.");
+        return i + 1;
+    }
+
+    private int LineStart(int index)
+    {
+        var nl = index == 0 ? -1 : Text.LastIndexOf('\n', index - 1);
+        return nl + 1;
+    }
+
+    private int LineContentEnd(int index)
+    {
+        var i = index;
+        while (i < Text.Length && Text[i] is not '\r' and not '\n') i++;
+        return i;
+    }
+
+    private int LineEndWithBreak(int contentEnd)
+    {
+        var i = LineContentEnd(Math.Max(0, contentEnd - 1));
+        if (i < Text.Length && Text[i] == '\r') i++;
+        if (i < Text.Length && Text[i] == '\n') i++;
+        return i;
+    }
+
+    private int Column(int index) => index - LineStart(index);
+    private bool IsBlank(int start, int end) => Text[start..end].All(c => c is ' ' or '\t');
+    private static string Indent(int n) => new(' ', Math.Max(0, n));
+
+    private void Replace(int start, int end, string with) => Text = Text[..start] + with + Text[end..];
+    private void Insert(int at, string with) => Replace(at, at, with);
+    private void RemoveRange(int start, int end) => Replace(start, end, "");
+
+    [GeneratedRegex(@"^[ \t]*-[ \t]+$")]
+    private static partial Regex DashPrefix();
+}
