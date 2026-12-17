@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Sidecar.App.ViewModels"
+             x:Class="Sidecar.App.Views.NotesPanel"
+             x:DataType="vm:NotesViewModel">
+  <DockPanel IsVisible="{Binding HasGame}">
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="4" Margin="6">
+      <TextBlock Text="Notes" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <Button Content="New" Command="{Binding NewNoteCommand}" />
+      <Button Content="Rename" Command="{Binding RenameNoteCommand}" IsEnabled="{Binding HasNotes}" />
+      <Button Content="Delete" Command="{Binding DeleteNoteCommand}" IsEnabled="{Binding HasNotes}" />
+    </StackPanel>
+    <ListBox DockPanel.Dock="Top" ItemsSource="{Binding Notes}" SelectedItem="{Binding SelectedNote}" MaxHeight="180"
+             IsVisible="{Binding HasNotes}">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:NoteItem">
+          <TextBlock Text="{Binding Title}" />
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <TextBlock DockPanel.Dock="Top" IsVisible="{Binding ShowEmptyHint}" Margin="8" TextWrapping="Wrap"
+               Text="No notes for this game yet. Use New to start one." />
+    <Panel x:Name="EditorHost" IsVisible="{Binding HasNotes}" />
+  </DockPanel>
+</UserControl>

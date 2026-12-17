@@ -1,14 +1,263 @@
+using System.Collections.ObjectModel;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Sidecar.App.Services;
 using Sidecar.Core.Config;
+using Sidecar.Core.Notes;
 
 namespace Sidecar.App.ViewModels;
 
-/// <summary>The notes panel. Filled in by the notes phase.</summary>
-public sealed partial class NotesViewModel(Action<string> report) : ObservableObject
+/// <summary>
+/// The notes panel: the game's notes, the open note, autosave, and changes other programs make.
+/// Edits save one second after typing stops, and whenever the note, the game or the window changes.
+/// </summary>
+public sealed partial class NotesViewModel : ObservableObject, IDisposable
 {
+    private readonly Action<string> report;
+    private readonly IRecycleBin recycleBin;
+    private readonly DispatcherTimer saveTimer;
+    private readonly DispatcherTimer diskTimer;
+    private FileSystemWatcher? watcher;
+    private NoteSession? session;
+    private bool resolvingConflict;
+    private bool keepSession;   // set while re-selecting the note that's already open
+
+    public NotesViewModel(Action<string> report, IRecycleBin? recycleBin = null)
+    {
+        this.report = report;
+        this.recycleBin = recycleBin ?? new WindowsRecycleBin();
+        saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        saveTimer.Tick += (_, _) => { saveTimer.Stop(); Flush(); };
+        // Coalesce bursts of file events (an editor's save is often several) into one check.
+        diskTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        diskTimer.Tick += async (_, _) => { diskTimer.Stop(); await RefreshFromDisk(); };
+    }
+
+    public IDialogs? Dialogs { get; set; }
+
+    /// <summary>Raised to put text in the editor; the bool says whether it's read-only.</summary>
+    public event Action<string, bool>? EditorLoadRequested;
+
+    public ObservableCollection<NoteItem> Notes { get; } = [];
+
     [ObservableProperty] private GameEntry? game;
+    [ObservableProperty] private NoteItem? selectedNote;
 
-    public void Show(GameEntry? entry) => Game = entry;
+    public bool HasGame => Game?.Config is not null;
+    public bool HasNotes => Notes.Count > 0;
+    public bool ShowEmptyHint => HasGame && !HasNotes;
+    public string? CurrentText => session?.EditorText;
 
-    internal void Report(string message) => report(message);
+    public void Show(GameEntry? entry)
+    {
+        Flush();
+        watcher?.Dispose();
+        watcher = null;
+        session = null;
+        Game = entry;
+        Notes.Clear();
+        if (entry?.Config is not null)
+        {
+            foreach (var path in NoteFiles.List(entry.NotesPath)) Notes.Add(new NoteItem(path));
+            Watch(entry.FolderPath);
+        }
+        NotifyListChanged();
+        SelectedNote = Notes.FirstOrDefault();
+        if (SelectedNote is null) EditorLoadRequested?.Invoke("", true);
+    }
+
+    partial void OnSelectedNoteChanged(NoteItem? oldValue, NoteItem? newValue)
+    {
+        if (keepSession) return;
+        if (session is not null && oldValue is not null && session.Path == oldValue.Path) Flush();
+        session = null;
+        if (newValue is null) { EditorLoadRequested?.Invoke("", true); return; }
+        try
+        {
+            session = NoteSession.Open(newValue.Path);
+            EditorLoadRequested?.Invoke(session.EditorText, false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            report($"Couldn't open {newValue.Title}: {e.Message}");
+            EditorLoadRequested?.Invoke("", true);
+        }
+    }
+
+    /// <summary>The editor's text changed by typing.</summary>
+    public void OnEditorChanged(string text)
+    {
+        if (session is null) return;
+        session.Edit(text);
+        saveTimer.Stop();
+        saveTimer.Start();
+    }
+
+    /// <summary>Saves any pending edit now.</summary>
+    public void Flush()
+    {
+        saveTimer.Stop();
+        if (session is null) return;
+        try { session.Save(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            report($"Couldn't save {NoteFiles.Title(session.Path)}: {e.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private async Task NewNote()
+    {
+        if (Game?.Config is null || Dialogs is null) return;
+        var title = await Dialogs.AskText("New note", "Note title:");
+        if (title is null) return;
+        try
+        {
+            Flush();
+            var path = NoteFiles.Create(Game.NotesPath, title);
+            ReloadList(selectPath: path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report($"Couldn't create the note: {e.Message}"); }
+    }
+
+    [RelayCommand]
+    private async Task RenameNote()
+    {
+        if (SelectedNote is not { } note || Dialogs is null) return;
+        var title = await Dialogs.AskText("Rename note", "New title:", note.Title);
+        if (title is null || title == note.Title) return;
+        try
+        {
+            Flush();
+            var newPath = NoteFiles.Rename(note.Path, title);
+            session?.MovedTo(newPath);
+            ReloadList(selectPath: newPath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report($"Couldn't rename the note: {e.Message}"); }
+    }
+
+    [RelayCommand]
+    private async Task DeleteNote()
+    {
+        if (SelectedNote is not { } note || Dialogs is null) return;
+        if (!await Dialogs.Confirm("Delete note", $"Move \"{note.Title}\" to the Recycle Bin?", "Delete")) return;
+        try
+        {
+            Flush();
+            session = null;
+            recycleBin.Delete(note.Path);
+            ReloadList(selectPath: null);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or OperationCanceledException) { report($"Couldn't delete the note: {e.Message}"); }
+    }
+
+    private void Watch(string gameFolder)
+    {
+        try
+        {
+            watcher = new FileSystemWatcher(gameFolder)
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
+            };
+            FileSystemEventHandler onChange = (_, _) => Dispatcher.UIThread.Post(() => { diskTimer.Stop(); diskTimer.Start(); });
+            watcher.Changed += onChange;
+            watcher.Created += onChange;
+            watcher.Deleted += onChange;
+            watcher.Renamed += (s, e) => onChange(s, e);
+            watcher.EnableRaisingEvents = true;
+        }
+        catch (Exception e) when (e is IOException or ArgumentException)
+        {
+            report($"Won't notice notes changed outside Sidecar: {e.Message}");
+        }
+    }
+
+    private async Task RefreshFromDisk()
+    {
+        if (Game is null || resolvingConflict) return;
+        if (session is not null)
+        {
+            switch (session.CheckDisk())
+            {
+                case DiskChange.Reloaded:
+                    EditorLoadRequested?.Invoke(session.EditorText, false);
+                    break;
+                case DiskChange.Conflict:
+                    await ResolveConflict(session);
+                    break;
+                case DiskChange.Deleted:
+                    session = null;
+                    break;
+            }
+        }
+        ReloadList(selectPath: SelectedNote?.Path);
+    }
+
+    private async Task ResolveConflict(NoteSession note)
+    {
+        if (Dialogs is null) return;
+        resolvingConflict = true;
+        try
+        {
+            saveTimer.Stop();
+            var choice = await Dialogs.Choose("Note changed",
+                $"\"{NoteFiles.Title(note.Path)}\" was changed outside Sidecar after you edited it here.",
+                "Keep my version", "Load the version on disk");
+            if (choice == 1)
+            {
+                note.LoadDisk();
+                EditorLoadRequested?.Invoke(note.EditorText, false);
+            }
+            else note.KeepMine();   // closing the dialog keeps what's on screen too
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report(e.Message); }
+        finally { resolvingConflict = false; }
+    }
+
+    /// <summary>Re-lists the notes, selecting the given path (or the first note) and keeping the open session when it's still selected.</summary>
+    private void ReloadList(string? selectPath)
+    {
+        if (Game is null) return;
+        var paths = NoteFiles.List(Game.NotesPath);
+        var current = SelectedNote?.Path;
+        if (paths.SequenceEqual(Notes.Select(n => n.Path)) && string.Equals(selectPath, current, StringComparison.OrdinalIgnoreCase) && (session is not null || current is null))
+            return;
+
+        Notes.Clear();
+        foreach (var path in paths) Notes.Add(new NoteItem(path));
+        NotifyListChanged();
+        var target = Notes.FirstOrDefault(n => string.Equals(n.Path, selectPath, StringComparison.OrdinalIgnoreCase)) ?? Notes.FirstOrDefault();
+        if (target is not null && session is not null && string.Equals(target.Path, session.Path, StringComparison.OrdinalIgnoreCase))
+        {
+            // Same note still open: swap the list item without reopening (and reloading) it.
+            keepSession = true;
+            try { SelectedNote = target; }
+            finally { keepSession = false; }
+        }
+        else
+        {
+            SelectedNote = null;
+            SelectedNote = target;
+        }
+    }
+
+    private void NotifyListChanged()
+    {
+        OnPropertyChanged(nameof(HasNotes));
+        OnPropertyChanged(nameof(HasGame));
+        OnPropertyChanged(nameof(ShowEmptyHint));
+    }
+
+    public void Dispose()
+    {
+        Flush();
+        watcher?.Dispose();
+    }
+}
+
+public sealed record NoteItem(string Path)
+{
+    public string Title => NoteFiles.Title(Path);
 }

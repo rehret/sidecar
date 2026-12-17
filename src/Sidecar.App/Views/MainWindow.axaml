@@ -69,7 +69,7 @@
         <c:PageHost Pages="{Binding Pages}" SelectedPage="{Binding SelectedPage}" />
       </DockPanel>
       <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
-      <Border Grid.Column="2" x:Name="NotesHost" />
+      <v:NotesPanel Grid.Column="2" DataContext="{Binding Notes}" />
     </Grid>
   </DockPanel>
 </Window>

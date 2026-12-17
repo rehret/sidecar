@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Sidecar notes</title>
+<style>
+  :root { color-scheme: light dark; }
+  html, body { margin: 0; height: 100%; font-family: "Segoe UI", sans-serif; font-size: 15px; }
+  body { background: #ffffff; color: #1f1f1f; }
+  @media (prefers-color-scheme: dark) { body { background: #1e1e1e; color: #e6e6e6; } }
+  #editor { height: 100%; }
+  .cm-editor { height: 100%; }
+  .cm-editor.cm-focused { outline: none; }
+  .cm-scroller { font-family: inherit; line-height: 1.55; padding: 8px 4px; }
+  .cm-activeLine { background: rgba(127, 127, 127, 0.08); }
+  .cm-cursor { border-left-color: currentColor; }
+</style>
+</head>
+<body>
+<div id="editor"></div>
+<script src="editor.js"></script>
+</body>
+</html>

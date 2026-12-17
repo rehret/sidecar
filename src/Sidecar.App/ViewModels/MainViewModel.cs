@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Sidecar.App.Services;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
 

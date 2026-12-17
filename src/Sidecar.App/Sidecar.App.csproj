@@ -14,6 +14,8 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
+    <!-- The notes editor page, built from editor/ (npm run build) and committed. -->
+    <Content Include="Editor\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

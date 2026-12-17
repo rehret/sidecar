@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
 using Avalonia.Interactivity;
+using Sidecar.App.Services;
 using Sidecar.App.ViewModels;
 using Sidecar.Core.Config;
 
@@ -12,7 +13,12 @@ public partial class MainWindow : Window
     public static readonly IValueConverter GameName =
         new FuncValueConverter<object?, string>(o => o is GameEntry g ? g.DisplayName : "");
 
-    public MainWindow() => InitializeComponent();
+    public MainWindow()
+    {
+        InitializeComponent();
+        Opened += (_, _) => ViewModel.Notes.Dialogs = new AvaloniaDialogs(this);
+        Closing += (_, _) => ViewModel.Notes.Dispose();
+    }
 
     private MainViewModel ViewModel => (MainViewModel)DataContext!;
 

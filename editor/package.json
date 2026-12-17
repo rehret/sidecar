@@ -1,0 +1,19 @@
+{
+  "name": "sidecar-editor",
+  "private": true,
+  "description": "The notes editor Sidecar hosts in a web view. Build output is committed to src/Sidecar.App/Editor so building Sidecar needs no Node.",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=iife --target=chrome120 --outfile=../src/Sidecar.App/Editor/editor.js"
+  },
+  "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-markdown": "6.5.3",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
+    "@lezer/highlight": "1.2.5"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
