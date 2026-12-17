@@ -43,6 +43,12 @@ public sealed partial class YamlPatcher(string text)
         }
         if (v.Kind == YamlNodeKind.Mapping)
             throw new YamlPatchException($"'{key}' holds a mapping; Sidecar won't replace it with a value.");
+        if (v is { Kind: YamlNodeKind.Sequence, IsFlow: false } && value is IEnumerable<string> strings
+            && v.Items.All(i => i.Kind == YamlNodeKind.Scalar))
+        {
+            var list = strings.ToList();
+            if (list.Count > 0) { SetBlockList(path, list); return; }
+        }
         // An empty value, or a sequence being replaced by a flow list: rewrite everything after the colon.
         Replace(ColonAfter(k), v.End, " " + rendered);
     }
@@ -94,8 +100,13 @@ public sealed partial class YamlPatcher(string text)
         {
             case { Kind: YamlNodeKind.Scalar, IsPlainEmpty: true }:
             case { Kind: YamlNodeKind.Sequence, IsFlow: true, Items.Count: 0 }:
-                Replace(ColonAfter(k), v.End, Newline + ItemText(item, keyColumn + 2, 2));
+            {
+                // Drop any "[]", then start the list on the next line, so a comment after the key stays on its line.
+                var colon = ColonAfter(k);
+                if (v.Kind == YamlNodeKind.Sequence) Replace(colon, v.End, "");
+                Insert(LineContentEnd(colon), Newline + ItemText(item, keyColumn + 2, 2));
                 return;
+            }
             case { Kind: YamlNodeKind.Sequence, IsFlow: false }:
             {
                 var dash = Column(v.Start);
@@ -129,6 +140,39 @@ public sealed partial class YamlPatcher(string text)
             Insert(LineStart(list.Items[to].Start), block);
         else
             InsertAfterContent(list.End, block.TrimEnd('\r', '\n'));
+    }
+
+    /// <summary>Edits a block list of scalars item by item, so comments on the items that stay are kept.</summary>
+    private void SetBlockList(IReadOnlyList<object> path, List<string> values)
+    {
+        for (var i = 0; ; i++)
+        {
+            var list = Resolve(path)!;
+            if (i < values.Count && i < list.Items.Count)
+            {
+                var item = list.Items[i];
+                if (item.Value != values[i]) Replace(item.Start, item.End, YamlScalar.RenderString(values[i]));
+            }
+            else if (i < values.Count)
+            {
+                var first = list.Items[0];
+                var prefix = Text[LineStart(first.Start)..first.Start];
+                if (!DashPrefix().IsMatch(prefix)) throw new YamlPatchException("A list item doesn't start its own line; Sidecar won't add to it.");
+                InsertAfterContent(list.End, prefix + YamlScalar.RenderString(values[i]));
+            }
+            else if (i < list.Items.Count)
+            {
+                // Remove the surplus from the end, so earlier positions stay valid.
+                for (var j = list.Items.Count - 1; j >= values.Count; j--)
+                {
+                    var current = Resolve(path)!;
+                    var (start, end) = ItemLines(current, j, path);
+                    RemoveRange(start, end);
+                }
+                return;
+            }
+            else return;
+        }
     }
 
     // ---- resolution ----

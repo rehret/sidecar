@@ -89,3 +89,28 @@ public class SettingsViewModelTests : IDisposable
         Assert.Equal("B", Assert.Single(vm.Pages).Title);
     }
 }
+
+public class SettingsRenameCycleTests : IDisposable
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "sidecar-app-tests", Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(root, true); } catch (IOException) { } }
+
+    [Fact]
+    public async Task Renaming_back_to_an_earlier_name_returns_the_folder()
+    {
+        var store = new SettingsStore(Path.Combine(root, "settings.yaml"));
+        store.SaveConfigFolder(Path.Combine(root, "config"));
+        var editor = new GameEditor(Path.Combine(root, "config"));
+        editor.CreateGame("Elden Ring");
+        var vm = new SettingsViewModel(store, "elden-ring");
+
+        vm.GameName = "Nightreign";
+        vm.SaveNameCommand.Execute(null);
+        vm.GameName = "Elden Ring";
+        vm.SaveNameCommand.Execute(null);
+
+        var result = await Task.Run(() => vm.FinalFolder("elden-ring")).WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal("elden-ring", result);
+        Assert.Equal("elden-ring", await Task.Run(() => vm.FinalFolder("nightreign")).WaitAsync(TimeSpan.FromSeconds(3)));
+    }
+}

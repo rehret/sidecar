@@ -86,3 +86,24 @@ public class GameLibraryTests
         Assert.Contains("App 1 (NoPath)", problems[1]);
     }
 }
+
+public class GameLibraryEmptyItemTests
+{
+    [Fact]
+    public void Empty_list_items_are_reported_not_thrown_and_keep_their_positions()
+    {
+        using var dir = new TempDir();
+        Directory.CreateDirectory(dir.Combine("games", "g"));
+        File.WriteAllText(dir.Combine("games", "g", "game.yaml"),
+            "name: G\npages:\n  -\n  - title: B\n    url: https://b\napps:\n  -\n  - name: T\n    path: C:\\t.exe\n    args: [a, ~]\n");
+
+        var game = Assert.Single(GameLibrary.Load(dir.Path));
+
+        Assert.NotNull(game.Config);
+        Assert.Equal(["", "B"], game.Config!.Pages.Select(p => p.Title));   // index 1 is still B, so edits hit the right item
+        Assert.Equal(2, game.Config.Apps.Count);
+        Assert.Equal(["a"], game.Config.Apps[1].Args);
+        Assert.Contains(game.Problems, p => p.StartsWith("Page 1"));
+        Assert.Contains(game.Problems, p => p.StartsWith("App 1"));
+    }
+}

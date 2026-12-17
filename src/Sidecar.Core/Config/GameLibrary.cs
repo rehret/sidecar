@@ -51,10 +51,23 @@ public static class GameLibrary
     {
         var config = Deserializer.Deserialize<GameConfig?>(yaml);
         if (config is null) return null;
-        // YamlDotNet leaves a list null when its key is present but empty ("pages:").
-        config.Pages ??= [];
-        config.Apps ??= [];
-        foreach (var app in config.Apps) app.Args ??= [];
+        // YamlDotNet leaves a list null when its key is present but empty ("pages:"), and an item
+        // null when it's a bare "-". Empty items become blank entries rather than being dropped,
+        // so list positions still match the file for the settings screens' edits; Validate flags them.
+        config.Pages = (config.Pages ?? []).Select(p => p ?? new PageConfig()).ToList();
+        config.Apps = (config.Apps ?? []).Select(a => a ?? new AppConfig()).ToList();
+        foreach (var app in config.Apps)
+        {
+            app.Args = (app.Args ?? []).Where(a => a is not null).ToList();
+            app.Name ??= "";
+            app.Path ??= "";
+        }
+        foreach (var page in config.Pages)
+        {
+            page.Title ??= "";
+            page.Url ??= "";
+        }
+        config.Name ??= "";
         return config;
     }
 

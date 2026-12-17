@@ -51,7 +51,7 @@ public class NoteSessionTests
         Assert.Equal("a\nb\n", note.EditorText);
 
         var stamp = File.GetLastWriteTimeUtc(path);
-        note.Save();
+        Assert.Equal(SaveResult.Unchanged, note.Save());
         Assert.Equal(stamp, File.GetLastWriteTimeUtc(path));
 
         note.Edit("a\nB\n");
@@ -67,7 +67,7 @@ public class NoteSessionTests
         using var dir = new TempDir();
         var note = NoteSession.Open(Note(dir, "x"u8.ToArray()));
         note.Edit("y");
-        note.Save();
+        Assert.Equal(SaveResult.Saved, note.Save());
         Assert.Equal(DiskChange.None, note.CheckDisk());
     }
 
@@ -82,25 +82,73 @@ public class NoteSessionTests
         Assert.Equal("from obsidian", note.EditorText);
     }
 
+    private sealed class FakeBin : IRecycleBin
+    {
+        public List<string> Recycled { get; } = [];
+        public void Delete(string path) { Recycled.Add(File.ReadAllText(path)); File.Delete(path); }
+        public void DeleteFolder(string path) => throw new NotSupportedException();
+    }
+
     [Fact]
-    public void Edited_note_reports_a_conflict_and_either_side_can_win()
+    public void Saved_edits_then_an_outside_change_reloads_quietly()
     {
         using var dir = new TempDir();
         var path = Note(dir, "x"u8.ToArray());
         var note = NoteSession.Open(path);
         note.Edit("mine");
-        note.Save();
+        Assert.Equal(SaveResult.Saved, note.Save());
         File.WriteAllText(path, "theirs");
+        Assert.Equal(DiskChange.Reloaded, note.CheckDisk());
+        Assert.Equal("theirs", note.EditorText);
+    }
 
+    [Fact]
+    public void Unsaved_edits_and_an_outside_change_conflict_and_either_side_can_win_without_losing_the_other()
+    {
+        using var dir = new TempDir();
+        var path = Note(dir, "x"u8.ToArray());
+        var note = NoteSession.Open(path);
+        var bin = new FakeBin();
+
+        note.Edit("mine");
+        File.WriteAllText(path, "theirs");
         Assert.Equal(DiskChange.Conflict, note.CheckDisk());
-        note.KeepMine();
+        note.KeepMine(bin);
         Assert.Equal("mine", File.ReadAllText(path));
+        Assert.Equal(["theirs"], bin.Recycled);
 
+        note.Edit("mine again");
         File.WriteAllText(path, "theirs again");
         Assert.Equal(DiskChange.Conflict, note.CheckDisk());
         note.LoadDisk();
         Assert.Equal("theirs again", note.EditorText);
-        Assert.False(note.EditedSinceLoad);
+        Assert.False(note.HasUnsavedEdits);
+    }
+
+    [Fact]
+    public void Autosave_never_overwrites_a_change_it_has_not_seen()
+    {
+        using var dir = new TempDir();
+        var path = Note(dir, "x"u8.ToArray());
+        var note = NoteSession.Open(path);
+        note.Edit("mine");
+        File.WriteAllText(path, "theirs");   // lands before the watcher's check runs
+        Assert.Equal(SaveResult.Conflict, note.Save());
+        Assert.Equal("theirs", File.ReadAllText(path));
+        Assert.True(note.HasUnsavedEdits);
+    }
+
+    [Fact]
+    public void A_conflict_copy_keeps_my_text_beside_the_note()
+    {
+        using var dir = new TempDir();
+        var path = Note(dir, "x"u8.ToArray());
+        var note = NoteSession.Open(path);
+        note.Edit("mine");
+        var copy = note.SaveCopy();
+        Assert.Equal("n (Sidecar copy).md", Path.GetFileName(copy));
+        Assert.Equal("mine", File.ReadAllText(copy));
+        Assert.Equal("x", File.ReadAllText(path));
     }
 
     [Fact]
@@ -114,7 +162,7 @@ public class NoteSessionTests
         var note = NoteSession.Open(path);
         note.Edit("y");
         Directory.Move(dir.Combine("game"), dir.Combine("renamed"));
-        Assert.Throws<IOException>(note.Save);
+        Assert.Throws<IOException>(() => note.Save());
         Assert.False(Directory.Exists(dir.Combine("game")));
     }
 

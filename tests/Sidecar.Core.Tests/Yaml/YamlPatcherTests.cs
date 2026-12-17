@@ -38,6 +38,26 @@ public class YamlPatcherTests
         Assert.Equal("pages:\n  - title: A\n    url: https://a\n  - title: B\n    url: https://b\n\n# later\napps: []\n", p.Text);
     }
 
+    [Fact]
+    public void Setting_a_block_list_edits_items_in_place_and_keeps_their_comments()
+    {
+        var p = new YamlPatcher("apps:\n  - name: T\n    args:\n      - a # keep\n      - b\n      - z\n    autostart: true\n");
+        p.Set(["apps", 0, "args"], new[] { "a", "c" });
+        Assert.Equal("apps:\n  - name: T\n    args:\n      - a # keep\n      - c\n    autostart: true\n", p.Text);
+        p.Set(["apps", 0, "args"], new[] { "a", "c", "d e" });
+        Assert.Equal("apps:\n  - name: T\n    args:\n      - a # keep\n      - c\n      - d e\n    autostart: true\n", p.Text);
+    }
+
+    [Theory]
+    [InlineData("pages: # none yet\napps: []\n", "pages: # none yet\n  - title: B\n    url: https://b\napps: []\n")]
+    [InlineData("pages: [] # none yet\n", "pages: # none yet\n  - title: B\n    url: https://b\n")]
+    public void Adding_to_an_empty_list_keeps_its_comment_on_the_key_line(string before, string after)
+    {
+        var p = new YamlPatcher(before);
+        p.Append(["pages"], [new("title", "B"), new("url", "https://b")]);
+        Assert.Equal(after, p.Text);
+    }
+
     [Theory]
     [InlineData("base: &b x\nname: *b\n", "name")]
     [InlineData("m: {a: 1}\n", "m.b")]

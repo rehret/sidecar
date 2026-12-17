@@ -76,7 +76,7 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var page in config.Pages.Where(p => GameLibrary.IsWebUrl(p.Url)))
             Pages.Add(new PageViewModel(page.Title, new Uri(page.Url)));
         SelectedPage = Pages.FirstOrDefault();
-        foreach (var app in config.Apps)
+        foreach (var app in config.Apps.Where(a => !string.IsNullOrWhiteSpace(a.Path)))
             Apps.Add(new AppButtonViewModel(app, LaunchApp));
 
         if (launchAutostart) _ = LaunchAutostartAsync(config);

@@ -51,7 +51,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
 
     public void Show(GameEntry? entry)
     {
-        Flush();
+        FlushOrCopy();
         watcher?.Dispose();
         watcher = null;
         session = null;
@@ -63,14 +63,16 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
             Watch(entry.FolderPath);
         }
         NotifyListChanged();
+        // Clear first: the new item can equal the old one (same path), and an equal value
+        // wouldn't reopen the note.
+        SelectedNote = null;
         SelectedNote = Notes.FirstOrDefault();
-        if (SelectedNote is null) EditorLoadRequested?.Invoke("", true);
     }
 
     partial void OnSelectedNoteChanged(NoteItem? oldValue, NoteItem? newValue)
     {
         if (keepSession) return;
-        if (session is not null && oldValue is not null && session.Path == oldValue.Path) Flush();
+        if (session is not null && oldValue is not null && session.Path == oldValue.Path) FlushOrCopy();
         session = null;
         if (newValue is null) { EditorLoadRequested?.Invoke("", true); return; }
         try
@@ -91,7 +93,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
     /// </summary>
     public void Detach()
     {
-        Flush();
+        FlushOrCopy();
         watcher?.Dispose();
         watcher = null;
         session = null;
@@ -106,15 +108,29 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         saveTimer.Start();
     }
 
-    /// <summary>Saves any pending edit now.</summary>
+    /// <summary>Saves any pending edit now; asks the user when the file changed outside Sidecar meanwhile.</summary>
     public void Flush()
     {
+        if (TrySave() == SaveResult.Conflict && session is { } note) _ = ResolveConflict(note);
+    }
+
+    /// <summary>Saves, and when there's a conflict and no time to ask (closing, opening settings), keeps the editor's text as a copy.</summary>
+    private void FlushOrCopy()
+    {
+        if (TrySave() != SaveResult.Conflict || session is null) return;
+        try { report($"Saved your version as {NoteFiles.Title(session.SaveCopy())}; the note changed outside Sidecar."); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report($"Couldn't save a copy: {e.Message}"); }
+    }
+
+    private SaveResult TrySave()
+    {
         saveTimer.Stop();
-        if (session is null) return;
-        try { session.Save(); }
+        if (session is null) return SaveResult.Unchanged;
+        try { return session.Save(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             report($"Couldn't save {NoteFiles.Title(session.Path)}: {e.Message}");
+            return SaveResult.Unchanged;
         }
     }
 
@@ -126,7 +142,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         if (title is null) return;
         try
         {
-            Flush();
+            FlushOrCopy();
             var path = NoteFiles.Create(Game.NotesPath, title);
             ReloadList(selectPath: path);
         }
@@ -141,7 +157,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         if (title is null || title == note.Title) return;
         try
         {
-            Flush();
+            FlushOrCopy();
             var newPath = NoteFiles.Rename(note.Path, title);
             session?.MovedTo(newPath);
             ReloadList(selectPath: newPath);
@@ -156,9 +172,9 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         if (!await Dialogs.Confirm("Delete note", $"Move \"{note.Title}\" to the Recycle Bin?", "Delete")) return;
         try
         {
-            Flush();
-            session = null;
+            FlushOrCopy();
             recycleBin.Delete(note.Path);
+            session = null;   // only once the file is gone; a failed delete leaves the note open and saving
             ReloadList(selectPath: null);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or OperationCanceledException) { report($"Couldn't delete the note: {e.Message}"); }
@@ -209,20 +225,23 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
 
     private async Task ResolveConflict(NoteSession note)
     {
-        if (Dialogs is null) return;
+        if (Dialogs is null || resolvingConflict) return;
         resolvingConflict = true;
         try
         {
             saveTimer.Stop();
             var choice = await Dialogs.Choose("Note changed",
-                $"\"{NoteFiles.Title(note.Path)}\" was changed outside Sidecar after you edited it here.",
+                $"\"{NoteFiles.Title(note.Path)}\" changed outside Sidecar while you had unsaved edits here. " +
+                "Keeping yours moves the other version to the Recycle Bin.",
                 "Keep my version", "Load the version on disk");
-            if (choice == 1)
+            if (!ReferenceEquals(note, session)) return;   // the note was closed while the dialog was up
+            if (choice == 0) note.KeepMine(recycleBin);
+            else if (choice == 1)
             {
                 note.LoadDisk();
                 EditorLoadRequested?.Invoke(note.EditorText, false);
             }
-            else note.KeepMine();   // closing the dialog keeps what's on screen too
+            // Closed without choosing: nothing is written; the next edit asks again.
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report(e.Message); }
         finally { resolvingConflict = false; }
@@ -264,7 +283,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
-        Flush();
+        FlushOrCopy();
         watcher?.Dispose();
     }
 }

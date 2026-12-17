@@ -41,10 +41,18 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string? SelectedProblems => SelectedGame is { Problems.Count: > 0 } g ? string.Join("\n", g.Problems) : null;
 
     /// <summary>Where a game's folder went, following renames made in this window.</summary>
-    public string? FinalFolder(string? folder)
+    public string? FinalFolder(string? folder) =>
+        folder is not null && renames.TryGetValue(folder, out var current) ? current : folder;
+
+    /// <summary>
+    /// Records a rename so every folder name the game has had maps straight to its current one.
+    /// One lookup, no chains: renaming back to an earlier name can't form a loop.
+    /// </summary>
+    private void RecordRename(string from, string to)
     {
-        while (folder is not null && renames.TryGetValue(folder, out var next)) folder = next;
-        return folder;
+        foreach (var key in renames.Where(r => string.Equals(r.Value, from, StringComparison.OrdinalIgnoreCase)).Select(r => r.Key).ToList())
+            renames[key] = to;
+        renames[from] = to;
     }
 
     private GameEditor Editor => new(ConfigFolder);
@@ -136,7 +144,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         Apply(() =>
         {
             folder = Editor.RenameGame(game.FolderName, GameName, out var problem);
-            if (folder != game.FolderName) renames[game.FolderName] = folder;
+            if (folder != game.FolderName) RecordRename(game.FolderName, folder);
             if (problem is not null) throw new IOException(problem);
         }, selectFolder: null);
         Reload(folder);
