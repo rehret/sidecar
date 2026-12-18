@@ -14,10 +14,10 @@ public sealed record PlayRecord(PlaySession? Current = null, PlaySession? Previo
     public PlaySession? Last(DateTime now) => Current?.IsOn(now) == true ? Previous : Current;
 
     /// <summary>Notes that something was done now: the session goes on, or a new one starts.</summary>
-    public PlayRecord Active(DateTime now, string? pageTitle = null, string? pageUrl = null)
+    public PlayRecord Active(DateTime now, string? pageTitle = null, string? pageUrl = null, string? pageHome = null)
     {
         var record = Now(now) is { } on ? this with { Current = on with { End = now > on.End ? now : on.End } }
             : this with { Current = new PlaySession(now, now), Previous = Current };
-        return pageUrl is null ? record : record with { Current = record.Current! with { PageTitle = pageTitle, PageUrl = pageUrl } };
+        return pageUrl is null ? record : record with { Current = record.Current! with { PageTitle = pageTitle, PageUrl = pageUrl, PageHome = pageHome } };
     }
 }

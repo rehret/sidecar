@@ -49,6 +49,7 @@ public sealed partial class HomeViewModel : ObservableObject
     public bool HasNextCard => Latest?.HasNext == true || LastPage is not null;
     public string? LastPage { get; private set; }
     public bool ShowsLastBox { get; private set; }
+    public string LastBoxHeading { get; private set; } = "";
     public bool ShowsNowBox { get; private set; }
     public JournalBoxViewModel LastBox { get; }
     public JournalBoxViewModel NowBox { get; }
@@ -89,7 +90,15 @@ public sealed partial class HomeViewModel : ObservableObject
         var now = record.Now(clock());
         last = record.Last(clock()) ?? Guess(now?.Day ?? Today);
         var latest = journal.Entries.FirstOrDefault();
-        var covered = last is null || journal.Entries.Any(e => e.Date > last.Day || e.Date == last.Day && last.Written);
+        // Written in that session, or since: on a later day, or in the one going on.
+        var covered = last is null || journal.Entries.Any(e => e.Date > last.Day || e.Date == last.Day && last.Written || e.Date == now?.Day && now!.Written);
+        if (LastBox.Draft is null && NowBox.Draft is { } left && left.Day < (now?.Day ?? Today))
+        {
+            // Typed when stopping but never saved: by now it's about an earlier session.
+            LastBox.Load(left);
+            NowBox.Load(null);
+            KeepDrafts();
+        }
 
         Title = game.DisplayName;
         Played = string.Join(" · ", new[] { last is null ? null : $"Last played {When.Ago(last.Day, Today)}", Lists.HasSeveral ? Lists.Playthrough?.Name : null }.Where(s => s is not null));
@@ -97,15 +106,10 @@ public sealed partial class HomeViewModel : ObservableObject
         if (row is null || Latest?.Shows.Equals(row.Shows) != true) Latest = row;
         Recap = covered || !journal.Readable ? null : Told(last!);
         LastPage = last?.PageUrl is null ? null : "Open " + (string.IsNullOrWhiteSpace(last.PageTitle) ? "the last page" : last.PageTitle);
-        ShowsLastBox = journal.Readable && !covered;
-        ShowsNowBox = journal.Readable && (covered || now is not null);
-        if (ShowsLastBox && !ShowsNowBox && LastBox.Draft is null && NowBox.Draft is { } left)
-        {
-            // Typed when stopping but never saved: by now it's about the last session.
-            LastBox.Load(left);
-            NowBox.Load(null);
-            KeepDrafts();
-        }
+        // What's typed is never hidden, also when its session has been covered or isn't the last one anymore.
+        ShowsLastBox = journal.Readable && !covered || LastBox.Draft is not null;
+        ShowsNowBox = journal.Readable && (covered || now is not null) || NowBox.Draft is not null;
+        LastBoxHeading = LastBox.Draft?.Day is { } about && about != last?.Day ? $"Not saved yet, about {When.Day(about, Today)}" : "Anything to add about last time?";
 
         ShowGoalsAndTiles();
         var away = last is not null && Today.DayNumber - last.Day.DayNumber >= LongAwayDays;
@@ -171,7 +175,7 @@ public sealed partial class HomeViewModel : ObservableObject
         var tiles = new List<TileViewModel>();
         var pages = main.Pages.Where(p => !p.IsLinked).ToList();
         foreach (var page in pages)
-            tiles.Add(new TileViewModel(TileKind.Page, page.Title, last?.PageTitle == page.Title ? "Opened last time" : page.Url.Host.StartsWith("www.") ? page.Url.Host[4..] : page.Url.Host, page, () => main.OpenPage(page), page.Url.Host));
+            tiles.Add(new TileViewModel(TileKind.Page, page.Title, last?.PageHome == page.Url.AbsoluteUri ? "Opened last time" : page.Url.Host.StartsWith("www.") ? page.Url.Host[4..] : page.Url.Host, page, () => main.OpenPage(page), page.Url.Host));
         tiles.AddRange(goals.SelectMany(g => g.Entry.Links.Concat(g.Entry.Needs.Where(n => track.Have(n.Name) < n.Count).SelectMany(n => n.Links)).Select(l => (Link: l, g.Entry.Title)))
             .Where(l => pages.All(p => p.Url.AbsoluteUri != l.Link.Url)).DistinctBy(l => l.Link.Url).Take(MostLinks)
             .Select(l => new TileViewModel(TileKind.Page, l.Link.Label, "From " + l.Title, l.Link.Url, () => Lists.Open(l.Link), Uri.TryCreate(l.Link.Url, UriKind.Absolute, out var url) ? url.Host : null)));
@@ -209,14 +213,17 @@ public sealed partial class HomeViewModel : ObservableObject
     [RelayCommand]
     private void OpenLastPage()
     {
-        if (last?.PageUrl is { } url) main.OpenAddress(last.PageTitle, url);
+        if (last?.PageUrl is { } url) main.OpenAddress(last.PageTitle, url, last.PageHome);
     }
 
     // ---- the journal ----
 
     private void KeepDrafts()
     {
-        if (shownFor is { } key) plays.Set(key, plays.For(key) with { LastDraft = LastBox.Draft, NowDraft = NowBox.Draft });
+        if (shownFor is not { } key) return;
+        LastBox.Day = LastBox.Draft is null ? null : LastBox.Day ?? last?.Day;
+        NowBox.Day = NowBox.Draft is null ? null : plays.For(key).Now(clock())?.Day ?? Today;
+        plays.Set(key, plays.For(key) with { LastDraft = LastBox.Draft, NowDraft = NowBox.Draft });
     }
 
     private void Save(JournalBoxViewModel box, bool aboutLast)
@@ -224,24 +231,44 @@ public sealed partial class HomeViewModel : ObservableObject
         if (shownFor is not { } key || box.Draft is not { } draft) return;
         // Writing about now is playing too, even when nothing else was opened.
         var record = aboutLast ? plays.For(key) : plays.For(key).Active(clock());
-        var day = aboutLast && last is not null ? last.Day : record.Now(clock())?.Day ?? Today;
+        var about = aboutLast ? record.Last(clock()) : record.Current!;
+        var day = aboutLast ? draft.Day ?? last?.Day ?? Today : about!.Day;
+        if (about?.Day != day) about = null;   // left over from before the sessions that are kept
         var entry = new JournalEntry(day, draft.Happened, draft.Next);
-        if (!Do(j => j.Add(entry), "Saved to the journal", j => j.Remove(entry))) return;
-        // Mark the session it's about; which of the two that is depends on whether one is going on.
-        if (!aboutLast) record = record with { Current = record.Current! with { Written = true } };
-        else if (record.Last(clock()) is { } over && over.Day == day)
-            record = ReferenceEquals(over, record.Current) ? record with { Current = over with { Written = true } } : record with { Previous = over with { Written = true } };
-        plays.Set(key, record);
+        if (!Do(j => j.Add(entry), "Saved to the journal", j =>
+            {
+                j.Remove(entry);
+                // The text goes back where it was typed, before anything typed since.
+                var since = box.Draft;
+                string Both(string was, string? now) => string.Join("\n", new[] { was, now ?? "" }.Where(t => t.Length > 0));
+                box.Load(new Draft(Both(draft.Happened, since?.Happened), Both(draft.Next, since?.Next), day));
+                plays.Set(key, Marked(plays.For(key), about, about?.Written ?? false));
+                KeepDrafts();
+            })) return;
+        plays.Set(key, Marked(record, about, true));
         box.Load(null);
         KeepDrafts();
         Refresh();
     }
 
+    /// <summary>The record with one of its sessions marked as written about, or not.</summary>
+    private static PlayRecord Marked(PlayRecord record, PlaySession? session, bool written) =>
+        session is null ? record
+        : record.Current?.Start == session.Start ? record with { Current = record.Current with { Written = written } }
+        : record.Previous?.Start == session.Start ? record with { Previous = record.Previous with { Written = written } }
+        : record;
+
     public async Task Edit(JournalEntry entry)
     {
-        if (main.Dialogs is null || await main.Dialogs.EditJournal(entry.Happened, entry.Next) is not { } text) return;
-        var changed = entry with { Happened = JournalEntry.Clean(text.Happened), Next = JournalEntry.Clean(text.Next) };
-        if (changed != entry) Do(j => j.Update(entry, changed), "Changed the entry", j => j.Update(changed, entry));
+        var (typed, problem) = ((entry.Happened, entry.Next), (string?)null);
+        while (main.Dialogs is not null && await main.Dialogs.EditJournal(typed.Happened, typed.Next, problem) is { } text)
+        {
+            var changed = entry with { Happened = JournalEntry.Clean(text.Happened), Next = JournalEntry.Clean(text.Next) };
+            if (changed == entry || Do(j => j.Update(entry, changed), "Changed the entry", j => j.Update(changed, entry))) break;
+            // Ask again with what was typed, rather than losing it.
+            (typed, problem) = (text, main.StatusMessage);
+            main.StatusMessage = null;
+        }
         Refresh();
     }
 
@@ -256,7 +283,7 @@ public sealed partial class HomeViewModel : ObservableObject
     {
         if (main.SelectedGame is not { } game || Lists.PlaythroughFolder is not { } playthrough || Lists.Key != shownFor) return false;
         try { change(new JournalFile(game.FolderPath, playthrough)); }
-        catch (GameChangedException) { main.StatusMessage = "That entry changed outside Sidecar, so nothing was done. It's been read again; try again."; return false; }
+        catch (GameChangedException) { main.StatusMessage = "That entry changed outside Sidecar, so nothing was done. Open it again to see how it is now."; return false; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or YamlPatchException) { main.StatusMessage = e.Message; return false; }
         (Notice, undo) = (said, undoWith);
         return true;

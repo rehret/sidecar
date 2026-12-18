@@ -474,6 +474,11 @@ public sealed class ListTests : IDisposable
         On(10).SetState(List(), "Key", null, true);
         On(12).Group(List(), ["Key"], "Goal");
         Assert.Equal(Dec(10), Had("Key"));
+        On(12).AddEntry(List(), "Gate");
+        On(1).SetHave("Gate", 2);
+        On(16).SetState(List(), "Gate", null, true);
+        On(17).Group(List(), ["Gate"], "Goal");
+        Assert.Equal((2, Dec(16)), (Track().Have("Gate"), Had("Gate")));
         On(12).ReattachHave("Key", "Plate");
         Assert.Equal(Dec(10), Had("Plate"));
     }

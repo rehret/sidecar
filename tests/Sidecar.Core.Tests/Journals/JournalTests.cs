@@ -78,12 +78,20 @@ public sealed class JournalTests : IDisposable
     }
 
     [Fact]
+    public void A_field_beside_the_list_dash_can_be_emptied()
+    {
+        Write("entries:\n  - happened: One\n    next: Two\n    date: 2026-12-10\n");
+        file.Update(file.Load().Entries[0], new(Day(10), "", "Two"));
+        Assert.Equal(new JournalEntry(Day(10), "", "Two"), Assert.Single(file.Load().Entries));
+    }
+
+    [Fact]
     public void People_are_gathered_from_mentions_but_not_from_addresses()
     {
         file.Add(new(Day(10), "@mira joined. Write to me@mail.example or https://v.example/@channel", ""));
-        file.Add(new(Day(12), "Met @Jean-Luc and @O'Neil, found @Mira's horse with @Mira.", "Ask @Ünal"));
+        file.Add(new(Day(12), "Met @Jean-Luc and @O'Neil, found @Mira's horse with @Mira.", "Ask @Ünal or @2B, not @42"));
         var people = Person.In(file.Load().Entries);
-        Assert.Equal(["Jean-Luc", "O'Neil", "Mira", "Ünal"], people.Select(p => p.Name));
+        Assert.Equal(["Jean-Luc", "O'Neil", "Mira", "Ünal", "2B"], people.Select(p => p.Name));
         Assert.Equal([Day(12), Day(10)], people[2].Entries.Select(e => e.Date!.Value));
     }
 }

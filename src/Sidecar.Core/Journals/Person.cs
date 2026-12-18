@@ -12,6 +12,6 @@ public sealed partial record Person(string Name, IReadOnlyList<JournalEntry> Ent
             .Select(g => new Person(g.First().Name, g.Select(m => m.Entry).Distinct(ReferenceEqualityComparer.Instance).Cast<JournalEntry>().ToList())).ToList();
 
     // Not in the middle of something, such as an email address or a link's path.
-    [GeneratedRegex(@"(?<![\w@/.:=-])@(\p{L}[\w]*(?:['’-]\p{L}[\w]*)*)(?<!['’]s)")]
+    [GeneratedRegex(@"(?<![\w@/.:=-])@((?=\w*\p{L})[\p{L}\p{N}]\w*(?:['’-]\p{L}[\w]*)*)(?<!['’]s)")]
     private static partial Regex Mention();
 }

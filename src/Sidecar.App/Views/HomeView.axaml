@@ -109,7 +109,7 @@
             </DockPanel>
           </Border>
           <StackPanel IsVisible="{Binding Home.ShowsLastBox}">
-            <TextBlock Classes="section" Text="Anything to add about last time?" />
+            <TextBlock Classes="section" Text="{Binding Home.LastBoxHeading}" />
             <v:JournalBox DataContext="{Binding Home.LastBox}" />
           </StackPanel>
         </StackPanel>

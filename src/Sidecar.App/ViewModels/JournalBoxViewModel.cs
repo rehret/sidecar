@@ -9,16 +9,20 @@ public sealed partial class JournalBoxViewModel(Action<JournalBoxViewModel> save
 {
     private bool loading;
 
+    /// <summary>The day the typed text is about.</summary>
+    public DateOnly? Day { get; set; }
+
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SaveCommand))] private string? happened = "";
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SaveCommand))] private string? next = "";
 
     /// <summary>Null when nothing is typed.</summary>
-    public Draft? Draft => new Draft(Happened ?? "", Next ?? "") is { IsEmpty: false } draft ? draft : null;
+    public Draft? Draft => new Draft(Happened ?? "", Next ?? "", Day) is { IsEmpty: false } draft ? draft : null;
 
     public void Load(Draft? draft)
     {
         loading = true;
         (Happened, Next) = (draft?.Happened ?? "", draft?.Next ?? "");
+        Day = draft?.Day;
         loading = false;
     }
 

@@ -100,11 +100,14 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Opens an address in the game's page it was reached from, if that's still there, else where list links open.</summary>
-    public void OpenAddress(string? title, string address)
+    /// <param name="home">That page's own address.</param>
+    public void OpenAddress(string? title, string address, string? home)
     {
         if (!Uri.TryCreate(address, UriKind.Absolute, out var url)) return;
         var listed = Pages.Where(p => !p.IsLinked).ToList();
-        if ((listed.FirstOrDefault(p => p.Title == title && p.Url.Host == url.Host) ?? listed.FirstOrDefault(p => p.Url == url)) is not { } page)
+        // Its own address says which page it was, then its name: either can have been changed since.
+        if ((listed.FirstOrDefault(p => p.Url.AbsoluteUri == home && p.Title == title) ?? listed.FirstOrDefault(p => p.Url.AbsoluteUri == home)
+            ?? listed.FirstOrDefault(p => p.Title == title && p.Url.Host == url.Host)) is not { } page)
         {
             OpenLink(new ListLink(title, address));
             return;
@@ -126,7 +129,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Notes that the game is being played: something other than home was opened or changed.</summary>
     private void Used(PageViewModel? page = null)
     {
-        if (Lists.Key is { } key && Plays.Used(key, page?.Title, page?.Current.AbsoluteUri) && ShowsHome) Home.Refresh();
+        if (Lists.Key is { } key && Plays.Used(key, page?.Title, page?.Current.AbsoluteUri, page?.Url.AbsoluteUri) && ShowsHome) Home.Refresh();
     }
 
     private void OnPageMoved(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -245,12 +248,33 @@ public sealed partial class MainViewModel : ObservableObject
     private bool showingPages;
     private PageViewModel? linked;
 
-    /// <summary>Picking a page leaves home, or the list that was open.</summary>
     partial void OnSelectedPageChanged(PageViewModel? oldValue, PageViewModel? newValue)
     {
         if (oldValue is not null) oldValue.PropertyChanged -= OnPageMoved;
         if (newValue is not null) newValue.PropertyChanged += OnPageMoved;
-        if (!showingPages) ShowPage();
+    }
+
+    /// <summary>
+    /// Picking a page leaves home, or the list that was open. Only once everyone knows which page it is:
+    /// coming into view with the old one still selected would load that one too.
+    /// </summary>
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName != nameof(SelectedPage) || showingPages) return;
+        if (SelectedPage is null) GoHome(); else ShowPage();
+    }
+
+    /// <summary>After the settings window: what's kept per game follows renamed games and drops deleted ones.</summary>
+    public void FollowSettings(SettingsViewModel settings, string configBefore)
+    {
+        Plays.Renamed(settings.FinalFolder);
+        Lists.Chosen = Lists.Chosen.GroupBy(c => settings.FinalFolder(c.Key)!).ToDictionary(g => g.Key, g => g.Last().Value);
+        var games = GameLibrary.GamesFolder(configBefore);
+        // With another config folder, or one that can't be reached now, missing doesn't mean deleted.
+        if (settings.ConfigFolder == configBefore && Directory.Exists(games))
+            Plays.Keep((game, playthrough) => Path.Combine(games, game) is var path && Directory.Exists(path)
+                && ListFiles.Playthroughs(path).Any(p => string.Equals(p.Folder, playthrough, StringComparison.OrdinalIgnoreCase)));
     }
 
     /// <summary>Opens a list's link. They all share one page, so following links doesn't pile up tabs.</summary>
@@ -397,7 +421,18 @@ public sealed partial class PageViewModel(string name, Uri url, PageConfig? sour
 {
     [ObservableProperty] private string title = string.IsNullOrWhiteSpace(name) ? url.Host : name;
     private PageConfig? config = source;
-    [ObservableProperty] private Uri url = url;
+
+    /// <summary>The page's own address. Compared as text: to a Uri, two places on one page (#a and #b) are the same.</summary>
+    public Uri Url
+    {
+        get;
+        private set
+        {
+            if (field.AbsoluteUri == value.AbsoluteUri) return;
+            field = value;
+            OnPropertyChanged();
+        }
+    } = url;
 
     /// <summary>The page that list links open in, which isn't one of the game's own.</summary>
     public bool IsLinked { get; init; }
@@ -409,13 +444,17 @@ public sealed partial class PageViewModel(string name, Uri url, PageConfig? sour
     {
         Title = string.IsNullOrWhiteSpace(name) ? target.Host : name;
         Url = target;
-        OpenAt(target);
+        Go(target);
     }
 
     /// <summary>Goes somewhere else than the page's own address, also before it has been opened.</summary>
     public void OpenAt(Uri target)
     {
-        if (Current == target) return;
+        if (Current.AbsoluteUri != target.AbsoluteUri) Go(target);
+    }
+
+    private void Go(Uri target)
+    {
         Current = target;
         Going?.Invoke(target);
     }
@@ -432,7 +471,17 @@ public sealed partial class PageViewModel(string name, Uri url, PageConfig? sour
     }
 
     /// <summary>Where the page is now, which following links moves away from Url.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Address))] private Uri current = url;
+    public Uri Current
+    {
+        get;
+        set
+        {
+            if (field.AbsoluteUri == value.AbsoluteUri) return;
+            field = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(Address));
+        }
+    } = url;
     [ObservableProperty] private bool canGoBack;
     [ObservableProperty] private bool canGoForward;
 

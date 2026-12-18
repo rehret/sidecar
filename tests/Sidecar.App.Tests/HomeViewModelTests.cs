@@ -233,6 +233,143 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Text_about_last_time_stays_in_view_and_keeps_its_day()
+    {
+        main.SelectedPage = main.Pages[0];
+        At(16, 20);
+        main.ShowPage();
+        main.GoHome();
+        Home.LastBox.Happened = "About Monday";
+        SaveBox(Home.NowBox, "About Wednesday");
+        Assert.True(Home.ShowsLastBox);
+        At(17, 20);
+        main.ShowPage();
+        At(18, 20);
+        Assert.Equal("Not saved yet, about Monday", Home.LastBoxHeading);
+        Home.LastBox.SaveCommand.Execute(null);
+        Assert.Equal(new DateOnly(2026, 12, 14), Saved.Single(e => e.Happened == "About Monday").Date);
+        Assert.Equal("Anything to add about last time?", Home.LastBoxHeading);   // Thursday's is still open
+    }
+
+    [Fact]
+    public void Text_stays_in_view_when_the_journal_is_missing_for_a_moment()
+    {
+        SaveBox(Home.NowBox, "One");
+        At(16, 20);
+        Home.NowBox.Happened = "Typed";
+        var folderNow = Path.Combine(folder, "games", "one", "playthroughs");
+        Directory.Move(folderNow, folderNow + "x");
+        Home.Refresh();
+        Directory.Move(folderNow + "x", folderNow);
+        Home.Refresh();
+        Assert.True(Home.ShowsNowBox);
+        Assert.Equal("Typed", Home.NowBox.Happened);
+    }
+
+    [Fact]
+    public void Writing_in_a_second_session_of_the_day_covers_the_first()
+    {
+        At(14, 9);
+        main.SelectedPage = main.Pages[0];
+        At(14, 18);
+        main.ShowPage();
+        main.GoHome();
+        Assert.True(Home.ShowsLastBox);
+        SaveBox(Home.NowBox, "Evening");
+        Assert.Equal(("Evening", false), (Home.Latest?.Happened, Home.ShowsLastBox));
+    }
+
+    [Fact]
+    public void Undoing_a_save_gives_the_text_back_and_the_session_counts_as_unwritten()
+    {
+        At(14, 9);
+        SaveBox(Home.NowBox, "Morning");
+        At(14, 18);
+        main.SelectedPage = main.Pages[0];
+        main.GoHome();
+        SaveBox(Home.NowBox, "Long text", "Plan");
+        Home.NowBox.Happened = "More";
+        Home.UndoCommand.Execute(null);
+        Assert.Equal(("Long text\nMore", "Plan"), (Home.NowBox.Happened, Home.NowBox.Next));
+        Assert.Equal("Morning", Assert.Single(Saved).Happened);
+        At(16, 9);
+        Assert.Equal("Long text\nMore", Home.LastBox.Happened);
+        Assert.NotNull(Home.Recap);
+    }
+
+    [Fact]
+    public void A_rewrite_that_cannot_be_saved_is_offered_again()
+    {
+        SaveBox(Home.NowBox, "One");
+        dialogs.Answers.Enqueue(("A long rewrite", ""));
+        dialogs.Answers.Enqueue(null!);
+        using (File.Open(Path.Combine(folder, "games", "one", "playthroughs", "main", "journal.yaml"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Home.Latest!.EditCommand.Execute(null);
+        Assert.Equal(["One", "A long rewrite"], dialogs.Journal.Select(j => j.Happened));
+        Assert.NotNull(dialogs.Journal[1].Problem);
+    }
+
+    [Theory]
+    [InlineData("https://www.w.example/boss", "Wiki")]
+    [InlineData("https://w.example/boss", "Wiki 2")]
+    [InlineData("https://w.example/start#loc=5", "Wiki")]
+    public void The_last_page_opens_where_it_was_in_its_own_page(string address, string titleNow)
+    {
+        main.SelectedPage = main.Pages[0];
+        main.SelectedPage!.Current = new Uri(address);
+        Write("one", "game.yaml", $"name: one\npages:\n  - title: {titleNow}\n    url: https://w.example/start\n");
+        main.Reload("one", false);
+        main.SelectedGame = main.Games[1];
+        main.SelectedGame = main.Games[0];
+        At(16, 20);
+        Home.OpenLastPageCommand.Execute(null);
+        Assert.Same(main.Pages[0], main.SelectedPage);
+        Assert.Equal(address, main.SelectedPage!.Current.AbsoluteUri);
+    }
+
+    [Fact]
+    public void A_link_to_another_place_on_the_same_page_goes_there()
+    {
+        Lists.Open(new ListLink("a", "https://l.example/p#a"));
+        var went = new List<string>();
+        main.SelectedPage!.Going += u => went.Add(u.AbsoluteUri);
+        Lists.Open(new ListLink("b", "https://l.example/p#b"));
+        Assert.Equal(["https://l.example/p#b"], went);
+    }
+
+    [Fact]
+    public void The_page_comes_into_view_after_it_is_selected_and_losing_it_goes_home()
+    {
+        var known = main.SelectedPage;
+        PageViewModel? shown = null;
+        main.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(main.SelectedPage)) known = main.SelectedPage;
+            if (e.PropertyName == nameof(main.ShowsPage) && main.ShowsPage) shown ??= known;
+        };
+        main.SelectedPage = main.Pages[1];
+        Assert.Same(main.Pages[1], shown);
+        main.SelectedPage = null;
+        Assert.True(main.ShowsHome);
+    }
+
+    [Fact]
+    public void A_new_playthrough_does_not_take_over_a_deleted_ones_past()
+    {
+        var game = Path.Combine(folder, "games", "one");
+        var hard = new ListEditor(game, "main").CreatePlaythrough("Hard", false);
+        main.Plays.Used($"one/{hard}", "Wiki", "https://w.example/");
+        main.Plays.Used("one/main");
+        main.Plays.Used("two/main");
+        Directory.Delete(Path.Combine(game, "playthroughs", hard), true);
+        Directory.Delete(Path.Combine(folder, "games", "two"), true);
+        main.FollowSettings(new SettingsViewModel(main.SettingsStore, "one"), "another folder");
+        Assert.Equal(3, main.Plays.Records.Count);
+        main.FollowSettings(new SettingsViewModel(main.SettingsStore, "one"), main.ConfigFolder);
+        Assert.Equal("one/main", Assert.Single(main.Plays.Records).Key);
+    }
+
+    [Fact]
     public async Task Start_my_apps_skips_what_is_running()
     {
         await main.LaunchAllAsync();
@@ -272,5 +409,8 @@ public sealed class HomeViewModelTests : IDisposable
         main.SelectedPage = main.Pages[0];
         main.Plays.Renamed(f => f == "one" ? "uno" : f);
         Assert.Equal("uno/main", Assert.Single(main.Plays.Records).Key);
+        main.Plays.Used("two/main", "Left by a deleted game", "https://d.example/");
+        main.Plays.Renamed(f => f == "uno" ? "two" : f);
+        Assert.Equal("Wiki", Assert.Single(main.Plays.Records).Value.Current!.PageTitle);
     }
 }

@@ -47,7 +47,12 @@ public sealed class JournalFile(string game, string playthrough)
             {
                 object[] path = ["entries", at, key];
                 if (value is not null) p.Set(path, value);
-                else if (p.Node(path) is not null) p.Remove(path);
+                else if (p.Node(path) is not null)
+                {
+                    // On the line with the list dash it stays, as "".
+                    try { p.Remove(path); }
+                    catch (YamlPatchException) { p.Set(path, ""); }
+                }
             }
         });
     }

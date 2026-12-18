@@ -184,10 +184,10 @@ public partial class MainWindow : Window
         // Let go of the open note and its folder watcher, so the game can be renamed or deleted.
         ViewModel.Notes.Detach();
         ViewModel.Lists.Detach();
+        var configBefore = ViewModel.ConfigFolder;
         var settings = new SettingsViewModel(ViewModel.SettingsStore, current);
         await new SettingsWindow { DataContext = settings }.ShowDialog(this);
-        ViewModel.Plays.Renamed(settings.FinalFolder);
-        ViewModel.Lists.Chosen = ViewModel.Lists.Chosen.GroupBy(c => settings.FinalFolder(c.Key)!).ToDictionary(g => g.Key, g => g.Last().Value);
+        ViewModel.FollowSettings(settings, configBefore);
         ViewModel.Reload(selectFolder: settings.FinalFolder(current ?? settings.AddedFolder), launchAutostart: false);
         SaveLayout();
     }
@@ -197,7 +197,7 @@ public partial class MainWindow : Window
     /// <summary>A click on the page that's already selected changes no selection, but still means: show it.</summary>
     private void OnPageTapped(object? sender, TappedEventArgs e)
     {
-        if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not null) ViewModel.ShowPage();
+        if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is { DataContext: PageViewModel page }) ViewModel.OpenPage(page);
     }
 
     private void OnPageKey(object? sender, KeyEventArgs e)

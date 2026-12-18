@@ -29,16 +29,20 @@ public sealed class PlaySessions(Func<DateTime> clock)
     }
 
     /// <summary>Notes that the playthrough was used now. True when that started a session.</summary>
-    public bool Used(string key, string? pageTitle = null, string? pageUrl = null)
+    public bool Used(string key, string? pageTitle = null, string? pageUrl = null, string? pageHome = null)
     {
         var starts = For(key).Now(clock()) is null;
-        Set(key, For(key).Active(clock(), pageTitle, pageUrl));
+        Set(key, For(key).Active(clock(), pageTitle, pageUrl, pageHome));
         return starts;
     }
 
-    /// <summary>Follows games whose folders were renamed.</summary>
+    /// <summary>Drops what's gone, so a new playthrough in the same folder doesn't take over its record.</summary>
+    public void Keep(Func<string, string, bool> exists) =>
+        records = records.Where(r => r.Key.IndexOf('/') is var at and > 0 && exists(r.Key[..at], r.Key[(at + 1)..])).ToDictionary(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Follows games whose folders were renamed. One that was moved wins over what a deleted game left under that name.</summary>
     public void Renamed(Func<string, string?> folderNow) =>
         records = records.Select(r => (Game: r.Key[..Math.Max(0, r.Key.IndexOf('/'))], Tail: r.Key[Math.Max(0, r.Key.IndexOf('/'))..], r.Value))
             .GroupBy(r => (folderNow(r.Game) ?? r.Game) + r.Tail, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.Last().Value, StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(g => g.Key, g => g.OrderBy(r => !string.Equals(folderNow(r.Game) ?? r.Game, r.Game, StringComparison.OrdinalIgnoreCase)).Last().Value, StringComparer.OrdinalIgnoreCase);
 }

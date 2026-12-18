@@ -314,7 +314,8 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         foreach (var user in users)
         {
             var track = new Tracker([now], ListFiles.LoadProgress(game, user));
-            foreach (var entry in moving.Where(e => track.IsFinished(now, e) && track.Have(e.Title) == 0)) SetHave(user, entry.Title, 1, track.ProgressOf(now, entry)?.Date);
+            foreach (var entry in moving.Where(e => track.IsFinished(now, e)))
+                SetHave(user, entry.Title, Math.Max(1, track.Have(entry.Title)), Day.Later(track.State.DateOf(entry.Title), track.ProgressOf(now, entry)?.Date));
         }
         Edit(now, p =>
         {
