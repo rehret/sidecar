@@ -43,7 +43,7 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, strin
     [RelayCommand]
     private async Task AddLink()
     {
-        if (screen.Dialogs is not null && await screen.Dialogs.AddLink(Name) is { } link) Owner.Do(e => e.AddLink(screen.List, title, Name, link));
+        if (screen.Dialogs is not null && await screen.Dialogs.EditLink(Name) is { } link) Owner.Do(e => e.AddLink(screen.List, title, Name, link));
     }
 
     [RelayCommand] private void Remove() => Owner.Do(e => e.RemoveNeed(screen.List, title, Name));

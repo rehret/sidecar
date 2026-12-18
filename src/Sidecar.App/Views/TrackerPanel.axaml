@@ -29,8 +29,16 @@
         <ComboBox Classes="title narrow" ItemsSource="{Binding FocusChoices}" SelectedItem="{Binding Focus}" IsVisible="{Binding CanFocus}"
                   VerticalAlignment="Center" AutomationProperties.Name="Show what's needed for">
           <ComboBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:FocusChoice"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+            <DataTemplate x:DataType="vm:FocusChoice">
+              <StackPanel MaxWidth="360">
+                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="hint" Text="{Binding ListName}" IsVisible="{Binding ListName, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </DataTemplate>
           </ComboBox.ItemTemplate>
+          <ComboBox.SelectionBoxItemTemplate>
+            <DataTemplate x:DataType="vm:FocusChoice"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+          </ComboBox.SelectionBoxItemTemplate>
         </ComboBox>
       </DockPanel>
     </Border>

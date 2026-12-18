@@ -333,6 +333,32 @@ public sealed class ListTests : IDisposable
         Assert.Equal(3, List().Entries[1].Needs.Count);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("X")]
+    public void Links_can_be_renamed_and_moved_where_they_are(string? need)
+    {
+        var pad = need is null ? "    " : "        ";
+        var links = $"{pad}links:\n{pad}  # the map\n{pad}  - title: Long page title\n{pad}    url: https://a.example   # checked\n{pad}  - https://b.example\n{pad}  - title: C\n{pad}    url: https://c.example\n";
+        Write("lists/a.yaml", "entries:\n  - title: A\n" + (need is null ? links : "    needs:\n      - name: X\n" + links));
+        IReadOnlyList<ListLink> Links() => need is null ? List().Entries[0].Links : List().Entries[0].Needs[0].Links;
+        void Update(int i, ListLink to) => Editor().UpdateLink(List(), "A", need, Links()[i], to);
+
+        Update(0, new("Map", "https://a.example"));
+        Update(1, new("Guide", "https://b.example/2"));
+        Editor().MoveLink(List(), "A", need, Links()[0], 1);
+        Editor().MoveLink(List(), "A", need, Links()[0], -1);   // already first
+        Assert.Equal([new("Guide", "https://b.example/2"), new("Map", "https://a.example"), new("C", "https://c.example")], Links());
+        Assert.Contains($"{pad}  # the map\n{pad}  - title: Map\n{pad}    url: https://a.example   # checked\n", Read("lists/a.yaml"));
+
+        Update(2, new("", "https://c.example"));
+        Assert.Equal("https://c.example", Links()[2].Label);
+        Assert.Throws<ArgumentException>(() => Update(2, new("C", "https://a.example")));
+        Assert.Throws<ArgumentException>(() => Update(2, new("C", "file:///c")));
+        Assert.Throws<Sidecar.Core.Config.GameChangedException>(() => Editor().UpdateLink(List(), "A", need, new("Gone", "https://gone.example"), new("C", "https://c.example")));
+        Assert.Empty(List().Problems);
+    }
+
     [Fact]
     public void A_need_keeps_the_kind_its_name_already_has()
     {

@@ -181,6 +181,35 @@ public sealed class ListsViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Links_are_edited_and_moved_on_the_list_screen()
+    {
+        Open();
+        Lists.ShowList("builds");
+        var entry = Lists.OpenList!.Entries[0];
+        dialogs.Answers.Enqueue(new ListLink("Map", "https://m.example"));
+        await entry.AddLinkCommand.ExecuteAsync(null);
+        entry.Links[1].MoveUpCommand.Execute(null);
+        Assert.Equal(["Map", "Guide"], entry.Links.Select(l => l.Label));
+        dialogs.Answers.Enqueue(new ListLink("Route", "https://g.example/long"));
+        await entry.Links[1].EditCommand.ExecuteAsync(null);
+        dialogs.Answers.Enqueue(null);   // cancelled
+        await entry.Links[0].EditCommand.ExecuteAsync(null);
+        Assert.Equal(["Map", "Route"], entry.Links.Select(l => l.Label));
+    }
+
+    [Fact]
+    public void Choices_name_their_list_once_there_are_two()
+    {
+        Open();
+        Assert.All(Lists.FocusChoices, c => Assert.Null(c.ListName));
+        Write("one", "lists/z.yaml", "name: Other\nentries:\n  - title: Long\n");
+        Lists.Reload();
+        Assert.Equal([null, "Builds", "Builds", "Other"], Lists.FocusChoices.Select(c => c.ListName));
+        Lists.StartNeedCommand.Execute(null);
+        Assert.Equal(["Builds", "Builds", "Other"], Lists.Form!.Entries.Select(c => c.ListName));
+    }
+
+    [Fact]
     public void Unticking_a_count_can_be_undone()
     {
         Open();

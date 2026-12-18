@@ -3,4 +3,5 @@ using Sidecar.Core.Lists;
 namespace Sidecar.App.ViewModels;
 
 /// <summary>What "Still needed" is narrowed to: one entry, or everything.</summary>
-public sealed record FocusChoice(EntryId? Id, string Label);
+/// <param name="ListName">The entry's list, when the game has more than one.</param>
+public sealed record FocusChoice(EntryId? Id, string Label, string? ListName = null);

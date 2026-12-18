@@ -9,8 +9,16 @@
         <TextBlock Classes="hint" Text="For" VerticalAlignment="Center" Margin="0,0,8,0" />
         <ComboBox ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" AutomationProperties.Name="Entry">
           <ComboBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:EntryChoice"><TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+            <DataTemplate x:DataType="vm:EntryChoice">
+              <StackPanel MaxWidth="360">
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="hint" Text="{Binding ListName}" IsVisible="{Binding ListName, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </DataTemplate>
           </ComboBox.ItemTemplate>
+          <ComboBox.SelectionBoxItemTemplate>
+            <DataTemplate x:DataType="vm:EntryChoice"><TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+          </ComboBox.SelectionBoxItemTemplate>
         </ComboBox>
       </DockPanel>
       <Grid ColumnDefinitions="*,92" ColumnSpacing="8">

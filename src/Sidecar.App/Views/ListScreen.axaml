@@ -8,8 +8,16 @@
     <DataTemplate x:Key="Link" x:DataType="vm:LinkRowViewModel">
       <DockPanel>
         <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconGlobe}" Margin="0,0,8,0" />
-        <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove link" AutomationProperties.Name="Remove link">
-          <Path Classes="icon" Data="{StaticResource IconClose}" />
+        <Button DockPanel.Dock="Right" Classes="quiet small" ToolTip.Tip="Change this link" AutomationProperties.Name="Link actions">
+          <Path Classes="icon dots" Data="{StaticResource IconMore}" />
+          <Button.Flyout>
+            <MenuFlyout Placement="BottomEdgeAlignedRight">
+              <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
+              <MenuItem Header="Move up" Command="{Binding MoveUpCommand}" />
+              <MenuItem Header="Move down" Command="{Binding MoveDownCommand}" />
+              <MenuItem Header="Remove" Command="{Binding RemoveCommand}" />
+            </MenuFlyout>
+          </Button.Flyout>
         </Button>
         <Button Classes="link" Command="{Binding OpenCommand}" Content="{Binding Label}" ToolTip.Tip="{Binding Url}" />
       </DockPanel>

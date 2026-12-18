@@ -158,14 +158,43 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         Edit(list, p =>
         {
             var path = Owner(p, title, need).Append("links").ToList();
-            if (LinkIndex(p, path, link.Url) < 0) p.Append(path, LinkItem(link));
+            if (LinkIndex(p, path, link) < 0) p.Append(path, LinkItem(link));
         });
     }
 
     public void RemoveLink(GameList list, string title, string? need, ListLink link) => Edit(list, p =>
     {
         var path = Owner(p, title, need).Append("links").ToList();
-        if (LinkIndex(p, path, link.Url) is var i and >= 0) p.Remove([.. path, i]);
+        if (LinkIndex(p, path, link) is var i and >= 0) p.Remove([.. path, i]);
+    });
+
+    /// <summary>Gives a link another title or address, where it is.</summary>
+    public void UpdateLink(GameList list, string title, string? need, ListLink link, ListLink changed)
+    {
+        if (!GameLibrary.IsWebUrl(changed.Url)) throw new ArgumentException("A link has to start with http:// or https://.");
+        Edit(list, p =>
+        {
+            var links = Owner(p, title, need).Append("links").ToList();
+            var at = LinkIndex(p, links, link);
+            if (at < 0) throw new GameChangedException();
+            for (var i = 0; i < CountAt(p, links); i++)
+                if (i != at && changed.Url != link.Url && LinkAt(p, links, i).Url == changed.Url) throw new ArgumentException($"\"{need ?? title}\" already has a link to that page.");
+            object[] path = [.. links, at];
+            if (p.Node(path) is { Kind: YamlNodeKind.Scalar }) p.NameItem(path, "url");
+            if (changed.Url != link.Url) p.Set([.. path, "url"], changed.Url);
+            var name = Names.Clean(changed.Title ?? "");
+            // An emptied title stays as "", since its line usually holds the list dash too.
+            if (name.Length > 0 || p.Node([.. path, "title"]) is not null) p.Set([.. path, "title"], name);
+        });
+    }
+
+    public void MoveLink(GameList list, string title, string? need, ListLink link, int by) => Edit(list, p =>
+    {
+        var links = Owner(p, title, need).Append("links").ToList();
+        var from = LinkIndex(p, links, link);
+        if (from < 0) throw new GameChangedException();
+        var to = Math.Clamp(from + by, 0, CountAt(p, links) - 1);
+        if (to != from) p.Move(links, from, to);
     });
 
     // ---- needs ----
@@ -499,11 +528,15 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
 
     private static object[] Owner(YamlPatcher p, string title, string? need) => need is null ? ["entries", Entry(p, title)] : NeedPath(p, title, need);
 
-    private static int LinkIndex(YamlPatcher p, IReadOnlyList<object> links, string url)
+    private static (string? Title, string? Url) LinkAt(YamlPatcher p, IReadOnlyList<object> links, int i) =>
+        (Value(p, [.. links, i, "title"]), (Value(p, [.. links, i, "url"]) ?? Value(p, [.. links, i]))?.Trim());
+
+    /// <summary>A link's place: the same title and address if there is one, else the same address.</summary>
+    private static int LinkIndex(YamlPatcher p, IReadOnlyList<object> links, ListLink link)
     {
-        for (var i = 0; i < CountAt(p, links); i++)
-            if ((Value(p, [.. links, i, "url"]) ?? Value(p, [.. links, i])) == url) return i;
-        return -1;
+        var all = Enumerable.Range(0, CountAt(p, links)).Select(i => LinkAt(p, links, i)).ToList();
+        var exact = all.FindIndex(l => l.Url == link.Url && l.Title == link.Title);
+        return exact >= 0 ? exact : all.FindIndex(l => l.Url == link.Url);
     }
 
     private static KeyValuePair<string, object?>[] LinkItem(ListLink link) =>

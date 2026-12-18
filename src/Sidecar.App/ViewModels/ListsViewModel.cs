@@ -133,7 +133,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
         MarkOpen();
         Form?.Offer(OpenChoices());
 
-        var choices = open.Select(o => new FocusChoice(new EntryId(o.List.File, o.Entry.Title), "Only: " + o.Entry.Title)).Prepend(new FocusChoice(null, "Everything")).ToList();
+        var choices = open.Select(o => new FocusChoice(new EntryId(o.List.File, o.Entry.Title), "Only: " + o.Entry.Title, NameIfSeveral(o.List))).Prepend(new FocusChoice(null, "Everything")).ToList();
         loading = true;
         try
         {
@@ -255,7 +255,9 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
     public string? AddNeed(EntryChoice entry, string name, int? amount, bool usedUp) =>
         Attempt(e => e.AddNeed(Find(entry.ListFile) ?? throw new GameChangedException(), entry.Title, name, amount, usedUp));
 
-    private List<EntryChoice> OpenChoices() => Track.Unfinished().Select(u => new EntryChoice(u.List.File, u.Entry.Title)).ToList();
+    private List<EntryChoice> OpenChoices() => Track.Unfinished().Select(u => new EntryChoice(u.List.File, u.Entry.Title, NameIfSeveral(u.List))).ToList();
+
+    private string? NameIfSeveral(GameList list) => Track.Lists.Count > 1 ? list.Name : null;
 
     [RelayCommand]
     private void StartNeed()

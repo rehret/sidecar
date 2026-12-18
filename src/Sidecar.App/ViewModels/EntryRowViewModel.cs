@@ -73,7 +73,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     [RelayCommand]
     private async Task AddLink()
     {
-        if (screen.Dialogs is null || await screen.Dialogs.AddLink(Title) is not { } link) return;
+        if (screen.Dialogs is null || await screen.Dialogs.EditLink(Title) is not { } link) return;
         if (Owner.Do(e => e.AddLink(screen.List, Title, null, link))) IsOpen = true;
     }
 

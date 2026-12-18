@@ -18,7 +18,8 @@ public interface IDialogs
     Task Inform(string title, string message);
     Task<PageConfig?> EditPage(PageConfig? page, bool adding = false);
     Task<AppConfig?> EditApp(AppConfig? app);
-    Task<ListLink?> AddLink(string to);
+    /// <summary>Asks for a link: a new one, or changes to the one given.</summary>
+    Task<ListLink?> EditLink(string to, ListLink? link = null);
     Task<string?> PickFolder(string title);
 }
 
@@ -47,14 +48,18 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         return result;
     }
 
-    public async Task<ListLink?> AddLink(string to)
+    public async Task<ListLink?> EditLink(string to, ListLink? link = null)
     {
-        var title = new TextBox { PlaceholderText = "Optional" };
-        var url = new TextBox { PlaceholderText = "https://" };
+        var title = new TextBox { Text = link?.Title ?? "", PlaceholderText = "Optional" };
+        var url = new TextBox { Text = link?.Url ?? "", PlaceholderText = "https://" };
         ListLink? result = null;
-        var window = Build("Add link", $"A web page for \"{to}\".", Form(("Address", url), ("Title", title)), [("OK", true), ("Cancel", false)],
+        var window = Build(link is null ? "Add link" : "Edit link", $"A web page for \"{to}\".", Form(("Address", url), ("Title", title)), [("OK", true), ("Cancel", false)],
             ok => { if (ok && !string.IsNullOrWhiteSpace(url.Text)) result = new ListLink(title.Text?.Trim(), url.Text.Trim()); });
-        window.Opened += (_, _) => url.Focus();
+        window.Opened += (_, _) =>
+        {
+            (link is null ? url : title).Focus();
+            title.SelectAll();   // page titles are long; typing replaces this one
+        };
         await window.ShowDialog(owner);
         return result;
     }
