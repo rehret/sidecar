@@ -1,8 +1,8 @@
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
-using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Sidecar.App.Services;
 using Sidecar.App.ViewModels;
 using Sidecar.Core.Config;
@@ -17,6 +17,7 @@ public partial class MainWindow : Window
 
     private readonly string? layoutPath;
     private WindowLayout layout;
+    private double drawnNotesWidth;
 
     public MainWindow() : this(null) { }
 
@@ -32,6 +33,8 @@ public partial class MainWindow : Window
         ApplyLayout();
 
         Opened += (_, _) => ViewModel.Notes.Dialogs = new AvaloniaDialogs(this);
+        SizeChanged += (_, _) => { ApplyLayout(); RememberWindow(); };
+        PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) RememberWindow(); };
         Closing += (_, _) =>
         {
             ViewModel.Notes.Dispose();
@@ -56,9 +59,10 @@ public partial class MainWindow : Window
         var notes = layout.NotesOpen && (DataContext as MainViewModel)?.Notes.HasGame == true;
         Columns.ColumnDefinitions[0].Width = new GridLength(layout.SidebarOpen ? WindowLayout.SidebarWidth : 0);
         Columns.ColumnDefinitions[1].MinWidth = WindowLayout.MinPageWidth;
-        Columns.ColumnDefinitions[2].Width = new GridLength(notes ? 5 : 0);
+        Columns.ColumnDefinitions[2].Width = new GridLength(notes ? WindowLayout.SplitterWidth : 0);
         NotesColumn.MinWidth = notes ? WindowLayout.MinNotesWidth : 0;
-        NotesColumn.Width = new GridLength(notes ? layout.NotesWidth : 0);
+        drawnNotesWidth = notes ? layout.NotesWidthIn(IsVisible ? ClientSize.Width : layout.Width) : 0;
+        NotesColumn.Width = new GridLength(drawnNotesWidth);
         Sidebar.IsVisible = layout.SidebarOpen;
         NotesSplitter.IsVisible = NotesSide.IsVisible = notes;
         Label(SidebarToggle, layout.SidebarOpen ? "Hide sidebar" : "Show sidebar");
@@ -71,19 +75,31 @@ public partial class MainWindow : Window
         AutomationProperties.SetName(button, text);
     }
 
-    /// <summary>The splitter changes the column directly; take its width over before closing or saving.</summary>
+    /// <summary>
+    /// The splitter changes the column directly; take its width over before setting it again.
+    /// Only a drag counts: a width that merely shrank to fit isn't what the user asked for.
+    /// </summary>
     private void KeepNotesWidth()
     {
-        if (NotesSide.IsVisible && NotesSide.Bounds.Width > 0) layout = layout with { NotesWidth = NotesSide.Bounds.Width };
+        if (NotesSide.IsVisible && Math.Abs(NotesColumn.Width.Value - drawnNotesWidth) > 0.5)
+            layout = layout with { NotesWidth = drawnNotesWidth = NotesColumn.Width.Value };
     }
+
+    /// <summary>
+    /// Notes the size and state to come back to. Posted, because while maximizing, the new size can
+    /// arrive before the new state, and the maximized size isn't the one to keep.
+    /// </summary>
+    private void RememberWindow() => Dispatcher.UIThread.Post(() =>
+    {
+        if (!IsVisible) return;
+        if (WindowState == WindowState.Normal) layout = layout with { Width = ClientSize.Width, Height = ClientSize.Height };
+        if (WindowState != WindowState.Minimized) layout = layout with { Maximized = WindowState == WindowState.Maximized };
+    });
 
     private void SaveLayout()
     {
         if (layoutPath is null) return;
         KeepNotesWidth();
-        // A maximized or minimized window's size isn't the one to go back to.
-        if (WindowState == WindowState.Normal) layout = layout with { Width = ClientSize.Width, Height = ClientSize.Height };
-        if (WindowState != WindowState.Minimized) layout = layout with { Maximized = WindowState == WindowState.Maximized };
         layout.Save(layoutPath);
     }
 
@@ -104,11 +120,10 @@ public partial class MainWindow : Window
     private void OnForward(object? sender, RoutedEventArgs e) => Host.GoForward();
     private void OnReloadPage(object? sender, RoutedEventArgs e) => Host.Reload();
     private void OnHome(object? sender, RoutedEventArgs e) => Host.GoHome();
-    private void OnPageBarEntered(object? sender, PointerEventArgs e) => Host.RefreshState();
 
-    private void OnOpenInBrowser(object? sender, RoutedEventArgs e)
+    private async void OnOpenInBrowser(object? sender, RoutedEventArgs e)
     {
-        Host.RefreshState();
+        await Host.RefreshState();
         if (ViewModel.SelectedPage is { } page) _ = Launcher.LaunchUriAsync(page.Current);
     }
 

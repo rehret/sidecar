@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Platform;
+using Avalonia.Threading;
 using Sidecar.App.ViewModels;
 using Sidecar.Core.Config;
 
@@ -20,6 +21,9 @@ public sealed class PageHost : Panel
         AvaloniaProperty.Register<PageHost, PageViewModel?>(nameof(SelectedPage));
 
     private readonly Dictionary<PageViewModel, NativeWebView> views = [];
+    private readonly DispatcherTimer addressTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+
+    public PageHost() => addressTimer.Tick += (_, _) => _ = RefreshState();
 
     public IReadOnlyList<PageViewModel>? Pages { get => GetValue(PagesProperty); set => SetValue(PagesProperty, value); }
     public PageViewModel? SelectedPage { get => GetValue(SelectedPageProperty); set => SetValue(SelectedPageProperty, value); }
@@ -70,10 +74,34 @@ public sealed class PageHost : Panel
     public void GoHome() { if (SelectedPage is { } page) Current?.Navigate(page.Url); }
 
     /// <summary>
-    /// Re-reads where the selected page is. Pages that change address without loading (many wikis
-    /// and maps do) raise no navigation event, so the page bar also asks when it's about to be used.
+    /// Re-reads where the selected page is. Many wikis and maps change address without loading,
+    /// which raises no navigation event and doesn't update Source, so ask the page itself.
     /// </summary>
-    public void RefreshState() { if (SelectedPage is { } page && Current is { } view) Track(page, view); }
+    public async Task RefreshState()
+    {
+        if (SelectedPage is not { } page || Current is not { } view) return;
+        try
+        {
+            var address = (await view.InvokeScript("location.href"))?.Trim('"');
+            if (!views.TryGetValue(page, out var still) || still != view) return;   // removed meanwhile
+            if (address is not null && GameLibrary.IsWebUrl(address)) page.Current = new Uri(address);
+            page.CanGoBack = view.CanGoBack;
+            page.CanGoForward = view.CanGoForward;
+        }
+        catch (Exception) { }   // not ready yet, or closing; the next tick asks again
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        addressTimer.Start();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        addressTimer.Stop();
+        base.OnDetachedFromVisualTree(e);
+    }
 
     private static void Track(PageViewModel page, NativeWebView view)
     {

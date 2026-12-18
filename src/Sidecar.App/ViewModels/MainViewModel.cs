@@ -114,10 +114,15 @@ public sealed partial class MainViewModel : ObservableObject
     private void LaunchApp(AppButtonViewModel button)
     {
         var app = button.App;
-        try { launcher.Launch(app); button.ShowStarted(); }
+        try
+        {
+            launcher.Launch(app);
+            button.ShowStarted();
+            if (StatusMessage == button.StartError) StatusMessage = null;   // the earlier failure is over
+        }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
-            StatusMessage = $"Couldn't start {app.Name}: {e.Message}";
+            StatusMessage = button.StartError = $"Couldn't start {app.Name}: {e.Message}";
         }
     }
 
@@ -155,12 +160,17 @@ public sealed partial class AppButtonViewModel(AppConfig app, Action<AppButtonVi
 
     /// <summary>Briefly true after a start, so the button can say so.</summary>
     [ObservableProperty] private bool justStarted;
+    private int starts;
+
+    /// <summary>What the last failed start said, so a later success can take it down.</summary>
+    public string? StartError { get; set; }
 
     public async void ShowStarted()
     {
+        var mine = ++starts;
         JustStarted = true;
         await Task.Delay(TimeSpan.FromSeconds(4));
-        JustStarted = false;
+        if (mine == starts) JustStarted = false;   // a later start keeps it up for its own 4 seconds
     }
 
     [RelayCommand]

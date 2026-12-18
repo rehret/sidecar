@@ -59,8 +59,7 @@
 
     <!-- The page, under one bar -->
     <DockPanel Grid.Column="1">
-      <Border x:Name="PageBar" DockPanel.Dock="Top" Height="40" Padding="6,0" BorderThickness="0,1,0,1" BorderBrush="{DynamicResource LineBrush}"
-              PointerEntered="OnPageBarEntered">
+      <Border x:Name="PageBar" DockPanel.Dock="Top" Height="40" Padding="6,0" BorderThickness="0,1,0,1" BorderBrush="{DynamicResource LineBrush}">
         <DockPanel>
           <Button x:Name="SidebarToggle" DockPanel.Dock="Left" Classes="quiet" Click="OnSidebarToggle">
             <Path Classes="icon" Data="{StaticResource IconSidebar}" />

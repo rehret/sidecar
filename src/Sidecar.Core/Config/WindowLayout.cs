@@ -8,7 +8,7 @@ namespace Sidecar.Core.Config;
 /// </summary>
 public sealed record WindowLayout
 {
-    public const double SidebarWidth = 232, MinPageWidth = 320, MinNotesWidth = 280, MinWidth = 860, MinHeight = 500;
+    public const double SidebarWidth = 232, MinPageWidth = 320, MinNotesWidth = 280, SplitterWidth = 5, MinWidth = 860, MinHeight = 500, MaxSize = 10000;
 
     public double Width { get; init; } = 1500;
     public double Height { get; init; } = 950;
@@ -37,15 +37,18 @@ public sealed record WindowLayout
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>Sizes that fit: the notes never squeeze the page out of the window.</summary>
-    private WindowLayout Usable()
+    /// <summary>
+    /// The width to draw the notes at: what was asked for, less whatever the window can't spare.
+    /// NotesWidth keeps the wish, so the notes widen again when there's room.
+    /// </summary>
+    public double NotesWidthIn(double windowWidth) =>
+        Math.Clamp(NotesWidth, MinNotesWidth, Math.Max(MinNotesWidth, windowWidth - (SidebarOpen ? SidebarWidth : 0) - MinPageWidth - SplitterWidth));
+
+    /// <summary>Real sizes, whatever the file says.</summary>
+    private WindowLayout Usable() => this with
     {
-        var width = Math.Max(Width, MinWidth);
-        return this with
-        {
-            Width = width,
-            Height = Math.Max(Height, MinHeight),
-            NotesWidth = Math.Clamp(NotesWidth, MinNotesWidth, Math.Max(MinNotesWidth, width - SidebarWidth - MinPageWidth)),
-        };
-    }
+        Width = Math.Clamp(Width, MinWidth, MaxSize),
+        Height = Math.Clamp(Height, MinHeight, MaxSize),
+        NotesWidth = Math.Clamp(NotesWidth, MinNotesWidth, MaxSize),
+    };
 }
