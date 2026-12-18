@@ -7,11 +7,14 @@ namespace Sidecar.App.Tests;
 public sealed class NotesViewModelTests : IDisposable
 {
     private readonly string folder = Directory.CreateTempSubdirectory("sidecar-notes").FullName;
-    private readonly NotesViewModel notes = new(_ => { });
+    private readonly string rescue = Path.Combine(Path.GetTempPath(), "sidecar-rescue-" + Guid.NewGuid().ToString("N"));
+    private readonly NotesViewModel notes;
+    private string? reported;
     private int lastLoad;
 
     public NotesViewModelTests()
     {
+        notes = new NotesViewModel(m => reported = m, rescueFolder: rescue);
         Directory.CreateDirectory(Path.Combine(folder, "notes"));
         foreach (var name in new[] { "alpha", "beta" }) File.WriteAllText(PathOf(name), name);
         notes.EditorLoadRequested += (_, _, load) => lastLoad = load;
@@ -48,9 +51,44 @@ public sealed class NotesViewModelTests : IDisposable
         Assert.Equal("alpha!", sent);
     }
 
+    [Fact]
+    public void Typing_that_cannot_be_saved_is_kept_once_as_a_copy()
+    {
+        notes.OnEditorChanged("alpha!", lastLoad);
+        using (File.Open(PathOf("alpha"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            notes.SelectedNote = notes.Notes[1];
+            notes.Detach();
+        }
+        Assert.Equal("alpha", File.ReadAllText(PathOf("alpha")));
+        Assert.Equal("alpha!", File.ReadAllText(PathOf("alpha (Sidecar copy)")));
+        Assert.Equal(3, Directory.GetFiles(Path.Combine(folder, "notes"), "*.md").Length);
+        Assert.Contains("alpha (Sidecar copy)", reported);
+    }
+
+    [Fact]
+    public void Typing_is_rescued_when_the_games_folder_is_gone()
+    {
+        notes.OnEditorChanged("alpha!", lastLoad);
+        Directory.Delete(Path.Combine(folder, "notes"), true);
+        notes.Detach();
+        Assert.Equal("alpha!", File.ReadAllText(Assert.Single(Directory.GetFiles(rescue))));
+        Assert.False(Directory.Exists(Path.Combine(folder, "notes")));
+    }
+
+    [Fact]
+    public async Task Deleting_the_note_elsewhere_does_not_take_unsaved_typing_with_it()
+    {
+        notes.OnEditorChanged("alpha!", lastLoad);
+        File.Delete(PathOf("alpha"));
+        await notes.RefreshFromDisk();
+        Assert.Equal("alpha!", File.ReadAllText(PathOf("alpha")));
+    }
+
     public void Dispose()
     {
         notes.Dispose();
         Directory.Delete(folder, recursive: true);
+        if (Directory.Exists(rescue)) Directory.Delete(rescue, recursive: true);
     }
 }

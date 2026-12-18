@@ -84,8 +84,15 @@ public sealed partial class MainViewModel : ObservableObject
         GameProblems = game is { Problems.Count: > 0 } ? string.Join("\n", game.Problems) : null;
         Notes.Show(game);
         ShowPages(game);
+        var oldApps = Apps.ToList();
         Apps.Clear();
         foreach (var app in game?.Config?.Apps.Where(a => !string.IsNullOrWhiteSpace(a.Path)) ?? []) Apps.Add(new AppButtonViewModel(app, LaunchApp));
+        foreach (var failed in oldApps.Where(a => a.StartError is not null))
+        {
+            // The message stays with its app; once that app is changed or gone, it's out of date.
+            if (Apps.FirstOrDefault(a => a.IsFor(failed.App)) is { } same) same.StartError = failed.StartError;
+            else if (StatusMessage == failed.StartError) StatusMessage = null;
+        }
         foreach (var name in new[] { nameof(HasPages), nameof(PagesHint), nameof(HasGame), nameof(HasApps), nameof(WindowTitle) }) OnPropertyChanged(name);
         if (launchAutostart && game?.Config is { } config) _ = LaunchAutostartAsync(config);
     }
@@ -96,14 +103,19 @@ public sealed partial class MainViewModel : ObservableObject
         if (game is null || !string.Equals(game.FolderPath, shownFolder, StringComparison.OrdinalIgnoreCase)) Pages.Clear();
         shownFolder = game?.FolderPath;
         var selected = SelectedPage;
+        var place = selected is null ? 0 : Pages.IndexOf(selected);
         var old = Pages.ToList();
-        var wanted = new List<PageViewModel>();
-        foreach (var page in game?.Config?.Pages.Where(p => GameLibrary.IsWebUrl(p.Url)) ?? [])
-        {
-            var same = old.FirstOrDefault(o => o.IsFor(page));
-            if (same is not null) old.Remove(same);
-            wanted.Add(same ?? new PageViewModel(page.Title, new Uri(page.Url), page));
-        }
+        var listed = game?.Config?.Pages.Where(p => GameLibrary.IsWebUrl(p.Url)).ToList() ?? [];
+        var kept = new PageViewModel?[listed.Count];
+        // Exact matches first, then a page that only got a new title: neither needs loading again.
+        foreach (var match in new Func<PageViewModel, PageConfig, bool>[] { (o, p) => o.IsFor(p), (o, p) => o.TakeTitle(p) })
+            for (var i = 0; i < listed.Count; i++)
+                if (kept[i] is null && old.FirstOrDefault(o => match(o, listed[i])) is { } same)
+                {
+                    kept[i] = same;
+                    old.Remove(same);
+                }
+        var wanted = listed.Select((p, i) => kept[i] ?? new PageViewModel(p.Title, new Uri(p.Url), p)).ToList();
         // Change the list in place: a page view closes the moment its page leaves the list.
         foreach (var gone in old) Pages.Remove(gone);
         for (var i = 0; i < wanted.Count; i++)
@@ -112,7 +124,8 @@ public sealed partial class MainViewModel : ObservableObject
             if (at < 0) Pages.Insert(i, wanted[i]);
             else if (at != i) Pages.Move(at, i);
         }
-        SelectedPage = selected is not null && Pages.Contains(selected) ? selected : Pages.FirstOrDefault();
+        SelectedPage = selected is not null && Pages.Contains(selected) ? selected
+            : Pages.ElementAtOrDefault(Math.Clamp(place, 0, Math.Max(0, Pages.Count - 1)));
     }
 
     // ---- changing the game from the sidebar ----
@@ -134,29 +147,32 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var before = Pages.ToList();
         var here = SelectedPage?.Current;
-        var start = here is null || Pages.Any(p => p.Url == here) ? null : new PageConfig { Url = here.ToString() };
+        var start = here is null || Pages.Any(p => p.Url.AbsoluteUri == here.AbsoluteUri) ? null : new PageConfig { Url = here.ToString() };
         await Change(s => s.AddPageCommand.ExecuteAsync(start));
         if (Pages.Except(before).FirstOrDefault() is { } added) SelectedPage = added;
     }
 
-    public Task EditPage(PageViewModel page) => Change(s => s.Pages.FirstOrDefault(page.IsFor) is { } p ? s.EditPageCommand.ExecuteAsync(p) : Task.CompletedTask);
-
-    public Task RemovePage(PageViewModel page) => Change(s =>
+    /// <summary>The settings row for a sidebar row. Equal entries are told apart by their order.</summary>
+    private static TRow? RowFor<TRow, TItem>(IEnumerable<TRow> rows, IEnumerable<TItem> items, TItem item, Func<TItem, TRow, bool> isFor)
+        where TRow : class where TItem : class
     {
-        if (s.Pages.FirstOrDefault(page.IsFor) is { } p) s.RemovePageCommand.Execute(p);
-        return Task.CompletedTask;
-    });
+        var same = rows.Where(r => isFor(item, r)).ToList();
+        return same.Count == 0 ? null : same.ElementAtOrDefault(items.TakeWhile(i => !ReferenceEquals(i, item)).Count(i => isFor(i, same[0])));
+    }
+
+    private PageConfig? RowFor(SettingsViewModel s, PageViewModel page) => RowFor(s.Pages, Pages, page, (p, row) => p.IsFor(row));
+    private AppConfig? RowFor(SettingsViewModel s, AppButtonViewModel app) => RowFor(s.Apps, Apps, app, (a, row) => a.IsFor(row));
+
+    public Task EditPage(PageViewModel page) => Change(s => RowFor(s, page) is { } p ? s.EditPageCommand.ExecuteAsync(p) : Task.CompletedTask);
+
+    public Task RemovePage(PageViewModel page) => Change(s => RowFor(s, page) is { } p ? s.RemovePageCommand.ExecuteAsync(p) : Task.CompletedTask);
 
     [RelayCommand]
     private Task AddApp() => Change(s => s.AddAppCommand.ExecuteAsync(null));
 
-    public Task EditApp(AppButtonViewModel app) => Change(s => s.Apps.FirstOrDefault(app.IsFor) is { } a ? s.EditAppCommand.ExecuteAsync(a) : Task.CompletedTask);
+    public Task EditApp(AppButtonViewModel app) => Change(s => RowFor(s, app) is { } a ? s.EditAppCommand.ExecuteAsync(a) : Task.CompletedTask);
 
-    public Task RemoveApp(AppButtonViewModel app) => Change(s =>
-    {
-        if (s.Apps.FirstOrDefault(app.IsFor) is { } a) s.RemoveAppCommand.Execute(a);
-        return Task.CompletedTask;
-    });
+    public Task RemoveApp(AppButtonViewModel app) => Change(s => RowFor(s, app) is { } a ? s.RemoveAppCommand.ExecuteAsync(a) : Task.CompletedTask);
 
     private async Task LaunchAutostartAsync(GameConfig config)
     {
@@ -186,12 +202,22 @@ public sealed partial class MainViewModel : ObservableObject
     private void DismissStatus() => StatusMessage = null;
 }
 
-public sealed partial class PageViewModel(string title, Uri url, PageConfig? config = null) : ObservableObject
+public sealed partial class PageViewModel(string name, Uri url, PageConfig? source = null) : ObservableObject
 {
-    public string Title { get; } = string.IsNullOrWhiteSpace(title) ? url.Host : title;
+    [ObservableProperty] private string title = string.IsNullOrWhiteSpace(name) ? url.Host : name;
+    private PageConfig? config = source;
     public Uri Url { get; } = url;
 
     public bool IsFor(PageConfig page) => config is not null && page.Title == config.Title && page.Url == config.Url;
+
+    /// <summary>Takes over a new title when that's all that changed.</summary>
+    public bool TakeTitle(PageConfig page)
+    {
+        if (config?.Url != page.Url) return false;
+        config = page;
+        Title = string.IsNullOrWhiteSpace(page.Title) ? Url.Host : page.Title;
+        return true;
+    }
 
     /// <summary>Where the page is now, which following links moves away from Url.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Address))] private Uri current = url;
@@ -215,7 +241,7 @@ public sealed partial class AppButtonViewModel(AppConfig app, Action<AppButtonVi
     public string Name { get; } = string.IsNullOrWhiteSpace(app.Name) ? Path.GetFileNameWithoutExtension(app.Path) : app.Name;
     public string ToolTip { get; } = app.Path;
     public AppConfig App { get; } = app;
-    public bool IsFor(AppConfig other) => other.Name == App.Name && other.Path == App.Path && other.Args.SequenceEqual(App.Args);
+    public bool IsFor(AppConfig other) => other.Name == App.Name && other.Path == App.Path && other.Autostart == App.Autostart && other.Args.SequenceEqual(App.Args);
 
     /// <summary>Briefly true after a start, so the button can say so.</summary>
     [ObservableProperty] private bool justStarted;

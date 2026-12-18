@@ -1,3 +1,4 @@
+using Sidecar.Core.Yaml;
 using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
@@ -41,7 +42,7 @@ public static class GameLibrary
 
         GameConfig? config;
         try { config = Parse(text); }
-        catch (YamlException e) { return new(folderName, folderPath, null, [$"{GameFileName} line {e.Start.Line}: {e.Message}"]); }
+        catch (YamlException e) { return new(folderName, folderPath, null, [$"{GameFileName}{(e.Start.Line > 0 ? $" line {e.Start.Line}" : "")}: {e.Message}"]); }
 
         config ??= new GameConfig();
         return new(folderName, folderPath, config, Validate(config));
@@ -49,7 +50,7 @@ public static class GameLibrary
 
     public static GameConfig? Parse(string yaml)
     {
-        var config = Deserializer.Deserialize<GameConfig?>(yaml);
+        var config = YamlFile.Read(() => Deserializer.Deserialize<GameConfig?>(yaml));
         if (config is null) return null;
         // YamlDotNet leaves a list null when its key is present but empty ("pages:"), and an item
         // null when it's a bare "-". Empty items become blank entries rather than being dropped,

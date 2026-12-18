@@ -5,7 +5,7 @@ namespace Sidecar.Core.Notes;
 
 public enum DiskChange { None, Reloaded, Conflict, Deleted }
 
-public enum SaveResult { Unchanged, Saved, Conflict }
+public enum SaveResult { Unchanged, Saved, Conflict, Failed }
 
 /// <summary>
 /// One note open in the editor. The editor works in \n line endings; saving converts back to the
@@ -82,10 +82,10 @@ public sealed class NoteSession
         Load(text, newFormat);
     }
 
-    /// <summary>Saves the editor's text as "&lt;title&gt; (Sidecar copy).md" beside the note, for when no one can be asked.</summary>
-    public string SaveCopy()
+    /// <summary>Saves the editor's text as "&lt;title&gt; (Sidecar copy).md" beside the note, or in the given folder, for when no one can be asked.</summary>
+    public string SaveCopy(string? inFolder = null)
     {
-        var folder = System.IO.Path.GetDirectoryName(Path)!;
+        var folder = inFolder ?? System.IO.Path.GetDirectoryName(Path)!;
         var copy = NoteFiles.Create(folder, NoteFiles.Title(Path) + " (Sidecar copy)");
         TextFile.Write(copy, ToDisk(EditorText), format);
         return copy;

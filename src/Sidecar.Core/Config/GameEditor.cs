@@ -35,6 +35,7 @@ public sealed class GameEditor(string configFolder, IRecycleBin? recycleBin = nu
     {
         RequireName(newName);
         problem = null;
+        RequireFolder(folder);
         var path = Path.Combine(GamesFolder, folder);
         YamlFile.Edit(Path.Combine(path, GameLibrary.GameFileName), p => p.Set(["name"], newName.Trim()));
         var target = Slug.Unique(newName, f => Directory.Exists(Path.Combine(GamesFolder, f)), ignore: folder);
@@ -143,8 +144,18 @@ public sealed class GameEditor(string configFolder, IRecycleBin? recycleBin = nu
 
     // ---- helpers ----
 
-    private void Edit(string folder, Action<YamlPatcher> edit) =>
+    private void Edit(string folder, Action<YamlPatcher> edit)
+    {
+        RequireFolder(folder);
         YamlFile.Edit(Path.Combine(GamesFolder, folder, GameLibrary.GameFileName), edit);
+    }
+
+    /// <summary>Writing into a folder that was renamed or deleted elsewhere would bring back a near-empty game.</summary>
+    private void RequireFolder(string folder)
+    {
+        if (!Directory.Exists(Path.Combine(GamesFolder, folder)))
+            throw new DirectoryNotFoundException($"The game's folder \"{folder}\" no longer exists; nothing was changed.");
+    }
 
     private static void Expect<T>(YamlPatcher p, Func<GameConfig, List<T>> list, int index, T expected, Func<T, T, bool> same)
     {

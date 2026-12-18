@@ -20,7 +20,7 @@ public sealed class SettingsStore(string path)
     public (AppSettings Settings, string? Error) Load()
     {
         if (!File.Exists(path)) return (new AppSettings(), null);
-        try { return (Deserializer.Deserialize<AppSettings?>(File.ReadAllText(path)) ?? new AppSettings(), null); }
+        try { return (YamlFile.Read(() => Deserializer.Deserialize<AppSettings?>(File.ReadAllText(path))) ?? new AppSettings(), null); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or YamlDotNet.Core.YamlException)
         {
             return (new AppSettings(), $"Couldn't read {path}: {e.Message}");

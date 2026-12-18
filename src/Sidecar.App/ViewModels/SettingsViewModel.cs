@@ -58,20 +58,23 @@ public sealed partial class SettingsViewModel : ObservableObject
         folder is not null && renames.TryGetValue(folder, out var current) ? current : folder;
 
     /// <summary>
-    /// Records a rename so every folder name the game has had maps straight to its current one.
-    /// One lookup, no chains: renaming back to an earlier name can't form a loop.
+    /// Records where the folder a game had when this window opened is now. Only that first name
+    /// counts: a name the game left can belong to another game since.
     /// </summary>
     private void RecordRename(string from, string to)
     {
-        foreach (var key in renames.Where(r => string.Equals(r.Value, from, StringComparison.OrdinalIgnoreCase)).Select(r => r.Key).ToList())
-            renames[key] = to;
-        renames[from] = to;
+        var first = renames.FirstOrDefault(r => string.Equals(r.Value, from, StringComparison.OrdinalIgnoreCase)).Key;
+        if (first is not null) renames[first] = to;
+        else renames.TryAdd(from, to);
     }
 
     private GameEditor Editor => new(ConfigFolder);
 
-    private void Reload(string? selectFolder)
+    /// <param name="sameGame">The folder to select is the current game's new name.</param>
+    private void Reload(string? selectFolder, bool sameGame = false)
     {
+        // A name or program still being typed survives the re-read, whatever caused it.
+        var (typedIn, name, process) = (SelectedGame?.FolderName, NameChanged ? GameName : null, ProcessChanged ? GameProcess : null);
         var (settings, loadError) = store.Load();
         if (loadError is not null) Error = loadError;
         ConfigFolder = settings.EffectiveConfigFolder;
@@ -82,6 +85,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         SelectedGame = general ? null
             : Games.FirstOrDefault(g => string.Equals(g.FolderName, keep, StringComparison.OrdinalIgnoreCase)) ?? Games.FirstOrDefault();
         GeneralOpen = SelectedGame is null;
+        if (SelectedGame is null || !(sameGame || string.Equals(SelectedGame.FolderName, typedIn, StringComparison.OrdinalIgnoreCase))) return;
+        GameName = name ?? GameName;
+        GameProcess = process ?? GameProcess;
     }
 
     partial void OnSelectedGameChanged(GameEntry? value)
@@ -105,15 +111,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>Runs a change, shows any error, and re-reads the files.</summary>
-    private void Apply(Action change, string? selectFolder = null, int? selectPage = null, int? selectApp = null)
+    private void Apply(Action change, string? selectFolder = null, Func<string>? renamedTo = null, int? selectPage = null, int? selectApp = null)
     {
         Error = null;
         try { change(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or YamlPatchException or GameChangedException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or YamlPatchException or GameChangedException or OperationCanceledException)
         {
             Error = e.Message;
         }
-        Reload(selectFolder);
+        Reload(renamedTo?.Invoke() ?? selectFolder, sameGame: renamedTo is not null);
         if (selectPage is { } p && p >= 0 && p < Pages.Count) SelectedPage = Pages[p];
         if (selectApp is { } a && a >= 0 && a < Apps.Count) SelectedApp = Apps[a];
     }
@@ -178,8 +184,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             folder = Editor.RenameGame(game.FolderName, GameName, out var problem);
             if (folder != game.FolderName) RecordRename(game.FolderName, folder);
             if (problem is not null) throw new IOException(problem);
-        }, selectFolder: null);
-        Reload(folder);
+        }, renamedTo: () => folder);
     }
 
     [RelayCommand]
@@ -195,7 +200,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private async Task AddPage(PageConfig? start)
     {
         if (SelectedGame is not { } game || Dialogs is null) return;
-        var page = await Dialogs.EditPage(start);
+        var page = await Dialogs.EditPage(start, adding: true);
         if (page is null) return;
         Apply(() => Editor.AddPage(game.FolderName, page), selectPage: Pages.Count);
     }
@@ -212,10 +217,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void RemovePage(PageConfig? item)
+    private async Task RemovePage(PageConfig? item)
     {
         SelectedPage = item ?? SelectedPage;
-        if (SelectedGame is not { } game || SelectedPage is not { } current) return;
+        if (SelectedGame is not { } game || SelectedPage is not { } current || Dialogs is null) return;
+        var name = string.IsNullOrWhiteSpace(current.Title) ? current.Url : current.Title;
+        if (!await Dialogs.Confirm("Remove page", $"Remove \"{name}\" from {game.DisplayName}?", "Remove")) return;
         var index = Pages.IndexOf(current);
         Apply(() => Editor.RemovePage(game.FolderName, index, current), selectPage: Math.Min(index, Pages.Count - 2));
     }
@@ -256,10 +263,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void RemoveApp(AppConfig? item)
+    private async Task RemoveApp(AppConfig? item)
     {
         SelectedApp = item ?? SelectedApp;
-        if (SelectedGame is not { } game || SelectedApp is not { } current) return;
+        if (SelectedGame is not { } game || SelectedApp is not { } current || Dialogs is null) return;
+        var name = string.IsNullOrWhiteSpace(current.Name) ? current.Path : current.Name;
+        if (!await Dialogs.Confirm("Remove app", $"Remove \"{name}\" from {game.DisplayName}? The program itself isn't touched.", "Remove")) return;
         var index = Apps.IndexOf(current);
         Apply(() => Editor.RemoveApp(game.FolderName, index, current), selectApp: Math.Min(index, Apps.Count - 2));
     }

@@ -108,21 +108,27 @@
                     <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding AddPageCommand}">
                       <StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="icon" Data="{StaticResource IconPlus}" /><TextBlock Text="Add page" /></StackPanel>
                     </Button>
+                    <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding MovePageDownCommand}" IsEnabled="{Binding SelectedPage, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            ToolTip.Tip="Move the selected page down (Alt+Down)" AutomationProperties.Name="Move page down">
+                      <Path Classes="icon" Data="{StaticResource IconDown}" />
+                    </Button>
+                    <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding MovePageUpCommand}" IsEnabled="{Binding SelectedPage, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            ToolTip.Tip="Move the selected page up (Alt+Up)" AutomationProperties.Name="Move page up">
+                      <Path Classes="icon" Data="{StaticResource IconUp}" />
+                    </Button>
                     <TextBlock Classes="heading" Text="Pages" VerticalAlignment="Center" />
                   </DockPanel>
                   <Border Classes="card" Padding="6">
                     <Panel>
                       <TextBlock Classes="hint" Text="No pages yet." Margin="10,8" IsVisible="{Binding NoPages}" />
-                      <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" DoubleTapped="OnPageDoubleTapped" AutomationProperties.Name="Pages">
+                      <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" DoubleTapped="OnPageDoubleTapped" KeyDown="OnPageKey" AutomationProperties.Name="Pages">
                         <ListBox.ItemTemplate>
                           <DataTemplate x:DataType="core:PageConfig">
                             <DockPanel Background="Transparent">
                               <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconGlobe}" Margin="0,0,12,0" />
                               <StackPanel DockPanel.Dock="Right" Classes="actions" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vm:SettingsViewModel)DataContext).MovePageUpCommand}" CommandParameter="{Binding}" ToolTip.Tip="Move up" AutomationProperties.Name="Move up"><Path Classes="icon" Data="{StaticResource IconUp}" /></Button>
-                                <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vm:SettingsViewModel)DataContext).MovePageDownCommand}" CommandParameter="{Binding}" ToolTip.Tip="Move down" AutomationProperties.Name="Move down"><Path Classes="icon" Data="{StaticResource IconDown}" /></Button>
-                                <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vm:SettingsViewModel)DataContext).EditPageCommand}" CommandParameter="{Binding}" ToolTip.Tip="Edit" AutomationProperties.Name="Edit"><Path Classes="icon" Data="{StaticResource IconEdit}" /></Button>
-                                <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vm:SettingsViewModel)DataContext).RemovePageCommand}" CommandParameter="{Binding}" ToolTip.Tip="Remove" AutomationProperties.Name="Remove"><Path Classes="icon" Data="{StaticResource IconTrash}" /></Button>
+                                <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vm:SettingsViewModel)DataContext).EditPageCommand}" CommandParameter="{Binding}" ToolTip.Tip="Edit (Enter)" AutomationProperties.Name="Edit"><Path Classes="icon" Data="{StaticResource IconEdit}" /></Button>
+                                <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vm:SettingsViewModel)DataContext).RemovePageCommand}" CommandParameter="{Binding}" ToolTip.Tip="Remove (Delete)" AutomationProperties.Name="Remove"><Path Classes="icon" Data="{StaticResource IconTrash}" /></Button>
                               </StackPanel>
                               <StackPanel Spacing="1">
                                 <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
@@ -141,21 +147,27 @@
                     <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding AddAppCommand}">
                       <StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="icon" Data="{StaticResource IconPlus}" /><TextBlock Text="Add app" /></StackPanel>
                     </Button>
+                    <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding MoveAppDownCommand}" IsEnabled="{Binding SelectedApp, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            ToolTip.Tip="Move the selected app down (Alt+Down)" AutomationProperties.Name="Move app down">
+                      <Path Classes="icon" Data="{StaticResource IconDown}" />
+                    </Button>
+                    <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding MoveAppUpCommand}" IsEnabled="{Binding SelectedApp, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            ToolTip.Tip="Move the selected app up (Alt+Up)" AutomationProperties.Name="Move app up">
+                      <Path Classes="icon" Data="{StaticResource IconUp}" />
+                    </Button>
                     <TextBlock Classes="heading" Text="Apps" VerticalAlignment="Center" />
                   </DockPanel>
                   <Border Classes="card" Padding="6">
                     <Panel>
                       <TextBlock Classes="hint" Text="No apps yet." Margin="10,8" IsVisible="{Binding NoApps}" />
-                      <ListBox ItemsSource="{Binding Apps}" SelectedItem="{Binding SelectedApp}" DoubleTapped="OnAppDoubleTapped" AutomationProperties.Name="Apps">
+                      <ListBox ItemsSource="{Binding Apps}" SelectedItem="{Binding SelectedApp}" DoubleTapped="OnAppDoubleTapped" KeyDown="OnAppKey" AutomationProperties.Name="Apps">
                         <ListBox.ItemTemplate>
                           <DataTemplate x:DataType="core:AppConfig">
                             <DockPanel Background="Transparent">
                               <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconPlay}" Margin="0,0,12,0" />
                               <StackPanel DockPanel.Dock="Right" Classes="actions" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vm:SettingsViewModel)DataContext).MoveAppUpCommand}" CommandParameter="{Binding}" ToolTip.Tip="Move up" AutomationProperties.Name="Move up"><Path Classes="icon" Data="{StaticResource IconUp}" /></Button>
-                                <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vm:SettingsViewModel)DataContext).MoveAppDownCommand}" CommandParameter="{Binding}" ToolTip.Tip="Move down" AutomationProperties.Name="Move down"><Path Classes="icon" Data="{StaticResource IconDown}" /></Button>
-                                <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vm:SettingsViewModel)DataContext).EditAppCommand}" CommandParameter="{Binding}" ToolTip.Tip="Edit" AutomationProperties.Name="Edit"><Path Classes="icon" Data="{StaticResource IconEdit}" /></Button>
-                                <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vm:SettingsViewModel)DataContext).RemoveAppCommand}" CommandParameter="{Binding}" ToolTip.Tip="Remove" AutomationProperties.Name="Remove"><Path Classes="icon" Data="{StaticResource IconTrash}" /></Button>
+                                <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vm:SettingsViewModel)DataContext).EditAppCommand}" CommandParameter="{Binding}" ToolTip.Tip="Edit (Enter)" AutomationProperties.Name="Edit"><Path Classes="icon" Data="{StaticResource IconEdit}" /></Button>
+                                <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vm:SettingsViewModel)DataContext).RemoveAppCommand}" CommandParameter="{Binding}" ToolTip.Tip="Remove (Delete)" AutomationProperties.Name="Remove"><Path Classes="icon" Data="{StaticResource IconTrash}" /></Button>
                               </StackPanel>
                               <StackPanel Spacing="1">
                                 <StackPanel Orientation="Horizontal" Spacing="8">

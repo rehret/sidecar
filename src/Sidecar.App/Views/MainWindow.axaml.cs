@@ -1,3 +1,5 @@
+using Avalonia.VisualTree;
+using Avalonia.Input;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -107,7 +109,7 @@ public partial class MainWindow : Window
     {
         if (layoutPath is null) return;
         KeepNotesWidth();
-        layout = layout with { LastGame = ViewModel.SelectedGame?.FolderName };
+        layout = layout with { LastGame = ViewModel.SelectedGame?.FolderName ?? (ViewModel.HasGames ? null : layout.LastGame) };
         layout.Save(layoutPath);
     }
 
@@ -147,8 +149,18 @@ public partial class MainWindow : Window
 
     private static T? ItemOf<T>(object? sender) where T : class => (sender as Control)?.DataContext as T;
 
-    private async void OnEditPage(object? sender, RoutedEventArgs e) { if (ItemOf<PageViewModel>(sender) is { } page) await ViewModel.EditPage(page); }
-    private async void OnRemovePage(object? sender, RoutedEventArgs e) { if (ItemOf<PageViewModel>(sender) is { } page) await ViewModel.RemovePage(page); }
+    /// <summary>The menu belongs to the whole row, so the keyboard's menu key finds it too.</summary>
+    private void OnPageMenu(object? sender, ContextRequestedEventArgs e)
+    {
+        if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { DataContext: PageViewModel page } row) return;
+        var edit = new MenuItem { Header = "Edit..." };
+        var remove = new MenuItem { Header = "Remove..." };
+        edit.Click += async (_, _) => await ViewModel.EditPage(page);
+        remove.Click += async (_, _) => await ViewModel.RemovePage(page);
+        new MenuFlyout { Items = { edit, remove } }.ShowAt(row, showAtPointer: e.TryGetPosition(row, out _));
+        e.Handled = true;
+    }
+
     private async void OnEditApp(object? sender, RoutedEventArgs e) { if (ItemOf<AppButtonViewModel>(sender) is { } app) await ViewModel.EditApp(app); }
     private async void OnRemoveApp(object? sender, RoutedEventArgs e) { if (ItemOf<AppButtonViewModel>(sender) is { } app) await ViewModel.RemoveApp(app); }
 }

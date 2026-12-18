@@ -1,5 +1,10 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using CommunityToolkit.Mvvm.Input;
 using Sidecar.App.Services;
 using Sidecar.App.ViewModels;
 
@@ -15,6 +20,38 @@ public partial class SettingsWindow : Window
 
     private SettingsViewModel? ViewModel => DataContext as SettingsViewModel;
 
-    private void OnPageDoubleTapped(object? sender, TappedEventArgs e) => ViewModel?.EditPageCommand.Execute(null);
-    private void OnAppDoubleTapped(object? sender, TappedEventArgs e) => ViewModel?.EditAppCommand.Execute(null);
+    private void OnPageDoubleTapped(object? sender, TappedEventArgs e) { if (!OnButton(e)) ViewModel?.EditPageCommand.Execute(null); }
+    private void OnAppDoubleTapped(object? sender, TappedEventArgs e) { if (!OnButton(e)) ViewModel?.EditAppCommand.Execute(null); }
+
+    private static bool OnButton(RoutedEventArgs e) => (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) is not null;
+
+    private async void OnPageKey(object? sender, KeyEventArgs e)
+    {
+        if (ViewModel is { } vm) await OnRowKey((ListBox)sender!, e, vm.EditPageCommand, vm.RemovePageCommand, vm.MovePageUpCommand, vm.MovePageDownCommand);
+    }
+
+    private async void OnAppKey(object? sender, KeyEventArgs e)
+    {
+        if (ViewModel is { } vm) await OnRowKey((ListBox)sender!, e, vm.EditAppCommand, vm.RemoveAppCommand, vm.MoveAppUpCommand, vm.MoveAppDownCommand);
+    }
+
+    /// <summary>The row actions by keyboard: Tab goes past the rows' buttons.</summary>
+    private static async Task OnRowKey(ListBox list, KeyEventArgs e, IAsyncRelayCommand edit, IAsyncRelayCommand remove, IRelayCommand up, IRelayCommand down)
+    {
+        if (list.SelectedItem is null || OnButton(e)) return;
+        IRelayCommand? command = (e.Key, e.KeyModifiers) switch
+        {
+            (Key.Enter or Key.F2, KeyModifiers.None) => edit,
+            (Key.Delete, KeyModifiers.None) => remove,
+            (Key.Up, KeyModifiers.Alt) => up,
+            (Key.Down, KeyModifiers.Alt) => down,
+            _ => null,
+        };
+        if (command is null) return;
+        e.Handled = true;
+        if (command is IAsyncRelayCommand slow) await slow.ExecuteAsync(null);
+        else command.Execute(null);
+        // The list was rebuilt; put the focus back on the selected row once it's drawn.
+        Dispatcher.UIThread.Post(() => (list.ContainerFromIndex(list.SelectedIndex) ?? list).Focus(), DispatcherPriority.Background);
+    }
 }

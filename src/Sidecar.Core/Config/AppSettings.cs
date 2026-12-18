@@ -18,5 +18,9 @@ public sealed class AppSettings
     public static string BrowserProfileFolder =>
         Environment.GetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER") is { Length: > 0 } folder ? folder : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sidecar", "WebView2");
 
+    /// <summary>Where a note's unsaved text goes when the note's own folder is gone or can't be written.</summary>
+    public static string RescuedNotesFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sidecar", "Rescued notes");
+
     public string EffectiveConfigFolder => string.IsNullOrWhiteSpace(ConfigFolder) ? DefaultConfigFolder : ConfigFolder!;
 }

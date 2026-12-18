@@ -71,7 +71,8 @@ public class SettingsViewModelTests : IDisposable
         await vm.AddPageCommand.ExecuteAsync(null);
 
         File.WriteAllText(Path.Combine(root, "config", "games", "g", "game.yaml"), "name: G\npages:\n  - title: B\n    url: https://b\n");
-        vm.RemovePageCommand.Execute(null);
+        dialogs.Answers.Enqueue(true);
+        await vm.RemovePageCommand.ExecuteAsync(null);
 
         Assert.Contains("changed outside Sidecar", vm.Error);
         Assert.Equal("B", Assert.Single(vm.Pages).Title);
@@ -122,11 +123,52 @@ public class SettingsNavigationTests : IDisposable
     }
 
     [Fact]
+    public void What_is_typed_survives_other_actions()
+    {
+        var vm = Open("A");
+        vm.GameName = "Typed";
+        vm.GameProcess = "typed.exe";
+        vm.SaveNameCommand.Execute(null);
+        Assert.Equal("typed", vm.SelectedGame!.FolderName);
+        Assert.Equal("typed.exe", vm.GameProcess);
+        vm.GameName = "Again";
+        vm.SaveProcessCommand.Execute(null);
+        Assert.Equal("Again", vm.GameName);
+        Assert.Equal("typed.exe", vm.SelectedGame!.Config!.Process);
+    }
+
+    [Fact]
+    public async Task A_broken_file_is_reported_and_left_alone()
+    {
+        var vm = Open("A");
+        var file = Path.Combine(root, "games", "a", "game.yaml");
+        File.WriteAllText(file, "name: [A\npages: }");
+        ((FakeDialogs)vm.Dialogs!).Answers.Enqueue(new PageConfig { Title = "P", Url = "https://p" });
+        await vm.AddPageCommand.ExecuteAsync(null);
+        Assert.Contains("game.yaml has a mistake", vm.Error);
+        Assert.Equal("name: [A\npages: }", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public async Task A_game_folder_that_went_away_is_not_brought_back()
+    {
+        var vm = Open("A");
+        Directory.Delete(Path.Combine(root, "games", "a"), true);
+        ((FakeDialogs)vm.Dialogs!).Answers.Enqueue(new PageConfig { Title = "P", Url = "https://p" });
+        await vm.AddPageCommand.ExecuteAsync(null);
+        Assert.Contains("no longer exists", vm.Error);
+        Assert.False(Directory.Exists(Path.Combine(root, "games", "a")));
+    }
+
+    [Fact]
     public void Row_actions_act_on_their_own_row_whatever_is_selected()
     {
         var vm = Open("A");
         foreach (var t in new[] { "1", "2", "3" }) new GameEditor(root).AddPage("a", new PageConfig { Title = t, Url = "https://x/" + t });
         vm = new SettingsViewModel(new SettingsStore(Path.Combine(root, "settings.yaml")), "a");
+        var dialogs = new FakeDialogs();
+        vm.Dialogs = dialogs;
+        dialogs.Answers.Enqueue(true);
         vm.SelectedPage = vm.Pages[0];
         vm.MovePageUpCommand.Execute(vm.Pages[2]);
         vm.RemovePageCommand.Execute(vm.Pages[0]);
@@ -155,6 +197,25 @@ public class SettingsRenameCycleTests : IDisposable
 
         var result = await Task.Run(() => vm.FinalFolder("elden-ring")).WaitAsync(TimeSpan.FromSeconds(3));
         Assert.Equal("elden-ring", result);
-        Assert.Equal("elden-ring", await Task.Run(() => vm.FinalFolder("nightreign")).WaitAsync(TimeSpan.FromSeconds(3)));
+    }
+
+    [Fact]
+    public void A_name_another_game_took_over_still_leads_to_the_first_game()
+    {
+        var store = new SettingsStore(Path.Combine(root, "settings.yaml"));
+        store.SaveConfigFolder(root);
+        foreach (var game in new[] { "one", "two" }) new GameEditor(root).CreateGame(game);
+        var vm = new SettingsViewModel(store, "one");
+        void Rename(string folder, string name)
+        {
+            vm.SelectedGame = vm.Games.Single(g => g.FolderName == folder);
+            vm.GameName = name;
+            vm.SaveNameCommand.Execute(null);
+        }
+        Rename("one", "x");
+        Rename("two", "one");
+        Rename("one", "y");
+        Assert.Equal("x", vm.FinalFolder("one"));
+        Assert.Equal("y", vm.FinalFolder("two"));
     }
 }

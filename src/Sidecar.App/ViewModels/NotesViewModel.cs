@@ -16,6 +16,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
 {
     private readonly Action<string> report;
     private readonly IRecycleBin recycleBin;
+    private readonly string rescueFolder;
     private readonly DispatcherTimer saveTimer;
     private readonly DispatcherTimer diskTimer;
     private FileSystemWatcher? watcher;
@@ -24,8 +25,9 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
     private bool openingNewNote;   // a note just created is ready to type in
     private bool keepSession;   // set while re-selecting the note that's already open
 
-    public NotesViewModel(Action<string> report, IRecycleBin? recycleBin = null)
+    public NotesViewModel(Action<string> report, IRecycleBin? recycleBin = null, string? rescueFolder = null)
     {
+        this.rescueFolder = rescueFolder ?? AppSettings.RescuedNotesFolder;
         this.report = report;
         this.recycleBin = recycleBin ?? new WindowsRecycleBin();
         Picker = new NotePickerViewModel(() => Notes, () => SelectedNote, note => SelectedNote = note);
@@ -136,13 +138,32 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         if (TrySave() == SaveResult.Conflict && session is { } note) _ = ResolveConflict(note);
     }
 
-    /// <summary>Saves, and when there's a conflict and no time to ask (closing, opening settings), keeps the editor's text as a copy.</summary>
+    /// <summary>
+    /// Saves before letting go of the note. When that fails, or there's a conflict and no time to
+    /// ask, the editor's text is kept as a copy: beside the note, else in the rescue folder.
+    /// </summary>
     private void FlushOrCopy()
     {
-        if (TrySave() != SaveResult.Conflict || session is null) return;
-        try { report($"Saved your version as {NoteFiles.Title(session.SaveCopy())}; the note changed outside Sidecar."); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report($"Couldn't save a copy: {e.Message}"); }
+        var result = TrySave();
+        if (result is not (SaveResult.Conflict or SaveResult.Failed) || session is null) return;
+        if (copied is { } last && ReferenceEquals(last.Note, session) && last.Text == session.EditorText) return;
+        var why = result == SaveResult.Conflict ? "the note changed outside Sidecar" : "the note couldn't be saved";
+        var beside = Path.GetDirectoryName(session.Path)!;
+        // A missing folder means the game was renamed or deleted; don't bring it back.
+        foreach (var folder in new[] { beside, rescueFolder }.Where(f => f == rescueFolder || Directory.Exists(f)))
+        {
+            try
+            {
+                var copy = session.SaveCopy(folder);
+                copied = (session, session.EditorText);
+                report($"Saved your version as {(folder == beside ? NoteFiles.Title(copy) : copy)}; {why}.");
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report($"Couldn't save a copy: {e.Message}"); }
+        }
     }
+
+    private (NoteSession Note, string Text)? copied;   // so one failure doesn't leave several copies
 
     private SaveResult TrySave()
     {
@@ -152,7 +173,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             report($"Couldn't save {NoteFiles.Title(session.Path)}: {e.Message}");
-            return SaveResult.Unchanged;
+            return SaveResult.Failed;
         }
     }
 
@@ -226,7 +247,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task RefreshFromDisk()
+    public async Task RefreshFromDisk()
     {
         if (Game is null || resolvingConflict) return;
         if (session is not null)
@@ -240,7 +261,9 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
                     await ResolveConflict(session);
                     break;
                 case DiskChange.Deleted:
-                    session = null;
+                    // Typing that was never saved puts the note back rather than vanishing with it.
+                    if (session.HasUnsavedEdits) FlushOrCopy();
+                    if (!File.Exists(session.Path)) session = null;
                     break;
             }
         }

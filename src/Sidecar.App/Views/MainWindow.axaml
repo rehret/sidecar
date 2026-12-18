@@ -39,16 +39,11 @@
               </Button>
               <TextBlock Text="Pages" />
             </DockPanel>
-            <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" AutomationProperties.Name="Pages">
+            <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" SelectionMode="AlwaysSelected"
+                     ContextRequested="OnPageMenu" AutomationProperties.Name="Pages">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:PageViewModel">
                   <DockPanel ToolTip.Tip="{Binding Url}" Background="Transparent">
-                    <DockPanel.ContextFlyout>
-                      <MenuFlyout>
-                        <MenuItem Header="Edit..." Click="OnEditPage" />
-                        <MenuItem Header="Remove" Click="OnRemovePage" />
-                      </MenuFlyout>
-                    </DockPanel.ContextFlyout>
                     <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconGlobe}" Margin="0,0,10,0" />
                     <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                   </DockPanel>
@@ -68,7 +63,7 @@
                     <Button.ContextFlyout>
                       <MenuFlyout>
                         <MenuItem Header="Edit..." Click="OnEditApp" />
-                        <MenuItem Header="Remove" Click="OnRemoveApp" />
+                        <MenuItem Header="Remove..." Click="OnRemoveApp" />
                       </MenuFlyout>
                     </Button.ContextFlyout>
                     <DockPanel>

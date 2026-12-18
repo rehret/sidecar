@@ -13,7 +13,7 @@ public interface IDialogs
     /// <summary>Returns the index of the chosen option, or -1 when the dialog is closed.</summary>
     Task<int> Choose(string title, string message, params string[] options);
     Task Inform(string title, string message);
-    Task<PageConfig?> EditPage(PageConfig? page);
+    Task<PageConfig?> EditPage(PageConfig? page, bool adding = false);
     Task<AppConfig?> EditApp(AppConfig? app);
     Task<string?> PickFolder(string title);
 }
@@ -57,13 +57,13 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         return chosen;
     }
 
-    public async Task<PageConfig?> EditPage(PageConfig? page)
+    public async Task<PageConfig?> EditPage(PageConfig? page, bool adding = false)
     {
         var title = new TextBox { Text = page?.Title ?? "", PlaceholderText = "Fextralife wiki" };
         var url = new TextBox { Text = page?.Url ?? "", PlaceholderText = "https://" };
         var form = Form(("Title", title), ("Address", url));
         PageConfig? result = null;
-        var window = Build(string.IsNullOrEmpty(page?.Title) ? "Add page" : "Edit page", "A web page to open inside Sidecar.", form, [("OK", true), ("Cancel", false)], ok =>
+        var window = Build(adding || page is null ? "Add page" : "Edit page", "A web page to open inside Sidecar.", form, [("OK", true), ("Cancel", false)], ok =>
         {
             if (ok) result = new PageConfig { Title = title.Text?.Trim() ?? "", Url = url.Text?.Trim() ?? "" };
         });

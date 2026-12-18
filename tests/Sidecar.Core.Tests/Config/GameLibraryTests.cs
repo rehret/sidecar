@@ -62,6 +62,19 @@ public class GameLibraryTests
     }
 
     [Fact]
+    public void Text_the_yaml_library_chokes_on_is_reported_not_thrown()
+    {
+        using var dir = new TempDir();
+        WriteGame(dir, "bad", "name: [A\npages: }");
+        var game = Assert.Single(GameLibrary.Load(dir.Path));
+        Assert.Null(game.Config);
+        Assert.Contains("game.yaml", Assert.Single(game.Problems));
+
+        File.WriteAllText(dir.Combine("settings.yaml"), "configFolder: [A\nx: }");
+        Assert.NotNull(new SettingsStore(dir.Combine("settings.yaml")).Load().Error);
+    }
+
+    [Fact]
     public void Empty_keys_and_empty_file_load_as_empty_lists()
     {
         using var dir = new TempDir();

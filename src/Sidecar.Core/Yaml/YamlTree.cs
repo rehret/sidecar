@@ -12,7 +12,9 @@ internal sealed class YamlTree
 {
     public YamlNodeInfo? Root { get; private init; }
 
-    public static YamlTree Parse(string text)
+    public static YamlTree Parse(string text) => YamlFile.Read(() => ParseText(text));
+
+    private static YamlTree ParseText(string text)
     {
         var parser = new Parser(new StringReader(text));
         parser.Consume<StreamStart>();

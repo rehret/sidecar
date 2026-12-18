@@ -12,7 +12,7 @@ internal sealed class FakeDialogs : IDialogs
     public Task<int> Choose(string title, string message, params string[] options) => Task.FromResult((int)Answers.Dequeue()!);
     public Task Inform(string title, string message) => Task.CompletedTask;
     public PageConfig? Offered { get; private set; }
-    public Task<PageConfig?> EditPage(PageConfig? page) { Offered = page; return Task.FromResult((PageConfig?)Answers.Dequeue()); }
+    public Task<PageConfig?> EditPage(PageConfig? page, bool adding = false) { Offered = page; return Task.FromResult((PageConfig?)Answers.Dequeue()); }
     public Task<AppConfig?> EditApp(AppConfig? app) => Task.FromResult((AppConfig?)Answers.Dequeue());
     public Task<string?> PickFolder(string title) => Task.FromResult((string?)Answers.Dequeue());
 }

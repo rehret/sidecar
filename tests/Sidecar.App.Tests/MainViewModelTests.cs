@@ -92,8 +92,51 @@ public sealed class MainViewModelTests : IDisposable
         await main.EditPage(main.Pages[0]);
         Assert.Equal(["A2", "B"], main.Pages.Select(p => p.Title));
         Assert.Same(b, main.Pages[1]);
+        dialogs.Answers.Enqueue(true);
         await main.RemovePage(main.Pages[0]);
         Assert.Same(b, Assert.Single(main.Pages));
+        main.Notes.Dispose();
+    }
+
+    [Fact]
+    public async Task The_page_being_viewed_stays_when_only_its_title_changes()
+    {
+        var (main, dialogs) = OpenTwoGames();
+        var b = main.SelectedPage = main.Pages[1];
+        dialogs.Answers.Enqueue(new PageConfig { Title = "New title", Url = "https://x.example/B" });
+        await main.EditPage(b);
+        Assert.Same(b, main.SelectedPage);
+        Assert.Equal("New title", b.Title);
+        dialogs.Answers.Enqueue(new PageConfig { Title = "New title", Url = "https://x.example/other" });
+        await main.EditPage(b);
+        Assert.Equal("https://x.example/other", main.SelectedPage!.Url.ToString());
+        main.Notes.Dispose();
+    }
+
+    [Fact]
+    public async Task Of_two_equal_pages_the_one_picked_is_removed()
+    {
+        var (main, dialogs) = OpenTwoGames();
+        dialogs.Answers.Enqueue(new PageConfig { Title = "A", Url = "https://x.example/A" });
+        await main.AddPageCommand.ExecuteAsync(null);
+        dialogs.Answers.Enqueue(true);
+        await main.RemovePage(main.Pages[2]);
+        Assert.Equal(["A", "B"], main.Pages.Select(p => p.Title));
+        main.Notes.Dispose();
+    }
+
+    [Fact]
+    public async Task Fixing_an_app_takes_down_its_start_error()
+    {
+        var (main, dialogs) = OpenTwoGames();
+        dialogs.Answers.Enqueue(new AppConfig { Name = "Map", Path = @"C:\bad.exe" });
+        await main.AddAppCommand.ExecuteAsync(null);
+        main.StatusMessage = main.Apps[0].StartError = "Couldn't start Map";
+        main.Reload(launchAutostart: false);
+        Assert.Equal("Couldn't start Map", main.StatusMessage);
+        dialogs.Answers.Enqueue(new AppConfig { Name = "Map", Path = @"C:\good.exe" });
+        await main.EditApp(main.Apps[0]);
+        Assert.Null(main.StatusMessage);
         main.Notes.Dispose();
     }
 

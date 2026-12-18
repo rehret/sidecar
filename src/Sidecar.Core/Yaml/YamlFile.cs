@@ -4,6 +4,13 @@ namespace Sidecar.Core.Yaml;
 
 public static class YamlFile
 {
+    /// <summary>YamlDotNet's scanner throws InvalidOperationException for some malformed text; report it like any other mistake.</summary>
+    internal static T Read<T>(Func<T> parse)
+    {
+        try { return parse(); }
+        catch (InvalidOperationException e) { throw new YamlDotNet.Core.YamlException("The text isn't valid YAML.", e); }
+    }
+
     /// <summary>
     /// Reads the file fresh, applies the edits, checks the result still parses, and writes it back
     /// in its original encoding. Reading at edit time means changes made in another editor since
@@ -12,8 +19,16 @@ public static class YamlFile
     public static void Edit(string path, Action<YamlPatcher> edit)
     {
         var (text, format) = File.Exists(path) ? TextFile.Read(path) : ("", TextFormat.Default);
-        var patcher = new YamlPatcher(text);
-        edit(patcher);
+        YamlPatcher patcher;
+        try
+        {
+            patcher = new YamlPatcher(text);
+            edit(patcher);
+        }
+        catch (YamlDotNet.Core.YamlException e)
+        {
+            throw new YamlPatchException($"{Path.GetFileName(path)} has a mistake in it that needs fixing first ({e.Message}); nothing was written.");
+        }
         if (patcher.Text == text) return;
         try { YamlTree.Parse(patcher.Text); }
         catch (YamlDotNet.Core.YamlException e)
