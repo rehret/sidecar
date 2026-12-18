@@ -13,9 +13,10 @@ public sealed class AppSettings
     public static string DefaultConfigFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Sidecar");
 
-    /// <summary>Pinned so logins survive rebuilds; WebView2's default puts the profile beside the program.</summary>
+    /// <summary>Pinned so logins survive rebuilds; WebView2's default puts the profile beside the program.
+    /// WebView2's own variable still wins, so a test run can keep away from the real profile.</summary>
     public static string BrowserProfileFolder =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sidecar", "WebView2");
+        Environment.GetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER") is { Length: > 0 } folder ? folder : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sidecar", "WebView2");
 
     public string EffectiveConfigFolder => string.IsNullOrWhiteSpace(ConfigFolder) ? DefaultConfigFolder : ConfigFolder!;
 }
