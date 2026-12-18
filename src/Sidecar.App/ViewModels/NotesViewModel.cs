@@ -21,12 +21,14 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
     private FileSystemWatcher? watcher;
     private NoteSession? session;
     private bool resolvingConflict;
+    private bool openingNewNote;   // a note just created is ready to type in
     private bool keepSession;   // set while re-selecting the note that's already open
 
     public NotesViewModel(Action<string> report, IRecycleBin? recycleBin = null)
     {
         this.report = report;
         this.recycleBin = recycleBin ?? new WindowsRecycleBin();
+        Picker = new NotePickerViewModel(() => Notes, () => SelectedNote, note => SelectedNote = note);
         saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         saveTimer.Tick += (_, _) => { saveTimer.Stop(); Flush(); };
         // Coalesce bursts of file events (an editor's save is often several) into one check.
@@ -36,8 +38,10 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
 
     public IDialogs? Dialogs { get; set; }
 
-    /// <summary>Raised to put text in the editor; the bool says whether it's read-only.</summary>
-    public event Action<string, bool>? EditorLoadRequested;
+    /// <summary>Raised to put text in the editor.</summary>
+    public event Action<string, EditorLoad>? EditorLoadRequested;
+
+    public NotePickerViewModel Picker { get; }
 
     public ObservableCollection<NoteItem> Notes { get; } = [];
 
@@ -74,16 +78,16 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         if (keepSession) return;
         if (session is not null && oldValue is not null && session.Path == oldValue.Path) FlushOrCopy();
         session = null;
-        if (newValue is null) { EditorLoadRequested?.Invoke("", true); return; }
+        if (newValue is null) { EditorLoadRequested?.Invoke("", EditorLoad.ReadOnly); return; }
         try
         {
             session = NoteSession.Open(newValue.Path);
-            EditorLoadRequested?.Invoke(session.EditorText, false);
+            EditorLoadRequested?.Invoke(session.EditorText, openingNewNote ? EditorLoad.Focus : EditorLoad.Open);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             report($"Couldn't open {newValue.Title}: {e.Message}");
-            EditorLoadRequested?.Invoke("", true);
+            EditorLoadRequested?.Invoke("", EditorLoad.ReadOnly);
         }
     }
 
@@ -144,7 +148,9 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         {
             FlushOrCopy();
             var path = NoteFiles.Create(Game.NotesPath, title);
-            ReloadList(selectPath: path);
+            openingNewNote = true;
+            try { ReloadList(selectPath: path); }
+            finally { openingNewNote = false; }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report($"Couldn't create the note: {e.Message}"); }
     }
@@ -210,7 +216,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
             switch (session.CheckDisk())
             {
                 case DiskChange.Reloaded:
-                    EditorLoadRequested?.Invoke(session.EditorText, false);
+                    EditorLoadRequested?.Invoke(session.EditorText, EditorLoad.KeepPlace);
                     break;
                 case DiskChange.Conflict:
                     await ResolveConflict(session);
@@ -239,7 +245,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
             else if (choice == 1)
             {
                 note.LoadDisk();
-                EditorLoadRequested?.Invoke(note.EditorText, false);
+                EditorLoadRequested?.Invoke(note.EditorText, EditorLoad.KeepPlace);
             }
             // Closed without choosing: nothing is written; the next edit asks again.
         }
@@ -287,6 +293,9 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         watcher?.Dispose();
     }
 }
+
+/// <summary>How the editor takes a note: opened without taking focus, ready to type in, re-read at the same place, or locked.</summary>
+public enum EditorLoad { Open, Focus, KeepPlace, ReadOnly }
 
 public sealed record NoteItem(string Path)
 {

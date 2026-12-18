@@ -4,18 +4,52 @@
 <meta charset="utf-8">
 <title>Sidecar notes</title>
 <style>
-  :root { color-scheme: light dark; --cursor: #1f1f1f; --selection: #b3d4fc; --active-line: rgba(0, 0, 0, 0.04); }
-  @media (prefers-color-scheme: dark) { :root { --cursor: #ffffff; --selection: #264f78; --active-line: rgba(255, 255, 255, 0.05); } }
-  html, body { margin: 0; height: 100%; font-family: "Segoe UI", sans-serif; font-size: 15px; }
-  body { background: #ffffff; color: #1f1f1f; }
-  @media (prefers-color-scheme: dark) { body { background: #1e1e1e; color: #e6e6e6; } }
-  #editor { height: 100%; }
+  /* The same palette as Styles/Theme.axaml; change both together. */
+  :root {
+    color-scheme: light dark;
+    --sans: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+    --mono: "Cascadia Mono", Consolas, monospace;
+    --panel: #ffffff; --raised: #f0f0f2; --hover: #e9e9ec; --border: #e2e3e6; --border-strong: #cbccd1;
+    --text: #1d1e22; --muted: #62646c; --faint: #85878f;
+    --accent: #5561d0; --accent-faint: rgba(85, 97, 208, 0.4);
+    --selection: #cdd2f7; --active-line: rgba(0, 0, 0, 0.035);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --panel: #1c1d20; --raised: #27282c; --hover: #2e3035; --border: #2b2d31; --border-strong: #43464d;
+      --text: #e3e4e8; --muted: #9a9ca5; --faint: #777a84;
+      --accent: #929bf7; --accent-faint: rgba(146, 155, 247, 0.4);
+      --selection: #363c6b; --active-line: rgba(255, 255, 255, 0.035);
+    }
+  }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; background: var(--panel); color: var(--text); font: 14.5px var(--sans); }
+  #bar { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 10px; border-bottom: 1px solid var(--border); }
+  #bar[hidden] { display: none; }
+  #bar button { display: grid; place-items: center; width: 28px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); }
+  #bar button:hover { background: var(--hover); color: var(--text); }
+  #bar button.on { background: var(--raised); color: var(--accent); }
+  #bar button:focus-visible { outline: 2px solid var(--accent); }
+  #bar i { width: 1px; margin: 5px 4px; background: var(--border); }
+  #bar svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  #editor { flex: 1; min-height: 0; }
   .cm-editor { height: 100%; }
   .cm-editor.cm-focused { outline: none; }
-  .cm-scroller { padding: 8px 4px; }
 </style>
 </head>
 <body>
+<div id="bar" role="toolbar" aria-label="Formatting" hidden>
+  <button data-command="heading" title="Heading: level 1, 2, 3, none"><svg viewBox="0 0 16 16"><path d="M4 3v10M12 3v10M4 8h8"/></svg></button>
+  <button data-command="bold" title="Bold (Ctrl+B)"><svg viewBox="0 0 16 16"><path d="M5 3h3.5a2.5 2.5 0 0 1 0 5H5zM5 8h4.200a2.5 2.5 0 0 1 0 5H5z" stroke-width="1.9"/></svg></button>
+  <button data-command="italic" title="Italic (Ctrl+I)"><svg viewBox="0 0 16 16"><path d="M7 3h5M4 13h5M9.5 3l-3 10"/></svg></button>
+  <button data-command="strike" title="Strikethrough"><svg viewBox="0 0 16 16"><path d="M3 8h10M11 5c-.3-1.2-1.4-2-3-2-1.7 0-3 .9-3 2.3 0 .5.1.9.4 1.200M5 11c.3 1.2 1.4 2 3 2 1.7 0 3-.9 3-2.3 0-.3 0-.5-.1-.7"/></svg></button>
+  <button data-command="code" title="Code"><svg viewBox="0 0 16 16"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/></svg></button>
+  <button data-command="link" title="Link (Ctrl+K). Ctrl+click a link to open it."><svg viewBox="0 0 16 16"><path d="M7 9a2.7 2.7 0 0 0 3.8 0l2-2A2.7 2.7 0 0 0 9 3.200l-.8.8M9 7a2.7 2.7 0 0 0-3.8 0l-2 2A2.7 2.7 0 0 0 7 12.800l.8-.8"/></svg></button>
+  <i></i>
+  <button data-command="bullets" title="Bulleted list"><svg viewBox="0 0 16 16"><path d="M6.5 4H14M6.5 8H14M6.5 12H14M2.8 4h.01M2.8 8h.01M2.8 12h.01"/></svg></button>
+  <button data-command="tasks" title="Checklist"><svg viewBox="0 0 16 16"><path d="M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM5.3 8.200l1.9 1.9 3.6-4"/></svg></button>
+  <button data-command="quote" title="Quote"><svg viewBox="0 0 16 16"><path d="M3 3v10M6.5 5H13M6.5 8H13M6.5 11h4"/></svg></button>
+</div>
 <div id="editor"></div>
 <script src="editor.js"></script>
 </body>

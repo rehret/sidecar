@@ -1,22 +1,34 @@
-// Obsidian-style live preview: Markdown marks are hidden and their text styled, except on the
-// lines the cursor is on, where the raw Markdown shows. The document text is never changed,
-// apart from a checkbox click, which toggles "[ ]" and "[x]".
+// Obsidian-style live preview: Markdown marks are hidden and their text styled. An element's
+// marks show only while the cursor is in it (or, for line marks like "## ", at the mark itself),
+// and never while text is selected or the editor isn't focused. The document text is never
+// changed, apart from a checkbox click, which toggles "[ ]" and "[x]".
 import { syntaxTree } from "@codemirror/language";
 import { Decoration, EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
 
 const hide = Decoration.replace({});
-const mark = (cls) => Decoration.mark({ class: cls });
-const headingLine = [1, 2, 3, 4, 5, 6].map((n) => Decoration.line({ class: `cm-lp-h${n}` }));
+const lineDeco = Object.fromEntries(
+  ["h1", "h2", "h3", "h4", "h5", "h6", "quote", "codeblock", "codefirst", "codelast", "table"].map((n) => [n, Decoration.line({ class: `cm-lp-${n}` })]),
+);
+const inline = {
+  Emphasis: { cls: "cm-lp-em", mark: "EmphasisMark" },
+  StrongEmphasis: { cls: "cm-lp-strong", mark: "EmphasisMark" },
+  InlineCode: { cls: "cm-lp-code", mark: "CodeMark" },
+  Strikethrough: { cls: "cm-lp-strike", mark: "StrikethroughMark" },
+};
 
-class BulletWidget extends WidgetType {
-  eq() { return true; }
+class SpanWidget extends WidgetType {
+  constructor(cls, text) { super(); this.cls = cls; this.text = text; }
+  eq(other) { return other.cls === this.cls; }
   toDOM() {
     const span = document.createElement("span");
-    span.className = "cm-lp-bullet";
-    span.textContent = "•";
+    span.className = this.cls;
+    span.textContent = this.text;
     return span;
   }
+  ignoreEvent() { return false; }
 }
+const bullet = new SpanWidget("cm-lp-bullet", "•");
+const rule = new SpanWidget("cm-lp-rule", "");
 
 class CheckboxWidget extends WidgetType {
   constructor(checked, pos) { super(); this.checked = checked; this.pos = pos; }
@@ -29,122 +41,157 @@ class CheckboxWidget extends WidgetType {
     box.addEventListener("mousedown", (e) => {
       e.preventDefault();
       // The task marker is "[ ]" or "[x]"; only the middle character changes.
-      view.dispatch({ changes: { from: this.pos + 1, to: this.pos + 2, insert: this.checked ? " " : "x" } });
+      if (!view.state.readOnly) view.dispatch({ changes: { from: this.pos + 1, to: this.pos + 2, insert: this.checked ? " " : "x" } });
     });
+    // The box is redrawn from the text, so the browser's own toggle must not run as well.
+    box.addEventListener("click", (e) => e.preventDefault());
     return box;
   }
-  ignoreEvent() { return false; }
+  ignoreEvent() { return true; }
 }
 
-function activeLines(state) {
-  const lines = new Set();
-  for (const range of state.selection.ranges) {
-    const first = state.doc.lineAt(range.from).number;
-    const last = state.doc.lineAt(range.to).number;
-    for (let n = first; n <= last; n++) lines.add(n);
-  }
-  return lines;
-}
-
-function build(view) {
-  const { state } = view;
-  const active = activeLines(state);
-  const onActiveLine = (from, to) => {
-    const first = state.doc.lineAt(from).number;
-    const last = state.doc.lineAt(to).number;
-    for (let n = first; n <= last; n++) if (active.has(n)) return true;
-    return false;
-  };
+/** The decorations for the given ranges. Takes plain values so it can be tested without a browser. */
+export function buildDecorations(state, visibleRanges, focused) {
+  const cursors = focused ? state.selection.ranges.filter((r) => r.empty).map((r) => r.head) : [];
+  const cursorIn = (from, to) => cursors.some((c) => c >= from && c <= to);
+  const { doc } = state;
   const decos = [];
-  const hideRange = (from, to) => { if (to > from && state.doc.lineAt(from).number === state.doc.lineAt(to).number) decos.push(hide.range(from, to)); };
+  const hideRange = (from, to) => { if (to > from && doc.lineAt(from).number === doc.lineAt(to).number) decos.push(hide.range(from, to)); };
+  // CodeMirror throws on an empty mark, which an empty link or checkbox would otherwise produce.
+  const style = (cls, from, to) => { if (to > from) decos.push(Decoration.mark({ class: cls }).range(from, to)); };
+  const widget = (w, from, to) => decos.push(Decoration.replace({ widget: w }).range(from, to));
+  const withSpace = (to) => (doc.sliceString(to, to + 1) === " " ? to + 1 : to);
 
-  for (const { from, to } of view.visibleRanges) {
+  for (const { from, to } of visibleRanges) {
+    const styleLines = (node, name) => {
+      const last = doc.lineAt(Math.min(node.to, to)).number;
+      for (let n = doc.lineAt(Math.max(node.from, from)).number; n <= last; n++) decos.push(lineDeco[name].range(doc.line(n).from));
+    };
     syntaxTree(state).iterate({
       from, to,
       enter: (node) => {
         const name = node.name;
-        const heading = /^ATXHeading(\d)$/.exec(name);
-        if (heading) {
-          decos.push(headingLine[Number(heading[1]) - 1].range(state.doc.lineAt(node.from).from));
+        const heading = /^(?:ATX|Setext)Heading(\d)$/.exec(name);
+        if (heading) { styleLines(node, `h${heading[1]}`); return; }
+        if (name === "HeaderMark") {
+          const isOpening = node.node.parent.name.startsWith("ATX") && node.from === node.node.parent.from;
+          // Only the opening "## " is hidden; closing marks and "===" underlines are dimmed.
+          if (!isOpening || cursorIn(node.from, withSpace(node.to))) style("cm-lp-mark", node.from, node.to);
+          else hideRange(node.from, withSpace(node.to));
           return;
         }
-        if (name === "HeaderMark" && node.node.parent?.name.startsWith("ATXHeading")) {
-          if (!onActiveLine(node.from, node.to)) {
-            // Hide "## " including the space after it.
-            const after = state.doc.sliceString(node.to, node.to + 1) === " " ? node.to + 1 : node.to;
-            hideRange(node.from, after);
-          }
-          return;
-        }
-        const styled = { Emphasis: "cm-lp-em", StrongEmphasis: "cm-lp-strong", InlineCode: "cm-lp-code", Strikethrough: "cm-lp-strike" }[name];
-        if (styled) {
-          decos.push(mark(styled).range(node.from, node.to));
-          if (!onActiveLine(node.from, node.to)) {
-            const markName = { Emphasis: "EmphasisMark", StrongEmphasis: "EmphasisMark", InlineCode: "CodeMark", Strikethrough: "StrikethroughMark" }[name];
-            for (let child = node.node.firstChild; child; child = child.nextSibling)
-              if (child.name === markName) hideRange(child.from, child.to);
+        if (inline[name]) {
+          const { cls, mark } = inline[name];
+          style(cls, node.from, node.to);
+          const shown = cursorIn(node.from, node.to);
+          for (const child of node.node.getChildren(mark)) {
+            if (shown) style("cm-lp-mark", child.from, child.to);
+            else hideRange(child.from, child.to);
           }
           return;
         }
         if (name === "Link") {
-          const marks = [];
-          let url = null;
-          for (let child = node.node.firstChild; child; child = child.nextSibling) {
-            if (child.name === "LinkMark") marks.push(child);
-            if (child.name === "URL") url = child;
-          }
+          const marks = node.node.getChildren("LinkMark");
+          if (marks.length < 2 || !node.node.getChild("URL")) return;
           // [text](url): style the text; away from the cursor, hide the brackets and the url.
-          if (marks.length >= 2) decos.push(mark("cm-lp-link").range(marks[0].to, marks[1].from));
-          if (!onActiveLine(node.from, node.to) && marks.length >= 2) {
+          style("cm-lp-link", marks[0].to, marks[1].from);
+          if (cursorIn(node.from, node.to)) {
+            style("cm-lp-mark", marks[0].from, marks[0].to);
+            style("cm-lp-mark", marks[1].from, node.to);
+          } else if (marks[1].from > marks[0].to) {
             hideRange(marks[0].from, marks[0].to);
             hideRange(marks[1].from, node.to);
           }
-          return false;
+          return;
+        }
+        if (name === "URL") {
+          // A bare address; the one inside [text](url) is handled with its link.
+          if (!["Link", "Image", "LinkReference"].includes(node.node.parent?.name)) style("cm-lp-link", node.from, node.to);
+          return;
         }
         if (name === "ListMark") {
-          const text = state.doc.sliceString(node.from, node.to);
-          const isTask = node.node.parent?.getChild("Task");
-          if ("-*+".includes(text) && !isTask && !onActiveLine(node.from, node.to))
-            decos.push(Decoration.replace({ widget: new BulletWidget() }).range(node.from, node.to));
-          if (isTask && !onActiveLine(node.from, node.to)) {
-            const after = state.doc.sliceString(node.to, node.to + 1) === " " ? node.to + 1 : node.to;
-            hideRange(node.from, after);
-          }
+          const task = node.node.parent?.getChild("Task")?.getChild("TaskMarker");
+          if (task) {
+            if (!cursorIn(node.from, task.to)) hideRange(node.from, withSpace(node.to));
+          } else if (!"-*+".includes(doc.sliceString(node.from, node.to))) style("cm-lp-mark", node.from, node.to);
+          else if (!cursorIn(node.from, node.to)) widget(bullet, node.from, node.to);
           return;
         }
         if (name === "TaskMarker") {
-          const checked = /x/i.test(state.doc.sliceString(node.from, node.to));
-          decos.push(Decoration.replace({ widget: new CheckboxWidget(checked, node.from) }).range(node.from, node.to));
-          if (checked) decos.push(mark("cm-lp-done").range(node.to, state.doc.lineAt(node.to).to));
+          const mark = node.node.parent?.parent?.getChild("ListMark");
+          const checked = /x/i.test(doc.sliceString(node.from, node.to));
+          if (!cursorIn(mark?.from ?? node.from, node.to)) widget(new CheckboxWidget(checked, node.from), node.from, node.to);
+          if (checked) style("cm-lp-done", withSpace(node.to), doc.lineAt(node.to).to);
           return;
         }
+        if (name === "Blockquote") { styleLines(node, "quote"); return; }
+        if (name === "QuoteMark") {
+          if (cursorIn(node.from, node.to)) style("cm-lp-mark", node.from, node.to);
+          else hideRange(node.from, withSpace(node.to));
+          return;
+        }
+        if (name === "HorizontalRule") {
+          if (!cursorIn(node.from, node.to)) widget(rule, node.from, node.to);
+          return;
+        }
+        if (name === "FencedCode" || name === "CodeBlock") {
+          styleLines(node, "codeblock");
+          decos.push(lineDeco.codefirst.range(doc.lineAt(node.from).from), lineDeco.codelast.range(doc.lineAt(node.to).from));
+          // Fences are dimmed, not hidden: hiding them would move the lines below.
+          for (const child of [...node.node.getChildren("CodeMark"), ...node.node.getChildren("CodeInfo")]) style("cm-lp-mark", child.from, child.to);
+          return false;
+        }
+        if (name === "Table") styleLines(node, "table");
       },
     });
   }
   return Decoration.set(decos, true);
 }
 
+/** The web address of the link at a position, or null. */
+export function linkAt(state, pos) {
+  for (const side of [1, -1]) {
+    for (let node = syntaxTree(state).resolveInner(pos, side); node; node = node.parent) {
+      const url = node.name === "URL" ? node : node.name === "Link" || node.name === "Autolink" ? node.getChild("URL") : null;
+      if (!url) continue;
+      let text = state.doc.sliceString(url.from, url.to).replace(/^<|>$/g, "");
+      if (/^www\./i.test(text)) text = "https://" + text;
+      return /^https?:\/\//i.test(text) ? text : null;
+    }
+  }
+  return null;
+}
+
 export const livePreview = ViewPlugin.fromClass(
   class {
-    constructor(view) { this.decorations = build(view); }
+    constructor(view) { this.decorations = buildDecorations(view.state, view.visibleRanges, view.hasFocus); }
     update(update) {
-      if (update.docChanged || update.viewportChanged || update.selectionSet) this.decorations = build(update.view);
+      // A long note is parsed in the background, so a new tree can arrive without any edit.
+      if (update.docChanged || update.viewportChanged || update.selectionSet || update.focusChanged
+        || syntaxTree(update.startState) !== syntaxTree(update.state))
+        this.decorations = buildDecorations(update.state, update.view.visibleRanges, update.view.hasFocus);
     }
   },
   { decorations: (v) => v.decorations },
 );
 
 export const livePreviewTheme = EditorView.baseTheme({
-  ".cm-lp-h1": { fontSize: "1.6em", fontWeight: "700" },
-  ".cm-lp-h2": { fontSize: "1.4em", fontWeight: "700" },
-  ".cm-lp-h3": { fontSize: "1.2em", fontWeight: "700" },
-  ".cm-lp-h4, .cm-lp-h5, .cm-lp-h6": { fontWeight: "700" },
+  ".cm-lp-h1": { fontSize: "1.55em", fontWeight: "650", lineHeight: "1.35" },
+  ".cm-lp-h2": { fontSize: "1.3em", fontWeight: "650", lineHeight: "1.4" },
+  ".cm-lp-h3": { fontSize: "1.12em", fontWeight: "650" },
+  ".cm-lp-h4, .cm-lp-h5, .cm-lp-h6": { fontWeight: "650" },
+  ".cm-lp-mark": { color: "var(--faint)", fontWeight: "400" },
   ".cm-lp-strong": { fontWeight: "700" },
   ".cm-lp-em": { fontStyle: "italic" },
   ".cm-lp-strike": { textDecoration: "line-through" },
-  ".cm-lp-code": { fontFamily: "Consolas, monospace", backgroundColor: "rgba(127,127,127,0.18)", borderRadius: "3px" },
-  ".cm-lp-link": { color: "#4a9eff", textDecoration: "underline" },
-  ".cm-lp-bullet": { display: "inline-block", width: "1ch", textAlign: "center" },
-  ".cm-lp-task": { margin: "0 0.4em 0 0", verticalAlign: "middle", cursor: "pointer" },
-  ".cm-lp-done": { textDecoration: "line-through", opacity: "0.6" },
+  ".cm-lp-code": { fontFamily: "var(--mono)", fontSize: "0.92em", backgroundColor: "var(--raised)", borderRadius: "4px", padding: "1px 4px" },
+  ".cm-lp-link": { color: "var(--accent)", textDecoration: "underline", textDecorationColor: "var(--accent-faint)", textUnderlineOffset: "3px" },
+  "&.cm-ctrl .cm-lp-link": { cursor: "pointer" },
+  ".cm-lp-bullet": { display: "inline-block", width: "1ch", textAlign: "center", color: "var(--muted)" },
+  ".cm-lp-task": { margin: "0 0.5em 0 0", width: "15px", height: "15px", verticalAlign: "-2px", cursor: "pointer", accentColor: "var(--accent)" },
+  ".cm-lp-done": { textDecoration: "line-through", color: "var(--muted)" },
+  ".cm-lp-quote": { borderLeft: "3px solid var(--border-strong)", color: "var(--muted)" },
+  ".cm-lp-rule": { display: "inline-block", width: "100%", height: "1px", verticalAlign: "middle", backgroundColor: "var(--border-strong)" },
+  ".cm-lp-codeblock": { fontFamily: "var(--mono)", fontSize: "0.92em", backgroundColor: "var(--raised)" },
+  ".cm-lp-table": { fontFamily: "var(--mono)", fontSize: "0.92em" },
 });

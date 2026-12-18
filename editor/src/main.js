@@ -1,10 +1,11 @@
-// Sidecar's notes editor. C# loads a note with window.sidecar.load(text) and receives
-// {type: "ready"} and {type: "changed", text} messages through the web view's bridge.
+// Sidecar's notes editor. C# loads a note with window.sidecar.load(text, options) and receives
+// {type: "ready"}, {type: "changed", text} and {type: "open", url} messages through the web view's bridge.
 import { EditorState } from "@codemirror/state";
-import { EditorView, keymap, drawSelection, highlightActiveLine } from "@codemirror/view";
+import { EditorView, keymap, drawSelection, highlightActiveLine, placeholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { livePreview, livePreviewTheme } from "./livePreview.js";
+import { deleteMarkupBackward, markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { linkAt, livePreview, livePreviewTheme } from "./livePreview.js";
+import { continueList, cycleHeading, enclosing, insertLink, toggleBold, toggleBullets, toggleCode, toggleItalic, toggleQuote, toggleStrike, toggleTasks } from "./format.js";
 
 function send(message) {
   const body = JSON.stringify(message);
@@ -12,13 +13,25 @@ function send(message) {
   else if (window.chrome?.webview) window.chrome.webview.postMessage(body);
 }
 
-let loading = false;
+const bar = document.getElementById("bar");
+const commands = {
+  bold: toggleBold, italic: toggleItalic, strike: toggleStrike, code: toggleCode, link: insertLink,
+  heading: cycleHeading, bullets: toggleBullets, tasks: toggleTasks, quote: toggleQuote,
+};
+const activeWhen = { bold: "StrongEmphasis", italic: "Emphasis", strike: "Strikethrough", code: "InlineCode", link: "Link" };
+
 const view = new EditorView({
   parent: document.getElementById("editor"),
   state: EditorState.create({ doc: "" }),
 });
 
-function createState(text) {
+function updateBar(state, focused) {
+  const { from, to } = state.selection.main;
+  for (const [name, node] of Object.entries(activeWhen))
+    bar.querySelector(`[data-command=${name}]`).classList.toggle("on", focused && enclosing(state, node, from, to) !== null);
+}
+
+function createState(text, readOnly) {
   return EditorState.create({
     doc: text,
     extensions: [
@@ -26,32 +39,80 @@ function createState(text) {
       drawSelection(),
       highlightActiveLine(),
       EditorView.lineWrapping,
-      markdown({ base: markdownLanguage }),
+      EditorState.readOnly.of(readOnly),
+      EditorView.editable.of(!readOnly),
+      readOnly ? [] : placeholder("Start typing. Markdown works too."),
+      markdown({ base: markdownLanguage, addKeymap: false }),
       livePreview,
       livePreviewTheme,
       // EditorView.theme outranks CodeMirror's defaults (monospace, black cursor, pale selection),
       // which page CSS can't. The colors are variables in index.html, one set per color scheme.
       EditorView.theme({
-        ".cm-scroller": { fontFamily: '"Segoe UI", sans-serif', lineHeight: "1.55" },
-        ".cm-cursor, .cm-dropCursor": { borderLeft: "2px solid var(--cursor)" },
-        ".cm-activeLine": { backgroundColor: "var(--active-line)" },
+        ".cm-scroller": { fontFamily: "var(--sans)", lineHeight: "1.6", padding: "10px 0" },
+        ".cm-line": { padding: "0 16px" },
+        ".cm-line.cm-lp-quote": { paddingLeft: "13px" },
+        ".cm-cursor, .cm-dropCursor": { borderLeft: "2px solid var(--accent)" },
+        // The line highlight means "typing goes here", so it only shows when that's true.
+        ".cm-activeLine": { backgroundColor: "transparent" },
+        "&.cm-focused .cm-activeLine": { backgroundColor: "var(--active-line)" },
+        ".cm-line.cm-lp-codeblock, &.cm-focused .cm-line.cm-lp-codeblock": { backgroundColor: "var(--raised)" },
         ".cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": { background: "var(--selection)" },
+        ".cm-placeholder": { color: "var(--faint)" },
       }),
-      keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+      EditorView.domEventHandlers({
+        mousedown(event, view) {
+          if (!event.ctrlKey || event.button !== 0) return false;
+          const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+          const url = pos === null ? null : linkAt(view.state, pos);
+          if (!url) return false;
+          send({ type: "open", url });
+          return true;
+        },
+      }),
+      keymap.of([
+        { key: "Enter", run: continueList },
+        { key: "Backspace", run: deleteMarkupBackward },
+        { key: "Mod-b", run: toggleBold },
+        { key: "Mod-i", run: toggleItalic },
+        { key: "Mod-k", run: insertLink },
+        ...defaultKeymap, ...historyKeymap, indentWithTab,
+      ]),
       EditorView.updateListener.of((update) => {
-        if (update.docChanged && !loading) send({ type: "changed", text: update.state.doc.toString() });
+        if (update.docChanged) send({ type: "changed", text: update.state.doc.toString() });
+        if (update.docChanged || update.selectionSet || update.focusChanged) updateBar(update.state, update.view.hasFocus);
       }),
     ],
   });
 }
 
+bar.addEventListener("mousedown", (e) => e.preventDefault()); // keep the cursor and selection in the note
+bar.addEventListener("click", (e) => {
+  const command = commands[e.target.closest("button")?.dataset.command];
+  if (!command || view.state.readOnly) return;
+  command(view);
+  view.focus();
+});
+
+// Show a hand over links while Ctrl is held, since that's when a click opens them.
+const ctrl = (on) => view.dom.classList.toggle("cm-ctrl", on);
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Control") ctrl(true);
+  // Reloading the page would drop the undo history for nothing.
+  if (e.key === "F5" || (e.ctrlKey && e.key.toLowerCase() === "r")) e.preventDefault();
+});
+window.addEventListener("keyup", (e) => { if (e.key === "Control") ctrl(false); });
+window.addEventListener("blur", () => ctrl(false));
+
 window.sidecar = {
-  load(text, readOnly) {
-    loading = true;
-    view.setState(createState(text));
-    view.contentDOM.contentEditable = readOnly ? "false" : "true";
-    loading = false;
-    if (!readOnly) view.focus();
+  /** options: readOnly; focus, to start typing at once; keepPlace, when the same note changed on disk. */
+  load(text, { readOnly = false, focus = false, keepPlace = false } = {}) {
+    const head = view.state.selection.main.head, scroll = view.scrollSnapshot();
+    view.setState(createState(text, readOnly));
+    bar.hidden = readOnly;
+    updateBar(view.state, false);
+    if (keepPlace) view.dispatch({ selection: { anchor: Math.min(head, view.state.doc.length) }, effects: scroll });
+    else view.scrollDOM.scrollTop = 0;
+    if (focus && !readOnly) view.focus();
   },
 };
 
