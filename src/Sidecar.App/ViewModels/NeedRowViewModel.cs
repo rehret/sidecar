@@ -1,0 +1,42 @@
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Sidecar.Core.Lists;
+
+namespace Sidecar.App.ViewModels;
+
+/// <summary>One need in the panel, with a tick and, where amounts matter, a count.</summary>
+public sealed partial class NeedRowViewModel(ListsViewModel owner, OpenNeed need) : ObservableObject
+{
+    private OpenNeed need = need;
+
+    public string Name => need.Name;
+    public bool Met => need.Met;
+    public bool Counted => need.Counted;
+    public string CountText => need.Have.ToString(CultureInfo.CurrentCulture);
+    public string TotalText => $"/ {need.Total}";
+    public string For => string.Join(", ", need.For);
+    public bool ShowFor => !owner.IsFocused;
+    public IReadOnlyList<ListLink> Links => need.Links;
+    public bool HasLinks => Links.Count > 0;
+
+    public void Update(OpenNeed value)
+    {
+        need = value;
+        OnPropertyChanged(string.Empty);
+    }
+
+    /// <summary>Ticking means having enough; unticking means having none.</summary>
+    [RelayCommand]
+    private void Toggle() => owner.SetHave(need, need.Met ? 0 : need.Total);
+
+    [RelayCommand]
+    private void AddOne() => owner.SetHave(need, need.Have + 1);
+
+    /// <summary>Takes a typed number. Anything else is ignored.</summary>
+    public void SetCount(string? text)
+    {
+        if (int.TryParse(text, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var amount) && amount != need.Have)
+            owner.SetHave(need, amount);
+    }
+}

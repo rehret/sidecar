@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Sidecar.App.Services;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
+using Sidecar.Core.Lists;
 
 namespace Sidecar.App.ViewModels;
 
@@ -17,6 +18,13 @@ public sealed partial class MainViewModel : ObservableObject
         this.settingsStore = settingsStore;
         this.launcher = launcher;
         Notes = new NotesViewModel(msg => StatusMessage = msg);
+        Lists = new ListsViewModel(msg => StatusMessage = msg, OpenLink);
+        Lists.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(ListsViewModel.IsListOpen)) return;
+            OnPropertyChanged(nameof(ShowsPage));
+            OnPropertyChanged(nameof(ShowsPageBar));
+        };
         Reload();
     }
 
@@ -24,9 +32,10 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<PageViewModel> Pages { get; } = [];
     public ObservableCollection<AppButtonViewModel> Apps { get; } = [];
     public NotesViewModel Notes { get; }
+    public ListsViewModel Lists { get; }
 
     private IDialogs? dialogs;
-    public IDialogs? Dialogs { get => dialogs; set => dialogs = Notes.Dialogs = value; }
+    public IDialogs? Dialogs { get => dialogs; set => dialogs = Notes.Dialogs = Lists.Dialogs = value; }
 
     [ObservableProperty] private GameEntry? selectedGame;
     [ObservableProperty] private PageViewModel? selectedPage;
@@ -38,6 +47,10 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasNoGames => Games.Count == 0;
     public bool HasPages => Pages.Count > 0;
     public bool HasApps => Apps.Count > 0;
+
+    /// <summary>The center shows a page, rather than a list.</summary>
+    public bool ShowsPage => !Lists.IsListOpen;
+    public bool ShowsPageBar => ShowsPage && HasPages;
     public string WindowTitle => SelectedGame is null ? "Sidecar" : $"{SelectedGame.DisplayName} - Sidecar";
 
     /// <summary>What to say where the pages would be, when there are none to show.</summary>
@@ -83,6 +96,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         GameProblems = game is { Problems.Count: > 0 } ? string.Join("\n", game.Problems) : null;
         Notes.Show(game);
+        Lists.Show(game);
         ShowPages(game);
         var oldApps = Apps.ToList();
         Apps.Clear();
@@ -93,18 +107,22 @@ public sealed partial class MainViewModel : ObservableObject
             if (Apps.FirstOrDefault(a => a.IsFor(failed.App)) is { } same) same.StartError = failed.StartError;
             else if (StatusMessage == failed.StartError) StatusMessage = null;
         }
-        foreach (var name in new[] { nameof(HasPages), nameof(PagesHint), nameof(HasGame), nameof(HasApps), nameof(WindowTitle) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(HasPages), nameof(ShowsPageBar), nameof(PagesHint), nameof(HasGame), nameof(HasApps), nameof(WindowTitle) }) OnPropertyChanged(name);
         if (launchAutostart && game?.Config is { } config) _ = LaunchAutostartAsync(config);
     }
 
     /// <summary>Lists the game's pages. When the same game is re-read, pages that didn't change stay loaded, where they were.</summary>
     private void ShowPages(GameEntry? game)
     {
-        if (game is null || !string.Equals(game.FolderPath, shownFolder, StringComparison.OrdinalIgnoreCase)) Pages.Clear();
+        if (game is null || !string.Equals(game.FolderPath, shownFolder, StringComparison.OrdinalIgnoreCase))
+        {
+            Pages.Clear();
+            linked = null;
+        }
         shownFolder = game?.FolderPath;
         var selected = SelectedPage;
         var place = selected is null ? 0 : Pages.IndexOf(selected);
-        var old = Pages.ToList();
+        var old = Pages.Where(p => p != linked).ToList();
         var listed = game?.Config?.Pages.Where(p => GameLibrary.IsWebUrl(p.Url)).ToList() ?? [];
         var kept = new PageViewModel?[listed.Count];
         // Exact matches first, then a page that only got a new title: neither needs loading again.
@@ -116,6 +134,7 @@ public sealed partial class MainViewModel : ObservableObject
                     old.Remove(same);
                 }
         var wanted = listed.Select((p, i) => kept[i] ?? new PageViewModel(p.Title, new Uri(p.Url), p)).ToList();
+        if (linked is not null) wanted.Add(linked);   // not in game.yaml, but still open
         // Change the list in place: a page view closes the moment its page leaves the list.
         foreach (var gone in old) Pages.Remove(gone);
         for (var i = 0; i < wanted.Count; i++)
@@ -124,8 +143,51 @@ public sealed partial class MainViewModel : ObservableObject
             if (at < 0) Pages.Insert(i, wanted[i]);
             else if (at != i) Pages.Move(at, i);
         }
-        SelectedPage = selected is not null && Pages.Contains(selected) ? selected
-            : Pages.ElementAtOrDefault(Math.Clamp(place, 0, Math.Max(0, Pages.Count - 1)));
+        showingPages = true;
+        try
+        {
+            SelectedPage = selected is not null && Pages.Contains(selected) ? selected
+                : Pages.ElementAtOrDefault(Math.Clamp(place, 0, Math.Max(0, Pages.Count - 1)));
+        }
+        finally { showingPages = false; }
+    }
+
+    private bool showingPages;
+    private PageViewModel? linked;
+
+    /// <summary>Picking a page leaves the list that was open.</summary>
+    partial void OnSelectedPageChanged(PageViewModel? value) { if (!showingPages && value is not null) Lists.OpenList = null; }
+
+    /// <summary>Opens a list's link. They all share one page, so following links doesn't pile up tabs.</summary>
+    private void OpenLink(ListLink link)
+    {
+        if (!Uri.TryCreate(link.Url, UriKind.Absolute, out var url)) return;
+        if (linked is null) Pages.Add(linked = new PageViewModel(link.Title ?? "", url) { IsLinked = true });
+        else linked.GoTo(link.Title, url);
+        PagesChanged();
+        SelectedPage = linked;
+        Lists.OpenList = null;   // also when the linked page was selected already
+    }
+
+    /// <summary>Closes the page that list links open in.</summary>
+    public void CloseLinked()
+    {
+        if (linked is null) return;
+        var wasSelected = SelectedPage == linked;
+        showingPages = true;
+        try
+        {
+            Pages.Remove(linked);
+            linked = null;
+            if (wasSelected) SelectedPage = Pages.FirstOrDefault();
+        }
+        finally { showingPages = false; }
+        PagesChanged();
+    }
+
+    private void PagesChanged()
+    {
+        foreach (var name in new[] { nameof(HasPages), nameof(ShowsPageBar), nameof(PagesHint) }) OnPropertyChanged(name);
     }
 
     // ---- changing the game from the sidebar ----
@@ -147,7 +209,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var before = Pages.ToList();
         var here = SelectedPage?.Current;
-        var start = here is null || Pages.Any(p => p.Url.AbsoluteUri == here.AbsoluteUri) ? null : new PageConfig { Url = here.ToString() };
+        var start = here is null || Pages.Any(p => !p.IsLinked && p.Url.AbsoluteUri == here.AbsoluteUri) ? null : new PageConfig { Url = here.ToString() };
         await Change(s => s.AddPageCommand.ExecuteAsync(start));
         if (Pages.Except(before).FirstOrDefault() is { } added) SelectedPage = added;
     }
@@ -206,7 +268,20 @@ public sealed partial class PageViewModel(string name, Uri url, PageConfig? sour
 {
     [ObservableProperty] private string title = string.IsNullOrWhiteSpace(name) ? url.Host : name;
     private PageConfig? config = source;
-    public Uri Url { get; } = url;
+    [ObservableProperty] private Uri url = url;
+
+    /// <summary>The page that list links open in, which isn't one of the game's own.</summary>
+    public bool IsLinked { get; init; }
+
+    /// <summary>Raised when an open page should go somewhere else.</summary>
+    public event Action<Uri>? Going;
+
+    public void GoTo(string? name, Uri target)
+    {
+        Title = string.IsNullOrWhiteSpace(name) ? target.Host : name;
+        Url = target;
+        Going?.Invoke(target);
+    }
 
     public bool IsFor(PageConfig page) => config is not null && page.Title == config.Title && page.Url == config.Url;
 

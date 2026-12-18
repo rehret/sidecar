@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 using Sidecar.Core.Config;
+using Sidecar.Core.Lists;
 
 namespace Sidecar.App.Services;
 
@@ -9,12 +10,15 @@ namespace Sidecar.App.Services;
 public interface IDialogs
 {
     Task<string?> AskText(string title, string prompt, string initial = "");
+    /// <summary>Like AskText, but an empty answer is an answer; null means it was cancelled.</summary>
+    Task<string?> EditText(string title, string prompt, string initial, int lines = 8);
     Task<bool> Confirm(string title, string message, string confirmText);
     /// <summary>Returns the index of the chosen option, or -1 when the dialog is closed.</summary>
     Task<int> Choose(string title, string message, params string[] options);
     Task Inform(string title, string message);
     Task<PageConfig?> EditPage(PageConfig? page, bool adding = false);
     Task<AppConfig?> EditApp(AppConfig? app);
+    Task<ListLink?> AddLink(string to);
     Task<string?> PickFolder(string title);
 }
 
@@ -30,6 +34,29 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         box.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { result = box.Text; window.Close(); } };
         await window.ShowDialog(owner);
         return string.IsNullOrWhiteSpace(result) ? null : result.Trim();
+    }
+
+    public async Task<string?> EditText(string title, string prompt, string initial, int lines = 8)
+    {
+        var box = new TextBox { Text = initial, MinWidth = 420, AcceptsReturn = lines > 1, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        if (lines > 1) box.Height = lines * 22;
+        string? result = null;
+        var window = Build(title, prompt, box, [("OK", true), ("Cancel", false)], ok => { if (ok) result = box.Text ?? ""; });
+        window.Opened += (_, _) => { box.Focus(); box.CaretIndex = initial.Length; };
+        await window.ShowDialog(owner);
+        return result;
+    }
+
+    public async Task<ListLink?> AddLink(string to)
+    {
+        var title = new TextBox { PlaceholderText = "Optional" };
+        var url = new TextBox { PlaceholderText = "https://" };
+        ListLink? result = null;
+        var window = Build("Add link", $"A web page for \"{to}\".", Form(("Address", url), ("Title", title)), [("OK", true), ("Cancel", false)],
+            ok => { if (ok && !string.IsNullOrWhiteSpace(url.Text)) result = new ListLink(title.Text?.Trim(), url.Text.Trim()); });
+        window.Opened += (_, _) => url.Focus();
+        await window.ShowDialog(owner);
+        return result;
     }
 
     public async Task<bool> Confirm(string title, string message, string confirmText)

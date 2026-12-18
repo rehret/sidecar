@@ -1,0 +1,95 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Sidecar.App.ViewModels"
+             xmlns:v="using:Sidecar.App.Views"
+             x:Class="Sidecar.App.Views.TrackerPanel"
+             x:DataType="vm:ListsViewModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="OpenEntry" x:DataType="vm:OpenEntryViewModel">
+      <Border Classes="line">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="quiet small" Click="OnStages" IsVisible="{Binding OffersStages}" ToolTip.Tip="Other stages" AutomationProperties.Name="Other stages">
+            <Path Classes="icon" Data="{StaticResource IconChevron}" />
+          </Button>
+          <Button DockPanel.Dock="Right" Padding="8,3" MaxWidth="130" Command="{Binding FinishCommand}">
+            <TextBlock Text="{Binding FinishText}" TextTrimming="CharacterEllipsis" />
+          </Button>
+          <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+            <Button Classes="link" Click="OnEntryTitle" Content="{Binding Title}" ToolTip.Tip="{Binding Title}" />
+            <TextBlock Classes="hint" Classes.ready="{Binding Ready}" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </DockPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+  <DockPanel Background="{DynamicResource PanelBrush}">
+    <Border x:Name="Header" DockPanel.Dock="Top" Classes="bar" Padding="6,0">
+      <DockPanel>
+        <TextBlock Classes="heading" Text="{Binding Heading}" Margin="10,0,6,0" VerticalAlignment="Center" />
+        <ComboBox Classes="title narrow" ItemsSource="{Binding FocusChoices}" SelectedItem="{Binding Focus}" IsVisible="{Binding CanFocus}"
+                  VerticalAlignment="Center" AutomationProperties.Name="Show what's needed for">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:FocusChoice"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </DockPanel>
+    </Border>
+    <Border DockPanel.Dock="Top" Classes="warning" Padding="16,8" IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <SelectableTextBlock Text="{Binding Problem}" TextWrapping="Wrap" />
+    </Border>
+    <!-- What just happened, with a way back -->
+    <Border DockPanel.Dock="Top" Margin="10,0,10,6" Padding="10,2,2,2" CornerRadius="6" Background="{DynamicResource HoverBrush}"
+            IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding ClearNoticeCommand}" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss">
+          <Path Classes="icon" Data="{StaticResource IconClose}" />
+        </Button>
+        <Button DockPanel.Dock="Right" Classes="quiet" Content="Undo" Command="{Binding UndoCommand}" IsVisible="{Binding CanUndo}" />
+        <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
+    <Border DockPanel.Dock="Bottom" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}" Padding="10,2,10,8">
+      <Panel>
+        <Button Classes="quiet row" Command="{Binding StartNeedCommand}" IsVisible="{Binding CanAddNeed}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Path Classes="icon" Data="{StaticResource IconPlus}" />
+            <TextBlock Text="Add a need" Foreground="{DynamicResource MutedBrush}" />
+          </StackPanel>
+        </Button>
+        <v:NeedForm DataContext="{Binding Form}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      </Panel>
+    </Border>
+    <ScrollViewer>
+      <StackPanel Margin="10,0">
+        <ItemsControl ItemsSource="{Binding Ready}" ItemTemplate="{StaticResource OpenEntry}" />
+        <ItemsControl ItemsSource="{Binding Needs}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:NeedRowViewModel">
+              <Border Classes="line">
+                <DockPanel>
+                  <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Met, Mode=OneWay}" Command="{Binding ToggleCommand}" MinWidth="0" MinHeight="0" Padding="0" Margin="0,0,10,0"
+                            VerticalAlignment="Center" ToolTip.Tip="Have it" AutomationProperties.Name="{Binding Name}" />
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsVisible="{Binding Counted}" VerticalAlignment="Center">
+                    <TextBox Classes="count" Text="{Binding CountText, Mode=OneWay}" LostFocus="OnCountLeft" KeyDown="OnCountKey" GotFocus="OnCountEntered"
+                             AutomationProperties.Name="How many you have" />
+                    <TextBlock Classes="hint" Text="{Binding TotalText}" VerticalAlignment="Center" Margin="4,0" />
+                    <Button Classes="quiet small" Command="{Binding AddOneCommand}" ToolTip.Tip="One more" AutomationProperties.Name="One more">
+                      <Path Classes="icon" Data="{StaticResource IconPlus}" />
+                    </Button>
+                  </StackPanel>
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Button Classes="link" Click="OnNeedName" Content="{Binding Name}" IsVisible="{Binding HasLinks}" ToolTip.Tip="Open its page" />
+                    <TextBlock Text="{Binding Name}" IsVisible="{Binding !HasLinks}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                    <TextBlock Classes="hint" Text="{Binding For}" IsVisible="{Binding ShowFor}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding For}" />
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ItemsControl ItemsSource="{Binding Plain}" ItemTemplate="{StaticResource OpenEntry}" />
+        <TextBlock Classes="hint" Text="Nothing open." Margin="6,4" IsVisible="{Binding NothingOpen}" />
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

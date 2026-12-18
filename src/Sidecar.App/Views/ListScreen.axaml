@@ -1,0 +1,150 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Sidecar.App.ViewModels"
+             xmlns:v="using:Sidecar.App.Views"
+             x:Class="Sidecar.App.Views.ListScreen"
+             x:DataType="vm:ListScreenViewModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="Link" x:DataType="vm:LinkRowViewModel">
+      <DockPanel>
+        <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconGlobe}" Margin="0,0,8,0" />
+        <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove link" AutomationProperties.Name="Remove link">
+          <Path Classes="icon" Data="{StaticResource IconClose}" />
+        </Button>
+        <Button Classes="link" Command="{Binding OpenCommand}" Content="{Binding Label}" ToolTip.Tip="{Binding Url}" />
+      </DockPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+  <ScrollViewer Background="{DynamicResource FrameBrush}">
+    <StackPanel Margin="24,20" MaxWidth="720" Spacing="12">
+      <Border Classes="warning" CornerRadius="8" Padding="14,10" IsVisible="{Binding Problems, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <SelectableTextBlock Text="{Binding Problems}" TextWrapping="Wrap" />
+      </Border>
+      <ItemsControl ItemsSource="{Binding Disagreements}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:DisagreementViewModel">
+            <Border Classes="warning" CornerRadius="8" Padding="14,10" Margin="0,0,0,6">
+              <StackPanel Spacing="8">
+                <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Content="I keep it" Command="{Binding KeepCommand}" />
+                  <Button Content="It gets used up" Command="{Binding UseUpCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Classes="hint" Text="{Binding UsedBy}" IsVisible="{Binding UsedBy, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+      <DockPanel IsVisible="{Binding Readable}">
+        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Add" Command="{Binding AddEntryCommand}" AutomationProperties.Name="Add entry" />
+        <TextBox Text="{Binding NewTitle}" PlaceholderText="Add an entry" AutomationProperties.Name="New entry">
+          <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding AddEntryCommand}" /></TextBox.KeyBindings>
+        </TextBox>
+      </DockPanel>
+      <TextBlock Classes="hint" IsVisible="{Binding IsEmpty}"
+                 Text="Nothing here yet. Add an entry above, or open a page and use &quot;Add to list&quot; in its bar." />
+
+      <ItemsControl ItemsSource="{Binding Entries}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:EntryRowViewModel">
+            <Border Classes="card" Padding="8,6" Margin="0,0,0,6">
+              <StackPanel>
+                <DockPanel>
+                  <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsFinished, Mode=OneWay}" Command="{Binding ToggleDoneCommand}" IsVisible="{Binding !HasStages}"
+                            MinWidth="0" MinHeight="0" Padding="0" Margin="6,0,4,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding Title}" />
+                  <Button DockPanel.Dock="Right" Classes="quiet" ToolTip.Tip="Change this entry" AutomationProperties.Name="Entry actions">
+                    <Path Classes="icon dots" Data="{StaticResource IconMore}" />
+                    <Button.Flyout>
+                      <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuItem Header="Add link..." Command="{Binding AddLinkCommand}" />
+                        <MenuItem Header="Add need" Command="{Binding AddNeedCommand}" />
+                        <MenuItem Header="Notes..." Command="{Binding EditNotesCommand}" />
+                        <Separator />
+                        <MenuItem Header="Rename..." Command="{Binding RenameCommand}" />
+                        <MenuItem Header="Move up" Command="{Binding MoveUpCommand}" />
+                        <MenuItem Header="Move down" Command="{Binding MoveDownCommand}" />
+                        <MenuItem Header="Delete..." Command="{Binding DeleteCommand}" />
+                      </MenuFlyout>
+                    </Button.Flyout>
+                  </Button>
+                  <Button DockPanel.Dock="Right" Padding="10,4" MaxWidth="220" Click="OnStage" IsVisible="{Binding HasStages}" ToolTip.Tip="Change the stage" AutomationProperties.Name="Stage">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Text="{Binding Stage}" TextTrimming="CharacterEllipsis" MaxWidth="170" />
+                      <Path Classes="icon" Data="{StaticResource IconChevron}" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="quiet row" Padding="6,4" Command="{Binding ToggleOpenCommand}" AutomationProperties.Name="{Binding Title}">
+                    <DockPanel>
+                      <Path DockPanel.Dock="Left" Classes="icon turn" Classes.open="{Binding IsOpen}" Data="{StaticResource IconForward}" Margin="0,0,8,0" />
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock Classes.finished="{Binding IsFinished}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="hint" Text="{Binding Summary}" IsVisible="{Binding HasSummary}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </DockPanel>
+                  </Button>
+                </DockPanel>
+                <StackPanel Margin="30,6,8,6" Spacing="10" IsVisible="{Binding IsOpen}">
+                  <TextBlock Classes="hint" Text="No links, needs or notes yet. Add them from the menu on the right." IsVisible="{Binding IsBare}" />
+                  <SelectableTextBlock Text="{Binding Notes}" TextWrapping="Wrap" IsVisible="{Binding HasNotes}" />
+                  <ItemsControl ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Link}" IsVisible="{Binding HasLinks}" />
+                  <StackPanel IsVisible="{Binding HasNeeds}" Spacing="2">
+                    <TextBlock Classes="hint" FontWeight="SemiBold" Text="Needs" />
+                    <ItemsControl ItemsSource="{Binding Needs}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:EntryNeedViewModel">
+                          <StackPanel>
+                            <DockPanel>
+                              <Button DockPanel.Dock="Right" Classes="quiet small" ToolTip.Tip="Change this need" AutomationProperties.Name="Need actions">
+                                <Path Classes="icon dots" Data="{StaticResource IconMore}" />
+                                <Button.Flyout>
+                                  <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuItem Header="Rename..." Command="{Binding RenameCommand}" />
+                                    <MenuItem Header="Amount..." Command="{Binding ChangeAmountCommand}" />
+                                    <MenuItem Header="{Binding KindText}" Command="{Binding SwitchKindCommand}" />
+                                    <MenuItem Header="Add link..." Command="{Binding AddLinkCommand}" />
+                                    <MenuItem Header="Remove" Command="{Binding RemoveCommand}" />
+                                  </MenuFlyout>
+                                </Button.Flyout>
+                              </Button>
+                              <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding Detail}" VerticalAlignment="Center" Margin="8,0" />
+                              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <ItemsControl ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Link}" Margin="14,0,0,0" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                  <v:NeedForm DataContext="{Binding Form}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <StackPanel Spacing="8" IsVisible="{Binding HasLeftovers}" Margin="0,12,0,0">
+        <TextBlock Classes="heading" Text="Doesn't match anything" />
+        <TextBlock Classes="hint" Text="Progress for names that aren't in your lists, usually because something was renamed outside Sidecar." />
+        <Border Classes="card" Padding="14,6">
+          <ItemsControl ItemsSource="{Binding Leftovers}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:LeftoverViewModel">
+                <DockPanel Margin="0,4">
+                  <Button DockPanel.Dock="Right" Classes="quiet" Content="Remove" Command="{Binding RemoveCommand}" />
+                  <Button DockPanel.Dock="Right" Classes="quiet" Content="Belongs to..." Click="OnBelongsTo" />
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="hint" Text="{Binding Detail}" />
+                  </StackPanel>
+                </DockPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

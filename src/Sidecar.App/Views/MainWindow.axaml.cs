@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using Sidecar.App.Services;
 using Sidecar.App.ViewModels;
 using Sidecar.Core.Config;
+using Sidecar.Core.Lists;
 
 namespace Sidecar.App.Views;
 
@@ -21,6 +22,9 @@ public partial class MainWindow : Window
     /// <summary>What the minimize, maximize and close buttons take up, at the right end of the top bar.</summary>
     public const double WindowButtonsWidth = 140;
 
+    /// <summary>The most of the window's height the panel above the notes takes.</summary>
+    private const double TrackerShare = 0.58;
+
     private readonly string? layoutPath;
     private WindowLayout layout;
     private double drawnNotesWidth;
@@ -32,6 +36,7 @@ public partial class MainWindow : Window
         this.layoutPath = layoutPath;
         layout = layoutPath is null ? new WindowLayout() : WindowLayout.Load(layoutPath);
         InitializeComponent();
+        PageList.AddHandler(KeyDownEvent, OnPageKey, RoutingStrategies.Tunnel);   // the list itself swallows Enter
         Width = layout.Width;
         Height = layout.Height;
         if (layout.Maximized) WindowState = WindowState.Maximized;
@@ -43,11 +48,13 @@ public partial class MainWindow : Window
         Closing += (_, _) =>
         {
             ViewModel.Notes.Dispose();
+            ViewModel.Lists.Dispose();
             SaveLayout();
         };
         DataContextChanged += (_, _) =>
         {
             if (DataContext is not MainViewModel vm) return;
+            vm.Lists.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ListsViewModel.HasPanel)) ApplyLayout(); };
             vm.Notes.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(NotesViewModel.HasGame)) ApplyLayout(); };
             ApplyLayout();
         };
@@ -73,9 +80,13 @@ public partial class MainWindow : Window
         NotesSplitter.IsVisible = NotesSide.IsVisible = notes;
         // Whichever bar is rightmost leaves room for the window's own buttons.
         PageBar.Padding = new Thickness(6, 0, notes ? 6 : WindowButtonsWidth, 0);
-        NotesSide.HeaderRoom = WindowButtonsWidth;
+        var tracker = (DataContext as MainViewModel)?.Lists.HasPanel == true;
+        Tracker.IsVisible = tracker;
+        Tracker.MaxHeight = (IsVisible ? ClientSize.Height : layout.Height) * TrackerShare;
+        Tracker.HeaderRoom = WindowButtonsWidth;
+        NotesPart.HeaderRoom = tracker ? 6 : WindowButtonsWidth;
         Label(SidebarToggle, layout.SidebarOpen ? "Hide sidebar" : "Show sidebar");
-        Label(NotesToggle, layout.NotesOpen ? "Hide notes" : "Show notes");
+        Label(NotesToggle, layout.NotesOpen ? "Hide the right side" : "Show the right side");
     }
 
     private static void Label(Button button, string text)
@@ -109,6 +120,7 @@ public partial class MainWindow : Window
     {
         if (layoutPath is null) return;
         KeepNotesWidth();
+        layout = layout with { Playthroughs = ViewModel.Lists.Chosen };
         layout = layout with { LastGame = ViewModel.SelectedGame?.FolderName ?? (ViewModel.HasGames ? null : layout.LastGame) };
         layout.Save(layoutPath);
     }
@@ -142,6 +154,7 @@ public partial class MainWindow : Window
         var current = ViewModel.SelectedGame?.FolderName;
         // Let go of the open note and its folder watcher, so the game can be renamed or deleted.
         ViewModel.Notes.Detach();
+        ViewModel.Lists.Detach();
         var settings = new SettingsViewModel(ViewModel.SettingsStore, current);
         await new SettingsWindow { DataContext = settings }.ShowDialog(this);
         ViewModel.Reload(selectFolder: settings.FinalFolder(current ?? settings.AddedFolder), launchAutostart: false);
@@ -149,10 +162,66 @@ public partial class MainWindow : Window
 
     private static T? ItemOf<T>(object? sender) where T : class => (sender as Control)?.DataContext as T;
 
+    /// <summary>A click on the page that's already selected changes no selection, but still means: show it.</summary>
+    private void OnPageTapped(object? sender, TappedEventArgs e)
+    {
+        if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not null) ViewModel.Lists.OpenList = null;
+    }
+
+    private void OnPageKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || !ViewModel.Lists.IsListOpen) return;
+        ViewModel.Lists.OpenList = null;
+        e.Handled = true;
+    }
+
+    /// <summary>Offers every place the open page can go: a new entry, an entry that's there, or one of its needs.</summary>
+    private async void OnAddToList(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedPage is not { } page) return;
+        await Host.RefreshState();
+        var link = new ListLink(await Host.PageTitle() ?? page.Title, page.Current.AbsoluteUri);
+        if (ViewModel.SelectedPage != page) return;
+        var lists = ViewModel.Lists;
+        var items = new List<Control>();
+        foreach (var list in lists.Track.Lists.Where(l => l.Readable))
+        {
+            var menu = new MenuItem { Header = new TextBlock { Text = list.Name } };
+            menu.Items.Add(Menus.Item("New entry", () => lists.AddEntry(list, link)));
+            var open = lists.Track.Unfinished().Where(u => ReferenceEquals(u.List, list)).Select(u => u.Entry).ToList();
+            if (open.Count > 0) menu.Items.Add(new Separator());
+            foreach (var entry in open)
+            {
+                if (entry.Needs.Count == 0)
+                {
+                    menu.Items.Add(Menus.Item($"Attach to {entry.Title}", () => lists.Attach(list, entry.Title, null, link)));
+                    continue;
+                }
+                var inside = new MenuItem { Header = new TextBlock { Text = $"Attach to {entry.Title}" } };
+                inside.Items.Add(Menus.Item("The entry itself", () => lists.Attach(list, entry.Title, null, link)));
+                inside.Items.Add(new Separator());
+                foreach (var need in entry.Needs) inside.Items.Add(Menus.Item(need.Name, () => lists.Attach(list, entry.Title, need.Name, link)));
+                menu.Items.Add(inside);
+            }
+            items.Add(menu);
+        }
+        if (items.Count > 0) items.Add(new Separator());
+        items.Add(Menus.Item("New list...", () => _ = lists.NewListWith(link)));
+        Menus.Show(AddToList, items);
+    }
+
     /// <summary>The menu belongs to the whole row, so the keyboard's menu key finds it too.</summary>
     private void OnPageMenu(object? sender, ContextRequestedEventArgs e)
     {
         if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { DataContext: PageViewModel page } row) return;
+        if (page.IsLinked)
+        {
+            var close = new MenuItem { Header = "Close" };
+            close.Click += (_, _) => ViewModel.CloseLinked();
+            new MenuFlyout { Items = { close } }.ShowAt(row, showAtPointer: e.TryGetPosition(row, out _));
+            e.Handled = true;
+            return;
+        }
         var edit = new MenuItem { Header = "Edit..." };
         var remove = new MenuItem { Header = "Remove..." };
         edit.Click += async (_, _) => await ViewModel.EditPage(page);

@@ -1,4 +1,5 @@
 using System.Collections.Specialized;
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -55,6 +56,7 @@ public sealed class PageHost : Panel
         {
             var view = CreateView(page.Url);
             view.Background = Brushes.White;   // what browsers put behind a page that sets no color of its own
+            page.Going += uri => { if (views.TryGetValue(page, out var open) && open == view) open.Navigate(uri); };
             view.NavigationStarted += (_, _) => Track(page, view);
             view.NavigationCompleted += (_, _) => Track(page, view);
             views[page] = view;
@@ -74,6 +76,19 @@ public sealed class PageHost : Panel
     public void GoForward() => Current?.GoForward();
     public void Reload() => Current?.Refresh();
     public void GoHome() { if (SelectedPage is { } page) Current?.Navigate(page.Url); }
+
+    /// <summary>The selected page's own title, or null when it has none or isn't ready.</summary>
+    public async Task<string?> PageTitle()
+    {
+        if (Current is not { } view) return null;
+        try
+        {
+            var answer = await view.InvokeScript("document.title");
+            if (answer is ['"', ..]) answer = JsonSerializer.Deserialize<string>(answer);
+            return string.IsNullOrWhiteSpace(answer) || answer == "null" ? null : answer.Trim();
+        }
+        catch (Exception) { return null; }   // not ready, or closing
+    }
 
     /// <summary>
     /// Re-reads where the selected page is. Many wikis and maps change address without loading,

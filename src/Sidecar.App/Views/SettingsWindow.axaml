@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Sidecar.App.ViewModels"
         xmlns:core="using:Sidecar.Core.Config"
+        xmlns:lists="using:Sidecar.Core.Lists"
         xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="Sidecar.App.Views.SettingsWindow"
         x:DataType="vm:SettingsViewModel"
@@ -182,6 +183,33 @@
                       </ListBox>
                     </Panel>
                   </Border>
+                </StackPanel>
+                <!-- Playthroughs -->
+                <StackPanel Spacing="8">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding AddPlaythroughCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="icon" Data="{StaticResource IconPlus}" /><TextBlock Text="Add playthrough" /></StackPanel>
+                    </Button>
+                    <TextBlock Classes="heading" Text="Playthroughs" VerticalAlignment="Center" />
+                  </DockPanel>
+                  <Border Classes="card" Padding="6">
+                    <ItemsControl ItemsSource="{Binding Playthroughs}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="lists:PlaythroughInfo">
+                          <Border Classes="line" Padding="10,4">
+                            <DockPanel>
+                              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Classes="quiet small" Command="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).RenamePlaythroughCommand}" CommandParameter="{Binding}" ToolTip.Tip="Rename" AutomationProperties.Name="Rename playthrough"><Path Classes="icon" Data="{StaticResource IconEdit}" /></Button>
+                                <Button Classes="quiet small" IsVisible="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).CanRemovePlaythrough}" Command="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).RemovePlaythroughCommand}" CommandParameter="{Binding}" ToolTip.Tip="Delete" AutomationProperties.Name="Delete playthrough"><Path Classes="icon" Data="{StaticResource IconTrash}" /></Button>
+                              </StackPanel>
+                              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </DockPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </Border>
+                  <TextBlock Classes="hint" Text="Each keeps its own progress in the game's lists, and can have lists of its own. With two or more, pick one under the game's name in the main window." />
                 </StackPanel>
           </StackPanel>
         </StackPanel>

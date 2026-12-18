@@ -3,6 +3,7 @@
         xmlns:vm="using:Sidecar.App.ViewModels"
         xmlns:c="using:Sidecar.App.Controls"
         xmlns:v="using:Sidecar.App.Views"
+        xmlns:lists="using:Sidecar.Core.Lists"
         xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="Sidecar.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
@@ -25,6 +26,13 @@
             </ComboBox.ItemTemplate>
           </ComboBox>
         </Border>
+        <!-- Only once there's a second one -->
+        <ComboBox DockPanel.Dock="Top" Margin="8,0,8,4" HorizontalAlignment="Stretch" ItemsSource="{Binding Lists.Playthroughs}" SelectedItem="{Binding Lists.Playthrough}"
+                  IsVisible="{Binding Lists.HasSeveral}" AutomationProperties.Name="Playthrough">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="lists:PlaythroughInfo"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
         <Button DockPanel.Dock="Bottom" Classes="quiet row" Margin="8" Click="OnSettingsClick" AutomationProperties.Name="Settings">
           <StackPanel Orientation="Horizontal" Spacing="10">
             <Path Classes="icon" Data="{StaticResource IconSettings}" />
@@ -39,17 +47,40 @@
               </Button>
               <TextBlock Text="Pages" />
             </DockPanel>
-            <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" SelectionMode="AlwaysSelected"
+            <ListBox x:Name="PageList" Classes.behind="{Binding Lists.IsListOpen}" Tapped="OnPageTapped" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" SelectionMode="AlwaysSelected"
                      ContextRequested="OnPageMenu" AutomationProperties.Name="Pages">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:PageViewModel">
                   <DockPanel ToolTip.Tip="{Binding Url}" Background="Transparent">
-                    <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconGlobe}" Margin="0,0,10,0" />
+                    <Panel DockPanel.Dock="Left" Margin="0,0,10,0">
+                      <Path Classes="icon" Data="{StaticResource IconGlobe}" IsVisible="{Binding !IsLinked}" />
+                      <Path Classes="icon" Data="{StaticResource IconLink}" IsVisible="{Binding IsLinked}" />
+                    </Panel>
                     <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                   </DockPanel>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
+            <DockPanel Classes="section">
+              <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding Lists.NewListCommand}" ToolTip.Tip="New list" AutomationProperties.Name="New list">
+                <Path Classes="icon" Data="{StaticResource IconPlus}" />
+              </Button>
+              <TextBlock Text="Lists" />
+            </DockPanel>
+            <ItemsControl ItemsSource="{Binding Lists.Lists}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ListItemViewModel">
+                  <Button Classes="quiet row" Classes.current="{Binding IsOpen}" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+                    <DockPanel>
+                      <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconList}" Margin="0,0,10,0" />
+                      <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding OpenCount, StringFormat='{}{0} open'}" VerticalAlignment="Center" IsVisible="{Binding !HasProblems}" />
+                      <TextBlock DockPanel.Dock="Right" Classes="hint" Text="check file" Foreground="{DynamicResource DangerTextBrush}" VerticalAlignment="Center" IsVisible="{Binding HasProblems}" />
+                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
             <DockPanel Classes="section">
               <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding AddAppCommand}" ToolTip.Tip="Add app" AutomationProperties.Name="Add app">
                 <Path Classes="icon" Data="{StaticResource IconPlus}" />
@@ -92,11 +123,27 @@
           <Button x:Name="NotesToggle" DockPanel.Dock="Right" Classes="quiet" Click="OnNotesToggle" IsVisible="{Binding Notes.HasGame}">
             <Path Classes="icon" Data="{StaticResource IconNotes}" />
           </Button>
-          <Button DockPanel.Dock="Right" Classes="quiet" Click="OnOpenInBrowser" IsVisible="{Binding HasPages}"
+          <Button DockPanel.Dock="Right" Classes="quiet" IsVisible="{Binding !ShowsPage}" ToolTip.Tip="Change this list" AutomationProperties.Name="List actions">
+            <Path Classes="icon dots" Data="{StaticResource IconMore}" />
+            <Button.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuItem Header="Rename..." Command="{Binding Lists.OpenList.RenameCommand}" />
+                <MenuItem Header="Stages..." Command="{Binding Lists.OpenList.EditStagesCommand}" />
+                <MenuItem Header="{Binding Lists.OpenList.MakeOwnText}" Command="{Binding Lists.OpenList.MakeOwnCommand}" IsVisible="{Binding Lists.OpenList.CanMakeOwn, FallbackValue=False}" />
+                <MenuItem Header="Use it in every playthrough" Command="{Binding Lists.OpenList.MakeSharedCommand}" IsVisible="{Binding Lists.OpenList.CanMakeShared, FallbackValue=False}" />
+                <MenuItem Header="Delete..." Command="{Binding Lists.OpenList.DeleteCommand}" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+          <Button x:Name="AddToList" DockPanel.Dock="Right" Classes="quiet" Click="OnAddToList" IsVisible="{Binding ShowsPageBar}"
+                  ToolTip.Tip="Add this page to a list" AutomationProperties.Name="Add to list">
+            <Path Classes="icon" Data="{StaticResource IconAddToList}" />
+          </Button>
+          <Button DockPanel.Dock="Right" Classes="quiet" Click="OnOpenInBrowser" IsVisible="{Binding ShowsPageBar}"
                   ToolTip.Tip="Open in your browser" AutomationProperties.Name="Open in your browser">
             <Path Classes="icon" Data="{StaticResource IconExternal}" />
           </Button>
-          <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" IsVisible="{Binding HasPages}">
+          <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" IsVisible="{Binding ShowsPageBar}">
             <Button Classes="quiet" Click="OnBack" IsEnabled="{Binding SelectedPage.CanGoBack, FallbackValue=False}" ToolTip.Tip="Back" AutomationProperties.Name="Back">
               <Path Classes="icon" Data="{StaticResource IconBack}" />
             </Button>
@@ -110,8 +157,12 @@
               <Path Classes="icon" Data="{StaticResource IconHome}" />
             </Button>
           </StackPanel>
-          <TextBlock Classes="hint" Text="{Binding SelectedPage.Address}" IsVisible="{Binding HasPages}"
-                     TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0" />
+          <Panel>
+            <TextBlock Classes="hint" Text="{Binding SelectedPage.Address}" IsVisible="{Binding ShowsPageBar}"
+                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0" />
+            <TextBlock Classes="heading" Text="{Binding Lists.OpenList.Name}" IsVisible="{Binding !ShowsPage}"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0" />
+          </Panel>
         </DockPanel>
       </Border>
 
@@ -137,11 +188,15 @@
           <Button Classes="accent" HorizontalAlignment="Center" Margin="0,8,0,0" Content="Open settings" Click="OnSettingsClick" />
         </StackPanel>
         <TextBlock Classes="hint" FontSize="13" Text="{Binding PagesHint}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        <c:PageHost x:Name="Host" Pages="{Binding Pages}" SelectedPage="{Binding SelectedPage}" />
+        <c:PageHost x:Name="Host" Pages="{Binding Pages}" SelectedPage="{Binding SelectedPage}" IsVisible="{Binding ShowsPage}" />
+        <v:ListScreen DataContext="{Binding Lists.OpenList}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </Panel>
     </DockPanel>
 
     <GridSplitter x:Name="NotesSplitter" Grid.Column="2" ResizeDirection="Columns" Background="{DynamicResource FrameBrush}" />
-    <v:NotesPanel x:Name="NotesSide" Grid.Column="3" DataContext="{Binding Notes}" />
+    <DockPanel x:Name="NotesSide" Grid.Column="3">
+      <v:TrackerPanel x:Name="Tracker" DockPanel.Dock="Top" DataContext="{Binding Lists}" />
+      <v:NotesPanel x:Name="NotesPart" DataContext="{Binding Notes}" />
+    </DockPanel>
   </Grid>
 </Window>

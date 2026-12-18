@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sidecar.App.Services;
 using Sidecar.Core.Config;
+using Sidecar.Core.Lists;
 using Sidecar.Core.Yaml;
 
 namespace Sidecar.App.ViewModels;
@@ -28,6 +29,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public ObservableCollection<GameEntry> Games { get; } = [];
     public ObservableCollection<PageConfig> Pages { get; } = [];
     public ObservableCollection<AppConfig> Apps { get; } = [];
+    public ObservableCollection<PlaythroughInfo> Playthroughs { get; } = [];
 
     [ObservableProperty] private string configFolder = "";
     [ObservableProperty] private GameEntry? selectedGame;
@@ -44,6 +46,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string Heading => SelectedGame?.DisplayName ?? "General";
     public bool NoPages => Pages.Count == 0;
     public bool NoApps => Apps.Count == 0;
+    public bool CanRemovePlaythrough => Playthroughs.Count > 1;
 
     // A Save button shows only while there's something to save.
     public bool NameChanged => HasSelection && GameName.Trim() != SelectedGame!.Config!.Name;
@@ -94,12 +97,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         Pages.Clear();
         Apps.Clear();
+        Playthroughs.Clear();
         GameName = value?.Config?.Name ?? "";
         GameProcess = value?.Config?.Process ?? "";
         foreach (var page in value?.Config?.Pages ?? []) Pages.Add(page);
         foreach (var app in value?.Config?.Apps ?? []) Apps.Add(app);
+        if (value?.Config is not null) foreach (var p in ListFiles.Playthroughs(value.FolderPath)) Playthroughs.Add(p);
         if (value is not null) GeneralOpen = false;
-        foreach (var name in new[] { nameof(HasSelection), nameof(SelectedProblems), nameof(Heading), nameof(NoPages), nameof(NoApps), nameof(NameChanged), nameof(ProcessChanged) })
+        foreach (var name in new[] { nameof(HasSelection), nameof(SelectedProblems), nameof(Heading), nameof(NoPages), nameof(NoApps), nameof(CanRemovePlaythrough), nameof(NameChanged), nameof(ProcessChanged) })
             OnPropertyChanged(name);
     }
 
@@ -192,6 +197,42 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         if (SelectedGame is not { } game || GameProcess.Trim() == (game.Config?.Process ?? "")) return;
         Apply(() => Editor.SetProcess(game.FolderName, GameProcess));
+    }
+
+    // ---- playthroughs ----
+
+    /// <summary>Adds a playthrough. Shared lists are in it already; one's own lists come along only when asked.</summary>
+    [RelayCommand]
+    private async Task AddPlaythrough()
+    {
+        if (SelectedGame is not { } game || Dialogs is null) return;
+        if (await Dialogs.AskText("Add playthrough", "What do you call it? A character, a farm, a campaign:") is not { } name) return;
+        var withOwn = Playthroughs.Where(p => ListFiles.Lists(game.FolderPath, p.Folder).Any(l => !l.Shared)).ToList();
+        var from = -1;
+        if (withOwn.Count > 0)
+        {
+            var choice = await Dialogs.Choose("Add playthrough", "Some playthroughs have lists of their own. Which lists should the new one start with?",
+                ["The shared lists", .. withOwn.Select(p => $"Also copies of {p.Name}'s")]);
+            if (choice < 0) return;
+            from = choice - 1;
+        }
+        var source = from >= 0 ? withOwn[from] : Playthroughs.FirstOrDefault();
+        Apply(() => new ListEditor(game.FolderPath, source?.Folder ?? ListFiles.MainPlaythrough).CreatePlaythrough(name, copyOwn: from >= 0));
+    }
+
+    [RelayCommand]
+    private async Task RenamePlaythrough(PlaythroughInfo item)
+    {
+        if (SelectedGame is not { } game || Dialogs is null || await Dialogs.AskText("Rename playthrough", "New name:", item.Name) is not { } name || name == item.Name) return;
+        Apply(() => new ListEditor(game.FolderPath, item.Folder).RenamePlaythrough(item.Folder, name));
+    }
+
+    [RelayCommand]
+    private async Task RemovePlaythrough(PlaythroughInfo item)
+    {
+        if (SelectedGame is not { } game || Dialogs is null) return;
+        if (!await Dialogs.Confirm("Delete playthrough", $"Move \"{item.Name}\", its progress and its own lists to the Recycle Bin? Shared lists stay.", "Delete")) return;
+        Apply(() => new ListEditor(game.FolderPath, item.Folder).DeletePlaythrough(item.Folder));
     }
 
     // ---- pages ----

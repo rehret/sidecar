@@ -20,6 +20,9 @@ public sealed record WindowLayout
     /// <summary>Folder of the game that was open, to open again next time.</summary>
     public string? LastGame { get; init; }
 
+    /// <summary>The playthrough last used in each game, by folder.</summary>
+    public IReadOnlyDictionary<string, string>? Playthroughs { get; init; }
+
     public static string PathFor(SettingsStore settings) =>
         Path.Combine(Path.GetDirectoryName(Path.GetFullPath(settings.Path))!, "window.json");
 

@@ -1,0 +1,294 @@
+using System.Diagnostics;
+using Sidecar.App.ViewModels;
+using Sidecar.Core.Apps;
+using Sidecar.Core.Config;
+using Sidecar.Core.Lists;
+
+namespace Sidecar.App.Tests;
+
+public sealed class ListsViewModelTests : IDisposable
+{
+    private sealed class NoApps : IProcessHost
+    {
+        public IEnumerable<RunningProcess> Running() => [];
+        public void Start(ProcessStartInfo info) { }
+    }
+
+    private const string Builds = """
+        name: Builds
+        stages: [Want, Farming, Done]
+        entries:
+          - title: Long
+            links:
+              - title: Guide
+                url: https://g.example/long
+            needs:
+              - Aim
+              - name: Alloy
+                amount: 3
+                usedUp: true
+          - title: Boss
+            needs:
+              - Aim
+              - name: Alloy
+                amount: 5
+                usedUp: true
+        """;
+
+    private readonly string folder = Directory.CreateTempSubdirectory("sidecar-lists").FullName;
+    private readonly FakeDialogs dialogs = new();
+    private readonly MainViewModel main;
+    private ListsViewModel Lists => main.Lists;
+    private string Game => Path.Combine(folder, "games", "one");
+
+    public ListsViewModelTests()
+    {
+        foreach (var name in new[] { "one", "two" })
+            Write(name, "game.yaml", $"name: {name}\npages:\n  - title: A\n    url: https://x.example/a\n  - title: B\n    url: https://x.example/b\n");
+        var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
+        store.SaveConfigFolder(folder);
+        main = new MainViewModel(store, new AppLauncher(new NoApps())) { Dialogs = dialogs };
+    }
+
+    public void Dispose()
+    {
+        main.Notes.Dispose();
+        Lists.Dispose();
+        try { Directory.Delete(folder, true); } catch (IOException) { }
+    }
+
+    private void Write(string game, string file, string text)
+    {
+        var path = Path.Combine([folder, "games", game, .. file.Split('/')]);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+    }
+
+    private void Open(string? list = Builds)
+    {
+        if (list is not null) Write("one", "lists/builds.yaml", list);
+        main.Reload(selectFolder: "one");
+    }
+
+    private string Shown => string.Join(", ", Lists.Ready.Select(r => $"[{r.Title}]").Concat(Lists.Needs.Select(n => $"{n.Name} {n.CountText}{n.TotalText[1..]}")).Concat(Lists.Plain.Select(p => p.Title)));
+
+    [Fact]
+    public void Ticking_updates_rows_in_place_and_sinks_what_is_had()
+    {
+        Open();
+        Assert.Equal("Aim 0 1, Alloy 0 8", Shown);
+        var aim = Lists.Needs[0];
+        aim.ToggleCommand.Execute(null);
+        Assert.Equal("Alloy 0 8, Aim 1 1", Shown);
+        Assert.Same(aim, Lists.Needs[1]);
+        Lists.Needs[0].AddOneCommand.Execute(null);
+        Lists.Needs[0].SetCount("nonsense");
+        Lists.Needs[0].SetCount(" 3 ");
+        Assert.Equal("[Long], Alloy 3 8, Aim 1 1", Shown);
+    }
+
+    [Fact]
+    public void Narrowing_shows_one_entrys_own_amounts_until_it_is_finished()
+    {
+        Open();
+        Lists.Focus = Lists.FocusChoices[1];
+        Assert.Equal("Aim 0 1, Alloy 0 3", Shown);
+        main.Reload();
+        Assert.Equal("Only: Long", Lists.Focus!.Label);
+        Lists.Needs[1].ToggleCommand.Execute(null);
+        Lists.Needs[0].ToggleCommand.Execute(null);
+        Assert.StartsWith("[Long]", Shown);
+        Lists.Ready[0].FinishCommand.Execute(null);
+        Assert.Equal("Everything", Lists.Focus!.Label);
+        Assert.Equal("Alloy 0 5, Aim 1 1", Shown);
+        Assert.Equal("Long: Done. Used 3 Alloy", Lists.Notice);
+        Lists.UndoCommand.Execute(null);
+        Assert.Null(Lists.Notice);
+        Assert.Contains("[Long]", Shown);
+    }
+
+    [Fact]
+    public void Unticking_a_count_can_be_undone()
+    {
+        Open();
+        Lists.Needs[1].SetCount("8");
+        Lists.Needs.First(n => n.Name == "Alloy").ToggleCommand.Execute(null);
+        Assert.Contains("Alloy 0 8", Shown);
+        Lists.UndoCommand.Execute(null);
+        Assert.Contains("Alloy 8 8", Shown);
+    }
+
+    [Fact]
+    public void The_panel_stays_away_without_lists_and_shows_plain_entries_without_needs()
+    {
+        Open(list: null);
+        Assert.False(Lists.HasPanel);
+        Open("entries:\n  - title: Roof\n    notes: From an AI answer\n  - title: Docks\n");
+        Assert.True(Lists.HasPanel);
+        Assert.Equal("Still open", Lists.Heading);
+        Assert.False(Lists.CanAddNeed);
+        Assert.Equal("Roof, Docks", Shown);
+        Lists.Plain[0].FinishCommand.Execute(null);
+        Assert.Equal("Docks", Shown);
+    }
+
+    [Fact]
+    public void A_broken_progress_file_is_shown_and_never_written()
+    {
+        Write("one", "playthroughs/main/progress.yaml", "have: [");
+        Open();
+        Assert.Contains("progress.yaml", Lists.Problem);
+        Lists.Needs[0].ToggleCommand.Execute(null);
+        Assert.NotNull(main.StatusMessage);
+        Assert.Equal("Aim 0 1, Alloy 0 8", Shown);
+        Assert.Equal("have: [", File.ReadAllText(Path.Combine(Game, "playthroughs", "main", "progress.yaml")));
+    }
+
+    [Fact]
+    public void Links_share_one_page_that_survives_a_re_read_and_goes_with_the_game()
+    {
+        Open();
+        Lists.ShowList("builds");
+        Assert.False(main.ShowsPage);
+        Lists.Open(new ListLink("One", "https://l.example/1"));
+        Assert.True(main.ShowsPage);
+        var linked = main.SelectedPage!;
+        var went = new List<Uri>();
+        linked.Going += went.Add;
+        Lists.ShowList("builds");
+        Lists.Open(new ListLink(null, "https://l.example/2"));
+        Assert.True(main.ShowsPage);
+        Assert.Same(linked, main.SelectedPage);
+        Assert.Equal("l.example", linked.Title);
+        Assert.Equal("https://l.example/2", Assert.Single(went).AbsoluteUri);
+        Assert.Equal(3, main.Pages.Count);
+        main.Reload(launchAutostart: false);
+        Assert.Same(linked, main.SelectedPage);
+        Assert.Equal(["A", "B", "l.example"], main.Pages.Select(p => p.Title));
+        main.CloseLinked();
+        Assert.Equal("A", main.SelectedPage!.Title);
+        Lists.Open(new ListLink(null, "https://l.example/3"));
+        main.SelectedGame = main.Games[1];
+        Assert.Equal(2, main.Pages.Count);
+    }
+
+    [Fact]
+    public void Picking_a_page_leaves_the_list_but_a_re_read_does_not()
+    {
+        Open();
+        Lists.ShowList("builds");
+        main.Reload();
+        Assert.True(Lists.IsListOpen);
+        Assert.True(Lists.Lists[0].IsOpen);
+        main.SelectedPage = main.Pages[1];
+        Assert.False(Lists.IsListOpen);
+        Assert.False(Lists.Lists[0].IsOpen);
+    }
+
+    [Fact]
+    public async Task A_page_can_start_a_list_and_be_attached_with_undo()
+    {
+        Open(list: null);
+        dialogs.Answers.Enqueue("Routes");
+        await Lists.NewListWith(new ListLink("North", "https://n.example"));
+        Assert.Equal("North", Shown);
+        var list = Lists.Track.Lists.Single();
+        Lists.Attach(list, "North", null, new ListLink("North", "https://n.example"));
+        Assert.False(Lists.CanUndo);   // it was there already
+        Lists.Attach(list, "North", null, new ListLink("Map", "https://m.example"));
+        Assert.Equal(2, Lists.Track.Lists.Single().Entries[0].Links.Count);
+        Lists.UndoCommand.Execute(null);
+        Assert.Equal("North", Assert.Single(Lists.Track.Lists.Single().Entries[0].Links).Title);
+    }
+
+    [Fact]
+    public void The_form_adds_one_need_after_another_and_knows_names_already_in_the_game()
+    {
+        Open();
+        Lists.StartNeedCommand.Execute(null);
+        var form = Lists.Form!;
+        form.Name = "alloy";
+        Assert.False(form.AsksKind);
+        form.AddCommand.Execute(null);
+        Assert.Contains("already needs", form.Error);
+        form.Name = "Core";
+        form.Amount = "two";
+        form.AddCommand.Execute(null);
+        Assert.Contains("whole number", form.Error);
+        form.Amount = "2";
+        form.UsedUp = true;
+        form.AddCommand.Execute(null);
+        Assert.Null(form.Error);
+        Assert.Equal("", form.Name);
+        Assert.Equal("Aim 0 1, Alloy 0 8, Core 0 2", Shown);
+        form.CloseCommand.Execute(null);
+        Assert.Null(Lists.Form);
+    }
+
+    [Fact]
+    public async Task The_list_screen_changes_everything_in_a_list()
+    {
+        Open();
+        Lists.ShowList("builds");
+        var screen = Lists.OpenList!;
+        screen.NewTitle = "Third";
+        screen.AddEntryCommand.Execute(null);
+        Assert.Equal("", screen.NewTitle);
+        Assert.Equal(["Long", "Boss", "Third"], screen.Entries.Select(e => e.Title));
+        var boss = screen.Entries[1];
+        boss.IsOpen = true;
+        boss.MoveUpCommand.Execute(null);
+        Assert.Same(boss, screen.Entries[0]);
+        Assert.True(boss.IsOpen);
+
+        dialogs.Answers.Enqueue("Steady");
+        dialogs.Answers.Enqueue(0);
+        await boss.Needs[0].RenameCommand.ExecuteAsync(null);
+        Assert.All(screen.Entries.Take(2), e => Assert.Equal("Steady", e.Needs[0].Name));
+        dialogs.Answers.Enqueue("Quick");
+        dialogs.Answers.Enqueue(1);
+        await boss.Needs[0].RenameCommand.ExecuteAsync(null);
+        Assert.Equal(["Quick", "Steady"], screen.Entries.Take(2).Select(e => e.Needs[0].Name));
+
+        boss.SetStage("Farming");
+        dialogs.Answers.Enqueue("Want\nCollecting\nDone");
+        await screen.EditStagesCommand.ExecuteAsync(null);
+        Assert.Equal("Collecting", boss.Stage);
+        dialogs.Answers.Enqueue("");
+        await screen.EditStagesCommand.ExecuteAsync(null);
+        Assert.False(boss.HasStages);
+        dialogs.Answers.Enqueue("Final boss");
+        await boss.RenameCommand.ExecuteAsync(null);
+        Assert.True(screen.Entries[0].IsOpen);
+        dialogs.Answers.Enqueue(true);
+        await screen.Entries[0].DeleteCommand.ExecuteAsync(null);
+        Assert.Equal(["Long", "Third"], screen.Entries.Select(e => e.Title));
+    }
+
+    [Fact]
+    public async Task Playthroughs_made_in_settings_have_their_own_progress_and_are_remembered()
+    {
+        Open();
+        Assert.False(Lists.HasSeveral);
+        Lists.Needs[0].ToggleCommand.Execute(null);
+        var settings = new SettingsViewModel(main.SettingsStore, "one") { Dialogs = dialogs };
+        dialogs.Answers.Enqueue("Second run");
+        await settings.AddPlaythroughCommand.ExecuteAsync(null);
+        Assert.Null(settings.Error);
+        Assert.Equal(["Main", "Second run"], settings.Playthroughs.Select(p => p.Name));
+        main.Reload();
+        Assert.True(Lists.HasSeveral);
+        Assert.Equal("Main", Lists.Playthrough!.Name);
+        Lists.Playthrough = Lists.Playthroughs[1];
+        Assert.Equal("Aim 0 1, Alloy 0 8", Shown);
+        Lists.ShowList("builds");
+        Lists.OpenList!.MakeOwnCommand.Execute(null);
+        Assert.False(Lists.OpenList.List.Shared);
+        Lists.OpenList.Entries[0].SetStage("Done");
+        Assert.Equal("second-run", Lists.Chosen["one"]);
+        main.SelectedGame = main.Games[1];
+        main.SelectedGame = main.Games[0];
+        Assert.Equal("Second run", Lists.Playthrough!.Name);
+        Assert.Equal("Aim 0 1, Alloy 0 5", Shown);
+    }
+}

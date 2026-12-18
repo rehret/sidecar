@@ -18,8 +18,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
     private readonly IRecycleBin recycleBin;
     private readonly string rescueFolder;
     private readonly DispatcherTimer saveTimer;
-    private readonly DispatcherTimer diskTimer;
-    private FileSystemWatcher? watcher;
+    private FolderWatcher? watcher;
     private NoteSession? session;
     private bool resolvingConflict;
     private bool openingNewNote;   // a note just created is ready to type in
@@ -33,9 +32,6 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         Picker = new NotePickerViewModel(() => Notes, () => SelectedNote, note => SelectedNote = note);
         saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         saveTimer.Tick += (_, _) => { saveTimer.Stop(); Flush(); };
-        // Coalesce bursts of file events (an editor's save is often several) into one check.
-        diskTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
-        diskTimer.Tick += async (_, _) => { diskTimer.Stop(); await RefreshFromDisk(); };
     }
 
     public IDialogs? Dialogs { get; set; }
@@ -81,7 +77,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         if (entry?.Config is not null)
         {
             foreach (var path in NoteFiles.List(entry.NotesPath)) Notes.Add(new NoteItem(path));
-            Watch(entry.FolderPath);
+            watcher = FolderWatcher.Start(entry.FolderPath, async () => await RefreshFromDisk(), e => report($"Won't notice notes changed outside Sidecar: {e}"));
         }
         NotifyListChanged();
         // Clear first: the new item can equal the old one (same path), and an equal value
@@ -223,28 +219,6 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
             ReloadList(selectPath: null);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or OperationCanceledException) { report($"Couldn't delete the note: {e.Message}"); }
-    }
-
-    private void Watch(string gameFolder)
-    {
-        try
-        {
-            watcher = new FileSystemWatcher(gameFolder)
-            {
-                IncludeSubdirectories = true,
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
-            };
-            FileSystemEventHandler onChange = (_, _) => Dispatcher.UIThread.Post(() => { diskTimer.Stop(); diskTimer.Start(); });
-            watcher.Changed += onChange;
-            watcher.Created += onChange;
-            watcher.Deleted += onChange;
-            watcher.Renamed += (s, e) => onChange(s, e);
-            watcher.EnableRaisingEvents = true;
-        }
-        catch (Exception e) when (e is IOException or ArgumentException)
-        {
-            report($"Won't notice notes changed outside Sidecar: {e.Message}");
-        }
     }
 
     public async Task RefreshFromDisk()
