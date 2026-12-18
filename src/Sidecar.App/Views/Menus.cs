@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 
 namespace Sidecar.App.Views;
@@ -8,8 +9,15 @@ internal static class Menus
     /// <summary>A menu item. Titles are shown as they are: "_" would otherwise mark a shortcut key.</summary>
     public static MenuItem Item(string text, Action click)
     {
-        var item = new MenuItem { Header = new TextBlock { Text = text } };
+        var item = Submenu(text);
         item.Click += (_, _) => click();
+        return item;
+    }
+
+    public static MenuItem Submenu(string text)
+    {
+        var item = new MenuItem { Header = new TextBlock { Text = text } };
+        AutomationProperties.SetName(item, text);
         return item;
     }
 

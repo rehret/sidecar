@@ -186,7 +186,7 @@ public partial class MainWindow : Window
         var items = new List<Control>();
         foreach (var list in lists.Track.Lists.Where(l => l.Readable))
         {
-            var menu = new MenuItem { Header = new TextBlock { Text = list.Name } };
+            var menu = Menus.Submenu(list.Name);
             menu.Items.Add(Menus.Item("New entry", () => lists.AddEntry(list, link)));
             var open = lists.Track.Unfinished().Where(u => ReferenceEquals(u.List, list)).Select(u => u.Entry).ToList();
             if (open.Count > 0) menu.Items.Add(new Separator());
@@ -197,7 +197,7 @@ public partial class MainWindow : Window
                     menu.Items.Add(Menus.Item($"Attach to {entry.Title}", () => lists.Attach(list, entry.Title, null, link)));
                     continue;
                 }
-                var inside = new MenuItem { Header = new TextBlock { Text = $"Attach to {entry.Title}" } };
+                var inside = Menus.Submenu($"Attach to {entry.Title}");
                 inside.Items.Add(Menus.Item("The entry itself", () => lists.Attach(list, entry.Title, null, link)));
                 inside.Items.Add(new Separator());
                 foreach (var need in entry.Needs) inside.Items.Add(Menus.Item(need.Name, () => lists.Attach(list, entry.Title, need.Name, link)));
