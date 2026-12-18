@@ -29,8 +29,14 @@ function createState(text) {
       markdown({ base: markdownLanguage }),
       livePreview,
       livePreviewTheme,
-      // EditorView.theme outranks CodeMirror's monospace default, which page CSS can't.
-      EditorView.theme({ ".cm-scroller": { fontFamily: '"Segoe UI", sans-serif', lineHeight: "1.55" } }),
+      // EditorView.theme outranks CodeMirror's defaults (monospace, black cursor, pale selection),
+      // which page CSS can't. The colors are variables in index.html, one set per color scheme.
+      EditorView.theme({
+        ".cm-scroller": { fontFamily: '"Segoe UI", sans-serif', lineHeight: "1.55" },
+        ".cm-cursor, .cm-dropCursor": { borderLeft: "2px solid var(--cursor)" },
+        ".cm-activeLine": { backgroundColor: "var(--active-line)" },
+        ".cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": { background: "var(--selection)" },
+      }),
       keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !loading) send({ type: "changed", text: update.state.doc.toString() });
