@@ -34,12 +34,15 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasGames => Games.Count > 0;
     public bool HasNoGames => Games.Count == 0;
     public bool HasPages => Pages.Count > 0;
+    public bool HasApps => Apps.Count > 0;
+    public string WindowTitle => SelectedGame is null ? "Sidecar" : $"{SelectedGame.DisplayName} - Sidecar";
 
     /// <summary>What to say where the pages would be, when there are none to show.</summary>
     public string? PagesHint => HasPages || HasNoGames ? null
         : SelectedGame is null ? "Pick a game to get started."
         : SelectedGame.Config is null ? "This game's settings couldn't be read."
         : "No pages for this game yet. Add one in Settings.";
+    public bool NeedsPages => !HasPages && SelectedGame is not null;
     public SettingsStore SettingsStore => settingsStore;
 
     /// <summary>
@@ -77,6 +80,9 @@ public sealed partial class MainViewModel : ObservableObject
         FillGame(game, launchAutostart);
         OnPropertyChanged(nameof(HasPages));
         OnPropertyChanged(nameof(PagesHint));
+        OnPropertyChanged(nameof(NeedsPages));
+        OnPropertyChanged(nameof(HasApps));
+        OnPropertyChanged(nameof(WindowTitle));
     }
 
     private void FillGame(GameEntry? game, bool launchAutostart)
@@ -102,12 +108,13 @@ public sealed partial class MainViewModel : ObservableObject
         // Listing processes takes a moment; keep it off the UI thread.
         var launched = await Task.Run(() => launcher.LaunchAutostart(config, (app, e) => errors.Add($"Couldn't start {app.Name}: {e.Message}")));
         if (errors.Count > 0) StatusMessage = string.Join("  ", errors);
-        else if (launched.Count > 0) StatusMessage = "Started " + string.Join(", ", launched.Select(a => a.Name));
+        foreach (var app in Apps.Where(a => launched.Contains(a.App))) app.ShowStarted();
     }
 
-    private void LaunchApp(AppConfig app)
+    private void LaunchApp(AppButtonViewModel button)
     {
-        try { launcher.Launch(app); StatusMessage = $"Started {app.Name}"; }
+        var app = button.App;
+        try { launcher.Launch(app); button.ShowStarted(); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
             StatusMessage = $"Couldn't start {app.Name}: {e.Message}";
@@ -122,13 +129,40 @@ public sealed partial class PageViewModel(string title, Uri url) : ObservableObj
 {
     public string Title { get; } = string.IsNullOrWhiteSpace(title) ? url.Host : title;
     public Uri Url { get; } = url;
+
+    /// <summary>Where the page is now, which following links moves away from Url.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Address))] private Uri current = url;
+    [ObservableProperty] private bool canGoBack;
+    [ObservableProperty] private bool canGoForward;
+
+    /// <summary>The current address, without the scheme, "www." or a lone slash.</summary>
+    public string Address
+    {
+        get
+        {
+            var text = Current.Authority + Current.GetComponents(UriComponents.PathAndQuery | UriComponents.Fragment | UriComponents.KeepDelimiter, UriFormat.SafeUnescaped);
+            if (text.StartsWith("www.", StringComparison.OrdinalIgnoreCase)) text = text[4..];
+            return text.IndexOf('/') == text.Length - 1 ? text.TrimEnd('/') : text;
+        }
+    }
 }
 
-public sealed partial class AppButtonViewModel(AppConfig app, Action<AppConfig> launch) : ObservableObject
+public sealed partial class AppButtonViewModel(AppConfig app, Action<AppButtonViewModel> launch) : ObservableObject
 {
     public string Name { get; } = string.IsNullOrWhiteSpace(app.Name) ? Path.GetFileNameWithoutExtension(app.Path) : app.Name;
     public string ToolTip { get; } = app.Path;
+    public AppConfig App { get; } = app;
+
+    /// <summary>Briefly true after a start, so the button can say so.</summary>
+    [ObservableProperty] private bool justStarted;
+
+    public async void ShowStarted()
+    {
+        JustStarted = true;
+        await Task.Delay(TimeSpan.FromSeconds(4));
+        JustStarted = false;
+    }
 
     [RelayCommand]
-    private void Launch() => launch(app);
+    private void Launch() => launch(this);
 }

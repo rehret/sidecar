@@ -66,7 +66,7 @@
                     </StackPanel>
                     <StackPanel Spacing="2">
                       <TextBlock Classes="heading" Text="Pages" />
-                      <TextBlock Classes="hint" Text="Web pages shown as tabs." />
+                      <TextBlock Classes="hint" Text="Web pages, listed in the sidebar." />
                     </StackPanel>
                   </DockPanel>
                   <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" MaxHeight="240" DoubleTapped="OnPageDoubleTapped">

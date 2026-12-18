@@ -49,6 +49,8 @@ public sealed class PageHost : Panel
         foreach (var page in wanted.Where(p => !views.ContainsKey(p)))
         {
             var view = CreateView(page.Url);
+            view.NavigationStarted += (_, _) => Track(page, view);
+            view.NavigationCompleted += (_, _) => Track(page, view);
             views[page] = view;
             Children.Add(view);
         }
@@ -58,6 +60,26 @@ public sealed class PageHost : Panel
     private void UpdateVisibility()
     {
         foreach (var (page, view) in views) view.IsVisible = ReferenceEquals(page, SelectedPage);
+    }
+
+    private NativeWebView? Current => SelectedPage is { } page && views.TryGetValue(page, out var view) ? view : null;
+
+    public void GoBack() => Current?.GoBack();
+    public void GoForward() => Current?.GoForward();
+    public void Reload() => Current?.Refresh();
+    public void GoHome() { if (SelectedPage is { } page) Current?.Navigate(page.Url); }
+
+    /// <summary>
+    /// Re-reads where the selected page is. Pages that change address without loading (many wikis
+    /// and maps do) raise no navigation event, so the page bar also asks when it's about to be used.
+    /// </summary>
+    public void RefreshState() { if (SelectedPage is { } page && Current is { } view) Track(page, view); }
+
+    private static void Track(PageViewModel page, NativeWebView view)
+    {
+        if (GameLibrary.IsWebUrl(view.Source?.ToString() ?? "")) page.Current = view.Source!;
+        page.CanGoBack = view.CanGoBack;
+        page.CanGoForward = view.CanGoForward;
     }
 
     /// <summary>A web view on Sidecar's one shared browser profile.</summary>

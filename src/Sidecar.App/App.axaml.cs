@@ -23,7 +23,7 @@ public partial class App : Application
             var store = settingsPath is null ? SettingsStore.ForCurrentUser() : new SettingsStore(Path.GetFullPath(settingsPath));
             var viewModel = new MainViewModel(store, AppLauncher.ForThisMachine());
             if (Option(args, "--game") is { } game) viewModel.Reload(selectFolder: game);
-            desktop.MainWindow = new MainWindow { DataContext = viewModel };
+            desktop.MainWindow = new MainWindow(WindowLayout.PathFor(store)) { DataContext = viewModel };
         }
         base.OnFrameworkInitializationCompleted();
     }

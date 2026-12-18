@@ -63,7 +63,7 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         var url = new TextBox { Text = page?.Url ?? "", PlaceholderText = "https://" };
         var form = Form(("Title", title), ("Address", url));
         PageConfig? result = null;
-        var window = Build(page is null ? "Add page" : "Edit page", "A web page shown as a tab.", form, [("OK", true), ("Cancel", false)], ok =>
+        var window = Build(page is null ? "Add page" : "Edit page", "A web page to open inside Sidecar.", form, [("OK", true), ("Cancel", false)], ok =>
         {
             if (ok) result = new PageConfig { Title = title.Text?.Trim() ?? "", Url = url.Text?.Trim() ?? "" };
         });

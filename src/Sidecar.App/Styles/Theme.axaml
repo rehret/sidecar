@@ -92,6 +92,14 @@
       <StreamGeometry x:Key="IconEdit">M3,13 L3.6,10.4 L10.8,3.2 A1.4,1.4 0 0 1 12.8,5.2 L5.6,12.4 Z</StreamGeometry>
       <StreamGeometry x:Key="IconTrash">M3,4.5 H13 M6.5,4.5 V3 H9.5 V4.5 M4.5,4.5 L5,13 H11 L11.5,4.5</StreamGeometry>
       <StreamGeometry x:Key="IconUp">M8,13 V3.5 M4,7.5 L8,3.5 L12,7.5</StreamGeometry>
+      <StreamGeometry x:Key="IconBack">M9.5,3.5 L5,8 L9.5,12.5</StreamGeometry>
+      <StreamGeometry x:Key="IconForward">M6.5,3.5 L11,8 L6.5,12.5</StreamGeometry>
+      <StreamGeometry x:Key="IconReload">M13,8 A5,5 0 1 1 11.5,4.5 M13,2.5 V5.2 H10.3</StreamGeometry>
+      <StreamGeometry x:Key="IconHome">M2.5,7.5 L8,3 L13.5,7.5 M4,6.5 V13 H12 V6.5</StreamGeometry>
+      <StreamGeometry x:Key="IconExternal">M9.5,3 H13 V6.5 M13,3 L7.5,8.5 M11.5,9.5 V13 H3 V4.5 H6.5</StreamGeometry>
+      <StreamGeometry x:Key="IconGlobe">M13.5,8 A5.5,5.5 0 1 1 2.5,8 A5.5,5.5 0 1 1 13.5,8 M2.5,8 H13.5 M8,2.5 C5,5.5 5,10.5 8,13.5 M8,2.5 C11,5.5 11,10.5 8,13.5</StreamGeometry>
+      <StreamGeometry x:Key="IconSidebar">M2.5,3.5 H13.5 V12.5 H2.5 Z M6.2,3.5 V12.5</StreamGeometry>
+      <StreamGeometry x:Key="IconNotes">M2.5,3.5 H13.5 V12.5 H2.5 Z M9.8,3.5 V12.5</StreamGeometry>
       <StreamGeometry x:Key="IconDown">M8,3 V12.5 M4,8.5 L8,12.5 L12,8.5</StreamGeometry>
     </ResourceDictionary>
   </Styles.Resources>
@@ -171,28 +179,19 @@
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
 
-  <!-- Page tabs: plain titles, the current one underlined -->
-  <Style Selector="ListBox.tabs ListBoxItem">
-    <Setter Property="Padding" Value="12,9,12,8" />
-    <Setter Property="CornerRadius" Value="0" />
-    <Setter Property="BorderThickness" Value="0,0,0,2" />
-    <Setter Property="BorderBrush" Value="Transparent" />
-  </Style>
-  <Style Selector="ListBox.tabs ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="Transparent" />
+  <!-- Sidebar: small section titles over full-width rows -->
+  <Style Selector="TextBlock.section">
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Margin" Value="10,16,10,6" />
   </Style>
-  <Style Selector="ListBox.tabs ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  <Style Selector="Button.row">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="10,7" />
   </Style>
-  <Style Selector="ListBox.tabs ListBoxItem:selected">
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-  </Style>
-  <Style Selector="ListBox.tabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-  </Style>
+  <Style Selector="ListBoxItem:selected Path.icon"><Setter Property="Stroke" Value="{DynamicResource AccentBrush}" /></Style>
 
   <!-- Surfaces -->
   <Style Selector="Border.card">
