@@ -15,6 +15,9 @@ public partial class SettingsWindow : Window
     public SettingsWindow()
     {
         InitializeComponent();
+        // On the way down: the list itself takes Enter and the arrows before they'd bubble back up.
+        PageList.AddHandler(KeyDownEvent, OnPageKey, RoutingStrategies.Tunnel);
+        AppList.AddHandler(KeyDownEvent, OnAppKey, RoutingStrategies.Tunnel);
         Opened += (_, _) => { if (DataContext is SettingsViewModel vm) vm.Dialogs = new AvaloniaDialogs(this); };
     }
 
@@ -24,6 +27,9 @@ public partial class SettingsWindow : Window
     private void OnAppDoubleTapped(object? sender, TappedEventArgs e) { if (!OnButton(e)) ViewModel?.EditAppCommand.Execute(null); }
 
     private static bool OnButton(RoutedEventArgs e) => (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) is not null;
+
+    /// <summary>A move re-reads the game, which drops the focus; give it back so the arrow can be pressed again.</summary>
+    private void OnMoved(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() => (sender as Button)?.Focus(), DispatcherPriority.Background);
 
     private async void OnPageKey(object? sender, KeyEventArgs e)
     {
