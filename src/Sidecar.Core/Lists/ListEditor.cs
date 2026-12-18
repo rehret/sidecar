@@ -1,4 +1,5 @@
 using Sidecar.Core.Config;
+using Sidecar.Core.IO;
 using Sidecar.Core.Notes;
 using Sidecar.Core.Yaml;
 
@@ -280,6 +281,74 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
             if (kind == true) p.Set([.. path, "usedUp"], true);
             else if (kind == false) p.Remove([.. path, "usedUp"]);
         });
+    }
+
+    /// <summary>
+    /// Turns entries into needs of one goal in the same list: a new entry where the first of them was, or
+    /// one that's there. Links come along, notes go to the goal's, and a finished entry becomes
+    /// something that's had, in each playthrough.
+    /// </summary>
+    public Grouped Group(GameList list, IReadOnlyList<string> titles, string goal)
+    {
+        Require(goal, "The goal needs a name.");
+        goal = Names.Clean(goal);
+        if (titles.Count == 0) throw new ArgumentException("Pick at least one entry.");
+        if (titles.Any(t => Names.Same(t, goal))) throw new ArgumentException($"\"{goal}\" can't be its own goal. Leave it out, or give the goal another name.");
+        // As the file is now: the entries may have been changed since they were shown.
+        var now = ListFiles.LoadList(list.Path, list.Shared);
+        if (!now.Readable) throw new IOException($"{now.Problems[0]} Fix that first; nothing was changed.");
+        var moving = now.Entries.Where(e => titles.Any(t => Names.Same(t, e.Title))).ToList();
+        if (moving.Count != titles.Count) throw new GameChangedException();
+        if (moving.FirstOrDefault(e => e.Needs.Count > 0) is { } nested) throw new ArgumentException($"\"{nested.Title}\" has needs of its own, so it can't become one.");
+        var users = UsersOf(now);
+        RequireReadable(users);
+        var kinds = moving.ToDictionary(e => e, e => KindOf(e.Title));
+        var paths = users.Select(u => ListFiles.ProgressPath(game, u)).Where(File.Exists).Append(list.Path).ToList();
+        var before = paths.Select(File.ReadAllBytes).ToList();
+
+        // What's had goes in first and the entries' own progress comes out last, so a failure in between loses nothing.
+        foreach (var user in users)
+        {
+            var track = new Tracker([now], ListFiles.LoadProgress(game, user));
+            foreach (var entry in moving.Where(e => track.IsFinished(now, e) && track.Have(e.Title) == 0)) SetHave(user, entry.Title, 1);
+        }
+        Edit(now, p =>
+        {
+            if (Find(p, ["entries"], "title", goal) < 0)
+            {
+                var first = moving.Min(e => Entry(p, e.Title));
+                p.Append(["entries"], [new("title", goal)]);
+                if (Count(p, "entries") - 1 is var last && last != first) p.Move(["entries"], last, first);
+            }
+            foreach (var entry in moving)
+            {
+                var at = Entry(p, goal);
+                if (NeedIndex(p, at, entry.Title) < 0) p.Append(["entries", at, "needs"], [new("name", entry.Title), new("usedUp", kinds[entry] == true ? true : null)]);
+                if (entry.Links.Count == 0) continue;
+                List<object> links = [.. NeedPath(p, goal, entry.Title), "links"];
+                foreach (var link in entry.Links) if (LinkIndex(p, links, link) < 0) p.Append(links, LinkItem(link));
+            }
+            var notes = moving.Where(e => !string.IsNullOrWhiteSpace(e.Notes)).Select(e => $"{e.Title}: {e.Notes.Trim()}").ToList();
+            if (notes.Count > 0)
+            {
+                object[] path = ["entries", Entry(p, goal), "notes"];
+                p.Set(path, string.Join("\n", notes.Prepend(Value(p, path)?.Trim() ?? "").Where(n => n.Length > 0)).Replace("\r\n", "\n"));
+            }
+            foreach (var entry in moving) p.Remove(["entries", Entry(p, entry.Title)]);
+        });
+        foreach (var user in users) foreach (var entry in moving) ForgetEntry(user, list.File, entry.Title);
+        return new Grouped(goal, paths.Select((path, i) => (path, before[i], File.ReadAllBytes(path))).ToList());
+    }
+
+    /// <summary>Puts the files back as they were, unless one has changed since.</summary>
+    public void Undo(Grouped grouped)
+    {
+        if (grouped.Files.Any(f => !File.Exists(f.Path) || !File.ReadAllBytes(f.Path).AsSpan().SequenceEqual(f.After))) throw new GameChangedException();
+        foreach (var (path, before, after) in grouped.Files.Where(f => !f.Before.AsSpan().SequenceEqual(f.After)))
+        {
+            var (text, format) = TextFile.Decode(before);
+            TextFile.Write(path, text, format);
+        }
     }
 
     private static bool Needs(GameList list, string name) => list.Entries.Any(e => e.Needs.Any(n => Names.Same(n.Name, name)));

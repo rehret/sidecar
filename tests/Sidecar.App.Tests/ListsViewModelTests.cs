@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Sidecar.App.Controls;
+using Sidecar.App.Services;
 using Sidecar.App.ViewModels;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
@@ -221,6 +222,40 @@ public sealed class ListsViewModelTests : IDisposable
         var boss = screen.Entries[0];
         boss.ReorderNeedsCommand.Execute(new Reorder(boss.Needs[1], 1, 0));
         Assert.Equal(["Alloy", "Aim"], boss.Needs.Select(n => n.Name));
+    }
+
+    [Fact]
+    public async Task Entries_can_be_grouped_under_a_goal_and_back()
+    {
+        Open(Builds + "\n  - title: Key\n  - title: Door\n");
+        Lists.ShowList("builds");
+        var screen = Lists.OpenList!;
+        dialogs.Answers.Enqueue(new GroupChoice(["Key", "Door"], "Last area"));
+        await screen.GroupCommand.ExecuteAsync(null);
+        Assert.Equal(["Key", "Door"], dialogs.Groupable);   // not the ones with needs
+        Assert.Equal(["Long", "Boss", "Last area"], screen.Entries.Select(e => e.Title));
+        Assert.True(screen.Entries[2].IsOpen);
+        Assert.Equal("Last area now needs 2 more things", Lists.Notice);
+        Lists.UndoCommand.Execute(null);
+        Assert.Equal(["Long", "Boss", "Key", "Door"], screen.Entries.Select(e => e.Title));
+        Assert.Null(main.StatusMessage);
+    }
+
+    [Fact]
+    public void A_new_entry_opens_to_show_how_to_add_needs()
+    {
+        Open();
+        Lists.ShowList("builds");
+        var screen = Lists.OpenList!;
+        foreach (var title in new[] { "First", "Second" })
+        {
+            screen.NewTitle = title;
+            screen.AddEntryCommand.Execute(null);
+        }
+        Assert.Equal([false, false, false, true], screen.Entries.Select(e => e.IsOpen));
+        Assert.True(screen.Entries[3].ShowsNeedHint);
+        screen.Entries[3].AddNeedCommand.Execute(null);
+        Assert.False(screen.Entries[3].ShowsNeedHint);
     }
 
     [Fact]

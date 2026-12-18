@@ -31,6 +31,7 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GameList l
     public bool CanMakeShared => owner.HasSeveral && !List.Shared;
     public string MakeOwnText => $"Make a separate version for {owner.Playthrough?.Name}";
 
+    private EntryRowViewModel? justAdded;
     [ObservableProperty] private string? newTitle = "";
 
     public void Update(GameList list)
@@ -49,7 +50,25 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GameList l
     private void AddEntry()
     {
         if (string.IsNullOrWhiteSpace(NewTitle)) return;
-        if (owner.Do(e => e.AddEntry(List, NewTitle))) NewTitle = "";
+        string? title = null;
+        if (!owner.Do(e => title = e.AddEntry(List, NewTitle))) return;
+        NewTitle = "";
+        // Open, so the way to add needs is in view; the one before it closes again if it was left bare.
+        if (justAdded is { IsBare: true }) justAdded.IsOpen = false;
+        justAdded = Entries.FirstOrDefault(e => Names.Same(e.Title, title!));
+        if (justAdded is not null) justAdded.IsOpen = true;
+    }
+
+    /// <summary>For a list where the things one goal takes were added as entries of their own.</summary>
+    [RelayCommand]
+    private async Task Group()
+    {
+        if (Dialogs is null) return;
+        var plain = List.Entries.Where(e => e.Needs.Count == 0).Select(e => e.Title).ToList();
+        if (plain.Count == 0) { await Dialogs.Inform("Group entries under a goal", "Only entries without needs of their own can be grouped, and this list has none."); return; }
+        // A list made for one goal tends to be named after it.
+        if (await Dialogs.GroupEntries(plain, List.Entries.Select(e => e.Title).ToList(), Name) is not { } choice) return;
+        if (owner.Group(List, choice.Titles, choice.Goal) && Entries.FirstOrDefault(e => Names.Same(e.Title, Names.Clean(choice.Goal))) is { } goal) goal.IsOpen = true;
     }
 
     [RelayCommand]

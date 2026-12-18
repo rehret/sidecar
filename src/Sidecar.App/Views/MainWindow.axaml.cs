@@ -39,11 +39,17 @@ public partial class MainWindow : Window
         PageList.AddHandler(KeyDownEvent, OnPageKey, RoutingStrategies.Tunnel);   // the list itself swallows Enter
         Width = layout.Width;
         Height = layout.Height;
-        if (layout.Maximized) WindowState = WindowState.Maximized;
+        if (layout.PlaceOn(Screens.All.Select(s => (s.WorkingArea.X, s.WorkingArea.Y, s.WorkingArea.Width, s.WorkingArea.Height))) is { } place)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Position = new PixelPoint(place.X, place.Y);
+        }
+        if (layout.Maximized) WindowState = WindowState.Maximized;   // on the monitor it was placed on
         ApplyLayout();
 
         Opened += (_, _) => ViewModel.Dialogs = new AvaloniaDialogs(this);
         SizeChanged += (_, _) => { ApplyLayout(); RememberWindow(); };
+        PositionChanged += (_, _) => RememberWindow();
         PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) RememberWindow(); };
         Closing += (_, _) =>
         {
@@ -106,13 +112,13 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Notes the size and state to come back to. Posted, because while maximizing, the new size can
+    /// Notes the place, size and state to come back to. Posted, because while maximizing, the new size can
     /// arrive before the new state, and the maximized size isn't the one to keep.
     /// </summary>
     private void RememberWindow() => Dispatcher.UIThread.Post(() =>
     {
         if (!IsVisible) return;
-        if (WindowState == WindowState.Normal) layout = layout with { Width = ClientSize.Width, Height = ClientSize.Height };
+        if (WindowState == WindowState.Normal) layout = layout with { Width = ClientSize.Width, Height = ClientSize.Height, X = Position.X, Y = Position.Y };
         if (WindowState != WindowState.Minimized) layout = layout with { Maximized = WindowState == WindowState.Maximized };
     });
 

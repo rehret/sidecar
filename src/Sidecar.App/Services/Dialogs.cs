@@ -20,6 +20,8 @@ public interface IDialogs
     Task<AppConfig?> EditApp(AppConfig? app);
     /// <summary>Asks for a link: a new one, or changes to the one given.</summary>
     Task<ListLink?> EditLink(string to, ListLink? link = null);
+    /// <summary>Asks which entries become needs of one goal. Goals are the entries there are already.</summary>
+    Task<GroupChoice?> GroupEntries(IReadOnlyList<string> entries, IReadOnlyList<string> goals, string goal);
     Task<string?> PickFolder(string title);
 }
 
@@ -60,6 +62,26 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
             (link is null ? url : title).Focus();
             title.SelectAll();   // page titles are long; typing replaces this one
         };
+        await window.ShowDialog(owner);
+        return result;
+    }
+
+    public async Task<GroupChoice?> GroupEntries(IReadOnlyList<string> entries, IReadOnlyList<string> goals, string goal)
+    {
+        var name = new AutoCompleteBox { Text = goal, ItemsSource = goals, FilterMode = AutoCompleteFilterMode.Contains, PlaceholderText = "Unlock the last area" };
+        var ticks = entries.Select(e => new CheckBox { Content = new TextBlock { Text = e, TextWrapping = Avalonia.Media.TextWrapping.Wrap } }).ToList();
+        var rows = new StackPanel();
+        foreach (var tick in ticks) rows.Children.Add(tick);
+        var body = new StackPanel { Spacing = 12 };
+        body.Children.Add(Form(("Goal", name)));
+        body.Children.Add(new ScrollViewer { Content = rows, MaxHeight = 320 });
+        GroupChoice? result = null;
+        var window = Build("Group entries under a goal", "The entries you tick become what the goal needs, with their links. Name a new goal, or one that's already in this list.",
+            body, [("Group", true), ("Cancel", false)], ok =>
+        {
+            if (ok) result = new GroupChoice(entries.Where((_, i) => ticks[i].IsChecked == true).ToList(), name.Text ?? "");
+        });
+        window.Opened += (_, _) => name.Focus();
         await window.ShowDialog(owner);
         return result;
     }

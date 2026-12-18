@@ -359,6 +359,76 @@ public sealed class ListTests : IDisposable
         Assert.Empty(List().Problems);
     }
 
+    private const string Keys = """
+        name: Last area
+        entries:
+          - title: Read the guide
+          - title: North key   # the hard one
+            notes: At night
+            links:
+              - title: North map
+                url: https://m.example/n
+          - title: South key
+            links:
+              - https://m.example/s
+
+        """;
+
+    [Fact]
+    public void Entries_become_needs_of_a_goal_with_their_links_notes_and_ticks()
+    {
+        Write("lists/keys.yaml", Keys);
+        Editor().CreatePlaythrough("Second", false);
+        Editor().SetState(List(), "North key", null, true);
+        Editor("second").SetState(List(), "South key", null, true);
+        var (list, progress) = (Read("lists/keys.yaml"), Read("playthroughs/main/progress.yaml"));
+
+        var grouped = Editor().Group(List(), ["South key", "North key"], "Open the last area");
+        Assert.Empty(List().Problems);
+        Assert.Equal(["Read the guide", "Open the last area"], List().Entries.Select(e => e.Title));
+        var goal = List().Entries[1];
+        Assert.Equal(["North key", "South key"], goal.Needs.Select(n => n.Name));
+        Assert.Equal(new ListLink("North map", "https://m.example/n"), goal.Needs[0].Links.Single());
+        Assert.Equal("https://m.example/s", goal.Needs[1].Links.Single().Url);
+        Assert.Equal("North key: At night", goal.Notes.Trim());
+        Assert.Equal((1, 0), (Track().Have("North key"), Track().Have("South key")));
+        Assert.Equal((0, 1), (Track("second").Have("North key"), Track("second").Have("South key")));
+        Assert.Empty(Track().Leftovers(List()));
+
+        Editor().Undo(grouped);
+        Assert.Equal((list, progress), (Read("lists/keys.yaml"), Read("playthroughs/main/progress.yaml")));
+        Assert.Equal(0, Track("second").Have("South key"));
+    }
+
+    [Fact]
+    public void Grouping_adds_to_a_goal_that_is_there_and_refuses_what_cannot_be_a_need()
+    {
+        Write("lists/keys.yaml", Keys);
+        Editor().AddNeed(List(), "Read the guide", "south KEY", 2, true);
+        Editor().Group(List(), ["North key", "South key"], "read the guide");
+        var goal = List().Entries.Single();
+        Assert.Equal(["south KEY", "North key"], goal.Needs.Select(n => n.Name));
+        Assert.Equal((2, true, "https://m.example/s"), (goal.Needs[0].Amount, goal.Needs[0].UsedUp, goal.Needs[0].Links.Single().Url));
+
+        Editor().AddEntry(List(), "Other");
+        var before = Read("lists/keys.yaml");
+        Assert.Throws<ArgumentException>(() => Editor().Group(List(), ["Read the guide"], "Goal"));   // has needs
+        Assert.Throws<ArgumentException>(() => Editor().Group(List(), ["Other"], "OTHER"));
+        Assert.Throws<ArgumentException>(() => Editor().Group(List(), [], "Goal"));
+        Assert.Throws<Sidecar.Core.Config.GameChangedException>(() => Editor().Group(List(), ["Gone"], "Goal"));
+        Assert.Equal(before, Read("lists/keys.yaml"));
+    }
+
+    [Fact]
+    public void Undoing_a_grouping_leaves_files_changed_since_alone()
+    {
+        Write("lists/keys.yaml", Keys);
+        var grouped = Editor().Group(List(), ["North key"], "Goal");
+        Editor().AddEntry(List(), "Later");
+        Assert.Throws<Sidecar.Core.Config.GameChangedException>(() => Editor().Undo(grouped));
+        Assert.Contains("Later", Read("lists/keys.yaml"));
+    }
+
     [Fact]
     public void Needs_can_be_moved_within_their_entry()
     {

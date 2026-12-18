@@ -47,9 +47,9 @@
               </Button>
               <TextBlock Text="Pages" />
             </DockPanel>
-            <ListBox x:Name="PageList" c:DragToReorder.Command="{Binding ReorderPagesCommand}" Classes.behind="{Binding Lists.IsListOpen}" Tapped="OnPageTapped" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" SelectionMode="AlwaysSelected"
+            <c:PageListBox x:Name="PageList" c:DragToReorder.Command="{Binding ReorderPagesCommand}" Classes.behind="{Binding Lists.IsListOpen}" Tapped="OnPageTapped" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" SelectionMode="AlwaysSelected"
                      ContextRequested="OnPageMenu" AutomationProperties.Name="Pages">
-              <ListBox.ItemTemplate>
+              <c:PageListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:PageViewModel">
                   <DockPanel ToolTip.Tip="{Binding Url}" Background="Transparent">
                     <Panel DockPanel.Dock="Left" Margin="0,0,10,0">
@@ -59,8 +59,8 @@
                     <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                   </DockPanel>
                 </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
+              </c:PageListBox.ItemTemplate>
+            </c:PageListBox>
             <DockPanel Classes="section">
               <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding Lists.NewListCommand}" ToolTip.Tip="New list" AutomationProperties.Name="New list">
                 <Path Classes="icon" Data="{StaticResource IconPlus}" />
@@ -129,6 +129,7 @@
               <MenuFlyout Placement="BottomEdgeAlignedRight">
                 <MenuItem Header="Rename..." Command="{Binding Lists.OpenList.RenameCommand}" />
                 <MenuItem Header="Stages..." Command="{Binding Lists.OpenList.EditStagesCommand}" />
+                <MenuItem Header="Group entries under a goal..." Command="{Binding Lists.OpenList.GroupCommand}" />
                 <MenuItem Header="{Binding Lists.OpenList.MakeOwnText}" Command="{Binding Lists.OpenList.MakeOwnCommand}" IsVisible="{Binding Lists.OpenList.CanMakeOwn, FallbackValue=False}" />
                 <MenuItem Header="Use it in every playthrough" Command="{Binding Lists.OpenList.MakeSharedCommand}" IsVisible="{Binding Lists.OpenList.CanMakeShared, FallbackValue=False}" />
                 <MenuItem Header="Delete..." Command="{Binding Lists.OpenList.DeleteCommand}" />

@@ -13,6 +13,10 @@ public sealed record WindowLayout
     public double Width { get; init; } = 1500;
     public double Height { get; init; } = 950;
     public bool Maximized { get; init; }
+
+    /// <summary>The window's top left corner, in screen pixels. Null until it has been somewhere.</summary>
+    public int? X { get; init; }
+    public int? Y { get; init; }
     public bool SidebarOpen { get; init; } = true;
     public bool NotesOpen { get; init; } = true;
     public double NotesWidth { get; init; } = 420;
@@ -49,6 +53,16 @@ public sealed record WindowLayout
     /// </summary>
     public double NotesWidthIn(double windowWidth) =>
         Math.Clamp(NotesWidth, MinNotesWidth, Math.Max(MinNotesWidth, windowWidth - (SidebarOpen ? SidebarWidth : 0) - MinPageWidth - SplitterWidth));
+
+    /// <summary>
+    /// The place to open at, or null to leave it to Windows: when there's none yet, or when a monitor is
+    /// gone and too little of the top bar would be in view to drag the window back.
+    /// </summary>
+    public (int X, int Y)? PlaceOn(IEnumerable<(int X, int Y, int Width, int Height)> screens)
+    {
+        if (X is not { } x || Y is not { } y) return null;
+        return screens.Any(s => Math.Min(x + (long)Width, s.X + s.Width) - Math.Max(x, s.X) >= 200 && y >= s.Y - 20 && y <= s.Y + s.Height - 40) ? (x, y) : null;
+    }
 
     /// <summary>Real sizes, whatever the file says.</summary>
     private WindowLayout Usable() => this with

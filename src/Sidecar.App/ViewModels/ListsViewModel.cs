@@ -234,6 +234,14 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
         Say($"{finished.Title}: {finished.List.Stages.LastOrDefault() ?? "Done"}{used}", e => e.Undo(finished));
     }
 
+    public bool Group(GameList list, IReadOnlyList<string> titles, string goal)
+    {
+        Grouped? grouped = null;
+        if (!Do(e => grouped = e.Group(list, titles, goal)) || grouped is null) return false;
+        Say($"{grouped.Goal} now needs {(titles.Count == 1 ? titles[0] : $"{titles.Count} more things")}", e => e.Undo(grouped));
+        return true;
+    }
+
     public void SetStage(GameList list, string title, string stage)
     {
         if (list.Stages.Count > 0 && Names.Same(stage, list.Stages[^1])) Finish(list, title);

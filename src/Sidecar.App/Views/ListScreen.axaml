@@ -48,12 +48,13 @@
 
       <DockPanel IsVisible="{Binding Readable}">
         <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Add" Command="{Binding AddEntryCommand}" AutomationProperties.Name="Add entry" />
-        <TextBox Text="{Binding NewTitle}" PlaceholderText="Add an entry" AutomationProperties.Name="New entry">
+        <TextBox Text="{Binding NewTitle}" PlaceholderText="Add a goal or a task, such as Unlock the last area" AutomationProperties.Name="New entry">
           <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding AddEntryCommand}" /></TextBox.KeyBindings>
         </TextBox>
       </DockPanel>
       <TextBlock Classes="hint" IsVisible="{Binding IsEmpty}"
-                 Text="Nothing here yet. Add an entry above, or open a page and use &quot;Add to list&quot; in its bar." />
+                 TextWrapping="Wrap"
+                 Text="Nothing here yet. Add something you want to reach or do. What it takes, such as keys or materials, goes inside it. You can also open a page and use &quot;Add to list&quot; in its bar." />
 
       <ItemsControl ItemsSource="{Binding Entries}" c:DragToReorder.Command="{Binding ReorderEntriesCommand}">
         <ItemsControl.ItemTemplate>
@@ -95,7 +96,6 @@
                   </Button>
                 </DockPanel>
                 <StackPanel Margin="30,6,8,6" Spacing="10" IsVisible="{Binding IsOpen}">
-                  <TextBlock Classes="hint" Text="No links, needs or notes yet. Add them from the menu on the right." IsVisible="{Binding IsBare}" />
                   <SelectableTextBlock Text="{Binding Notes}" TextWrapping="Wrap" IsVisible="{Binding HasNotes}" />
                   <ItemsControl ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Link}" IsVisible="{Binding HasLinks}" c:DragToReorder.Command="{Binding ReorderLinksCommand}" />
                   <StackPanel IsVisible="{Binding HasNeeds}" Spacing="2">
@@ -127,6 +127,16 @@
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                  </StackPanel>
+                  <TextBlock Classes="hint" TextWrapping="Wrap" IsVisible="{Binding ShowsNeedHint}"
+                             Text="Does it take something first, such as three keys, some materials or a level? Add each as a need and tick it when you have it. If it's just something to do, leave it as it is." />
+                  <StackPanel Orientation="Horizontal" Spacing="4" Margin="-8,0,0,0" IsVisible="{Binding ShowsActions}">
+                    <Button Classes="quiet" Command="{Binding AddNeedCommand}" AutomationProperties.Name="{Binding AddNeedText}">
+                      <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="icon" Data="{StaticResource IconPlus}" /><TextBlock Text="{Binding AddNeedText}" /></StackPanel>
+                    </Button>
+                    <Button Classes="quiet" Command="{Binding AddLinkCommand}" AutomationProperties.Name="Add a link">
+                      <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="icon" Data="{StaticResource IconPlus}" /><TextBlock Text="Add a link" /></StackPanel>
+                    </Button>
                   </StackPanel>
                   <v:NeedForm DataContext="{Binding Form}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 </StackPanel>

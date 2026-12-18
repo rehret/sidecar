@@ -16,6 +16,9 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     public string Notes => entry.Notes.TrimEnd();
     public bool HasNotes => Notes.Length > 0;
     public bool HasNeeds => Needs.Count > 0;
+    public bool ShowsNeedHint => !HasNeeds && Form is null;
+    public bool ShowsActions => Form is null;
+    public string AddNeedText => HasNeeds ? "Add a need" : "Add what it needs";
     public bool HasLinks => Links.Count > 0;
     public bool IsBare => !HasNotes && !HasNeeds && !HasLinks && Form is null;
     public ObservableCollection<LinkRowViewModel> Links { get; } = [];
@@ -44,7 +47,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     public bool HasSummary => !IsOpen && Summary.Length > 0;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSummary))] private bool isOpen;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsBare))] private NeedFormViewModel? form;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsBare), nameof(ShowsNeedHint), nameof(ShowsActions))] private NeedFormViewModel? form;
 
     public void Update(ListEntry value)
     {

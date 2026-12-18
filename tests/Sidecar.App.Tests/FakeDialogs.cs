@@ -11,6 +11,8 @@ internal sealed class FakeDialogs : IDialogs
     public Task<string?> AskText(string title, string prompt, string initial = "") => Task.FromResult((string?)Answers.Dequeue());
     public Task<string?> EditText(string title, string prompt, string initial, int lines = 8) => Task.FromResult((string?)Answers.Dequeue());
     public Task<ListLink?> EditLink(string to, ListLink? link = null) => Task.FromResult((ListLink?)Answers.Dequeue());
+    public Task<GroupChoice?> GroupEntries(IReadOnlyList<string> entries, IReadOnlyList<string> goals, string goal) { Groupable = entries; return Task.FromResult((GroupChoice?)Answers.Dequeue()); }
+    public IReadOnlyList<string> Groupable { get; private set; } = [];
     public Task<bool> Confirm(string title, string message, string confirmText) => Task.FromResult((bool)Answers.Dequeue()!);
     public Task<int> Choose(string title, string message, params string[] options) => Task.FromResult((int)Answers.Dequeue()!);
     public Task Inform(string title, string message) => Task.CompletedTask;
