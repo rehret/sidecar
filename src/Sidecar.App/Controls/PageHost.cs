@@ -1,6 +1,7 @@
 using System.Collections.Specialized;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Sidecar.App.ViewModels;
@@ -53,6 +54,7 @@ public sealed class PageHost : Panel
         foreach (var page in wanted.Where(p => !views.ContainsKey(p)))
         {
             var view = CreateView(page.Url);
+            view.Background = Brushes.White;   // what browsers put behind a page that sets no color of its own
             view.NavigationStarted += (_, _) => Track(page, view);
             view.NavigationCompleted += (_, _) => Track(page, view);
             views[page] = view;
