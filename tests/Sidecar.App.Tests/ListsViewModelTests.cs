@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Sidecar.App.Controls;
 using Sidecar.App.ViewModels;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
@@ -207,6 +208,48 @@ public sealed class ListsViewModelTests : IDisposable
         Assert.Equal([null, "Builds", "Builds", "Other"], Lists.FocusChoices.Select(c => c.ListName));
         Lists.StartNeedCommand.Execute(null);
         Assert.Equal(["Builds", "Builds", "Other"], Lists.Form!.Entries.Select(c => c.ListName));
+    }
+
+    [Fact]
+    public void Dropped_rows_move_on_the_list_screen()
+    {
+        Open();
+        Lists.ShowList("builds");
+        var screen = Lists.OpenList!;
+        screen.ReorderEntriesCommand.Execute(new Reorder(screen.Entries[0], 0, 1));
+        Assert.Equal(["Boss", "Long"], screen.Entries.Select(e => e.Title));
+        var boss = screen.Entries[0];
+        boss.ReorderNeedsCommand.Execute(new Reorder(boss.Needs[1], 1, 0));
+        Assert.Equal(["Alloy", "Aim"], boss.Needs.Select(n => n.Name));
+    }
+
+    [Fact]
+    public void Links_and_needs_keep_their_rows_when_the_files_are_read_again()
+    {
+        Open();
+        Lists.ShowList("builds");
+        var entry = Lists.OpenList!.Entries[0];
+        var (link, need) = (entry.Links[0], entry.Needs[0]);
+        Lists.Reload();
+        Assert.Same(link, entry.Links[0]);
+        Assert.Same(need, entry.Needs[0]);
+    }
+
+    [Fact]
+    public async Task Dropped_pages_move_past_one_with_a_broken_address_and_stay_loaded()
+    {
+        Write("one", "game.yaml", "name: one\npages:\n  - title: A\n    url: https://x.example/a\n  - title: Bad\n    url: nope\n  - title: B\n    url: https://x.example/b\n  - title: C\n    url: https://x.example/c\n");
+        Open();
+        Lists.Open(new ListLink("Linked", "https://l.example"));
+        var pages = main.Pages.ToList();
+        await main.ReorderPagesCommand.ExecuteAsync(new Reorder(pages[0], 0, 3));   // dropped below the linked page
+        Assert.Equal(["B", "C", "A", "Linked"], main.Pages.Select(p => p.Title));
+        Assert.Same(pages[0], main.Pages[2]);
+        Assert.Same(pages[3], main.SelectedPage);
+        await main.ReorderPagesCommand.ExecuteAsync(new Reorder(main.Pages[3], 3, 0));   // the linked page stays
+        await main.ReorderPagesCommand.ExecuteAsync(new Reorder(main.Pages[1], 1, 0));
+        Assert.Equal(["C", "B", "A", "Linked"], main.Pages.Select(p => p.Title));
+        Assert.Null(main.StatusMessage);
     }
 
     [Fact]

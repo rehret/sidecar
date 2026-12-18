@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Sidecar.App.Controls;
 using Sidecar.App.Services;
 using Sidecar.Core.Config;
 using Sidecar.Core.Lists;
@@ -281,7 +282,19 @@ public sealed partial class SettingsViewModel : ObservableObject
         Apply(() => Editor.MovePage(game.FolderName, from, to, current), selectPage: to);
     }
 
+    [RelayCommand]
+    private void ReorderPages(Reorder move)
+    {
+        if (SelectedGame is { } game) Apply(() => Editor.MovePage(game.FolderName, move.From, move.To, (PageConfig)move.Item), selectPage: move.To);
+    }
+
     // ---- apps ----
+
+    [RelayCommand]
+    private void ReorderApps(Reorder move)
+    {
+        if (SelectedGame is { } game) Apply(() => Editor.MoveApp(game.FolderName, move.From, move.To, (AppConfig)move.Item), selectApp: move.To);
+    }
 
     [RelayCommand]
     private async Task AddApp()

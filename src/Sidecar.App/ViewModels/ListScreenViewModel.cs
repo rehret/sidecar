@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Sidecar.App.Controls;
 using Sidecar.App.Services;
 using Sidecar.Core.Lists;
 
@@ -50,6 +51,9 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GameList l
         if (string.IsNullOrWhiteSpace(NewTitle)) return;
         if (owner.Do(e => e.AddEntry(List, NewTitle))) NewTitle = "";
     }
+
+    [RelayCommand]
+    private void ReorderEntries(Reorder move) => owner.Do(e => e.MoveEntry(List, ((EntryRowViewModel)move.Item).Title, move.To - move.From));
 
     [RelayCommand]
     private async Task Rename()

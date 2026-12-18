@@ -225,6 +225,16 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         });
     }
 
+    public void MoveNeed(GameList list, string title, string need, int by) => Edit(list, p =>
+    {
+        var entry = Entry(p, title);
+        var from = NeedIndex(p, entry, need);
+        if (from < 0) throw new GameChangedException();
+        object[] needs = ["entries", entry, "needs"];
+        var to = Math.Clamp(from + by, 0, CountAt(p, needs) - 1);
+        if (to != from) p.Move(needs, from, to);
+    });
+
     public void RemoveNeed(GameList list, string title, string need) => Edit(list, p => p.Remove(NeedPath(p, title, need)));
 
     /// <summary>Changes whether something is used up, everywhere it's needed. One name is one thing across the game.</summary>

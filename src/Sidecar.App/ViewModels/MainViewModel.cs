@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Sidecar.App.Controls;
 using Sidecar.App.Services;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
@@ -231,6 +232,29 @@ public sealed partial class MainViewModel : ObservableObject
     public Task EditPage(PageViewModel page) => Change(s => RowFor(s, page) is { } p ? s.EditPageCommand.ExecuteAsync(p) : Task.CompletedTask);
 
     public Task RemovePage(PageViewModel page) => Change(s => RowFor(s, page) is { } p ? s.RemovePageCommand.ExecuteAsync(p) : Task.CompletedTask);
+
+    /// <summary>Moves a page dragged in the sidebar. The page that list links open in isn't in the file, so it stays last.</summary>
+    [RelayCommand]
+    private Task ReorderPages(Reorder move)
+    {
+        var page = (PageViewModel)move.Item;
+        var listed = Pages.Where(p => !p.IsLinked).ToList();
+        var to = Math.Min(move.To, listed.Count - 1);
+        return page.IsLinked || to == move.From ? Task.CompletedTask
+            : Change(s => Drop(s.Pages, RowFor(s, page), RowFor(s, listed[to]), s.ReorderPagesCommand));
+    }
+
+    [RelayCommand]
+    private Task ReorderApps(Reorder move) =>
+        Change(s => Drop(s.Apps, RowFor(s, (AppButtonViewModel)move.Item), RowFor(s, Apps[move.To]), s.ReorderAppsCommand));
+
+    /// <summary>The settings can list more than the sidebar does, such as a page with a broken address, so places go by row.</summary>
+    private static Task Drop<TRow>(IList<TRow> rows, TRow? row, TRow? target, IRelayCommand<Reorder> command) where TRow : class
+    {
+        int Place(TRow wanted) => rows.TakeWhile(r => !ReferenceEquals(r, wanted)).Count();
+        if (row is not null && target is not null) command.Execute(new Reorder(row, Place(row), Place(target)));
+        return Task.CompletedTask;
+    }
 
     [RelayCommand]
     private Task AddApp() => Change(s => s.AddAppCommand.ExecuteAsync(null));

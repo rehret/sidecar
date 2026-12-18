@@ -360,6 +360,17 @@ public sealed class ListTests : IDisposable
     }
 
     [Fact]
+    public void Needs_can_be_moved_within_their_entry()
+    {
+        Write("lists/builds.yaml", Builds);
+        Editor().MoveNeed(List(), "Long", "rank", -2);
+        Assert.Equal(["Rank", "Steady Aim", "Alloy"], List().Entries[0].Needs.Select(n => n.Name));
+        Assert.Equal((8, 3), (List().Entries[0].Needs[0].Amount, List().Entries[0].Needs[2].Amount));
+        Editor().MoveNeed(List(), "Long", "Rank", 9);
+        Assert.Equal("Rank", List().Entries[0].Needs[2].Name);
+    }
+
+    [Fact]
     public void A_need_keeps_the_kind_its_name_already_has()
     {
         Write("lists/builds.yaml", Builds);

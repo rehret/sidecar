@@ -1,17 +1,28 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Sidecar.App.Controls;
 using Sidecar.Core.Lists;
 
 namespace Sidecar.App.ViewModels;
 
 /// <summary>A need on a list's own screen.</summary>
-public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, string title, Need need)
+public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, string title, Need need) : ObservableObject
 {
+    private Need need = need;
     private ListsViewModel Owner => screen.Owner;
     private bool UsedUp => Owner.Track.IsUsedUp(need.Name) == true;
     public string Name => need.Name;
     public string Detail => string.Join(" · ", new[] { need.Amount?.ToString(), UsedUp ? "gets used up" : null }.Where(s => s is not null));
     public string KindText => UsedUp ? "I keep it" : "It gets used up";
-    public IReadOnlyList<LinkRowViewModel> Links { get; } = need.Links.Select(l => new LinkRowViewModel(screen, title, need.Name, l)).ToList();
+    public ObservableCollection<LinkRowViewModel> Links { get; } = [];
+
+    public void Update(Need value)
+    {
+        need = value;
+        LinkRowViewModel.Sync(Links, screen, title, Name, need.Links);
+        OnPropertyChanged(string.Empty);
+    }
 
     [RelayCommand]
     private async Task Rename()
@@ -45,6 +56,11 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, strin
     {
         if (screen.Dialogs is not null && await screen.Dialogs.EditLink(Name) is { } link) Owner.Do(e => e.AddLink(screen.List, title, Name, link));
     }
+
+    public void Move(int by) => Owner.Do(e => e.MoveNeed(screen.List, title, Name, by));
+    [RelayCommand] private void MoveUp() => Move(-1);
+    [RelayCommand] private void MoveDown() => Move(1);
+    [RelayCommand] private void ReorderLinks(Reorder move) => LinkRowViewModel.Drop(move);
 
     [RelayCommand] private void Remove() => Owner.Do(e => e.RemoveNeed(screen.List, title, Name));
 }

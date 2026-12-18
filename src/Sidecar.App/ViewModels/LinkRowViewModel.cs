@@ -1,4 +1,6 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.Input;
+using Sidecar.App.Controls;
 using Sidecar.Core.Lists;
 
 namespace Sidecar.App.ViewModels;
@@ -8,6 +10,12 @@ public sealed partial class LinkRowViewModel(ListScreenViewModel screen, string 
 {
     public string Label => link.Label;
     public string Url => link.Url;
+
+    public static void Sync(ObservableCollection<LinkRowViewModel> rows, ListScreenViewModel screen, string title, string? need, IReadOnlyList<ListLink> links) =>
+        Rows.Sync(rows, links, (r, l) => r.IsFor(l), l => new LinkRowViewModel(screen, title, need, l), (_, _) => { });
+
+    private bool IsFor(ListLink other) => link == other;
+
     [RelayCommand] private void Open() => screen.Owner.Open(link);
 
     [RelayCommand]
@@ -17,7 +25,12 @@ public sealed partial class LinkRowViewModel(ListScreenViewModel screen, string 
         screen.Owner.Do(e => e.UpdateLink(screen.List, title, need, link, changed));
     }
 
-    [RelayCommand] private void MoveUp() => screen.Owner.Do(e => e.MoveLink(screen.List, title, need, link, -1));
-    [RelayCommand] private void MoveDown() => screen.Owner.Do(e => e.MoveLink(screen.List, title, need, link, 1));
+    public void Move(int by) => screen.Owner.Do(e => e.MoveLink(screen.List, title, need, link, by));
+
+    /// <summary>Drops a dragged link in its new place, among the links it belongs to.</summary>
+    public static void Drop(Reorder move) => ((LinkRowViewModel)move.Item).Move(move.To - move.From);
+
+    [RelayCommand] private void MoveUp() => Move(-1);
+    [RelayCommand] private void MoveDown() => Move(1);
     [RelayCommand] private void Remove() => screen.Owner.Do(e => e.RemoveLink(screen.List, title, need, link));
 }

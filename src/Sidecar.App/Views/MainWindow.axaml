@@ -47,7 +47,7 @@
               </Button>
               <TextBlock Text="Pages" />
             </DockPanel>
-            <ListBox x:Name="PageList" Classes.behind="{Binding Lists.IsListOpen}" Tapped="OnPageTapped" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" SelectionMode="AlwaysSelected"
+            <ListBox x:Name="PageList" c:DragToReorder.Command="{Binding ReorderPagesCommand}" Classes.behind="{Binding Lists.IsListOpen}" Tapped="OnPageTapped" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" SelectionMode="AlwaysSelected"
                      ContextRequested="OnPageMenu" AutomationProperties.Name="Pages">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:PageViewModel">
@@ -87,7 +87,7 @@
               </Button>
               <TextBlock Text="Apps" />
             </DockPanel>
-            <ItemsControl ItemsSource="{Binding Apps}">
+            <ItemsControl ItemsSource="{Binding Apps}" c:DragToReorder.Command="{Binding ReorderAppsCommand}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:AppButtonViewModel">
                   <Button Classes="quiet row" Command="{Binding LaunchCommand}" ToolTip.Tip="{Binding ToolTip}" AutomationProperties.Name="{Binding Name}">

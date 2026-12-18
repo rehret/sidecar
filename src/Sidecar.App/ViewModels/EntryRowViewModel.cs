@@ -1,5 +1,7 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Sidecar.App.Controls;
 using Sidecar.Core.Lists;
 
 namespace Sidecar.App.ViewModels;
@@ -16,8 +18,8 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     public bool HasNeeds => Needs.Count > 0;
     public bool HasLinks => Links.Count > 0;
     public bool IsBare => !HasNotes && !HasNeeds && !HasLinks && Form is null;
-    public IReadOnlyList<LinkRowViewModel> Links { get; private set; } = [];
-    public IReadOnlyList<EntryNeedViewModel> Needs { get; private set; } = [];
+    public ObservableCollection<LinkRowViewModel> Links { get; } = [];
+    public ObservableCollection<EntryNeedViewModel> Needs { get; } = [];
 
     public bool HasStages => screen.List.Stages.Count > 0;
     public IReadOnlyList<string> Stages => screen.List.Stages;
@@ -47,8 +49,9 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     public void Update(ListEntry value)
     {
         entry = value;
-        Links = entry.Links.Select(l => new LinkRowViewModel(screen, Title, null, l)).ToList();
-        Needs = entry.Needs.Select(n => new EntryNeedViewModel(screen, Title, n)).ToList();
+        // Rows that stay are kept, so a row being dragged survives the files being read again.
+        LinkRowViewModel.Sync(Links, screen, Title, null, entry.Links);
+        Rows.Sync(Needs, entry.Needs, (r, n) => Names.Same(r.Name, n.Name), n => new EntryNeedViewModel(screen, Title, n), (r, n) => r.Update(n));
         OnPropertyChanged(string.Empty);
     }
 
@@ -91,6 +94,9 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
         if (screen.Dialogs is null || await screen.Dialogs.EditText("Notes", $"Notes for \"{Title}\":", Notes) is not { } text) return;
         if (Owner.Do(e => e.SetNotes(screen.List, Title, text))) IsOpen = true;
     }
+
+    [RelayCommand] private void ReorderLinks(Reorder move) => LinkRowViewModel.Drop(move);
+    [RelayCommand] private void ReorderNeeds(Reorder move) => ((EntryNeedViewModel)move.Item).Move(move.To - move.From);
 
     [RelayCommand] private void MoveUp() => Owner.Do(e => e.MoveEntry(screen.List, Title, -1));
     [RelayCommand] private void MoveDown() => Owner.Do(e => e.MoveEntry(screen.List, Title, 1));

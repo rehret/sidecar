@@ -2,11 +2,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Sidecar.App.ViewModels"
              xmlns:v="using:Sidecar.App.Views"
+             xmlns:c="using:Sidecar.App.Controls"
              x:Class="Sidecar.App.Views.ListScreen"
              x:DataType="vm:ListScreenViewModel">
   <UserControl.Resources>
     <DataTemplate x:Key="Link" x:DataType="vm:LinkRowViewModel">
-      <DockPanel>
+      <DockPanel Background="Transparent">
         <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconGlobe}" Margin="0,0,8,0" />
         <Button DockPanel.Dock="Right" Classes="quiet small" ToolTip.Tip="Change this link" AutomationProperties.Name="Link actions">
           <Path Classes="icon dots" Data="{StaticResource IconMore}" />
@@ -54,7 +55,7 @@
       <TextBlock Classes="hint" IsVisible="{Binding IsEmpty}"
                  Text="Nothing here yet. Add an entry above, or open a page and use &quot;Add to list&quot; in its bar." />
 
-      <ItemsControl ItemsSource="{Binding Entries}">
+      <ItemsControl ItemsSource="{Binding Entries}" c:DragToReorder.Command="{Binding ReorderEntriesCommand}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:EntryRowViewModel">
             <Border Classes="card" Padding="8,6" Margin="0,0,0,6">
@@ -96,14 +97,14 @@
                 <StackPanel Margin="30,6,8,6" Spacing="10" IsVisible="{Binding IsOpen}">
                   <TextBlock Classes="hint" Text="No links, needs or notes yet. Add them from the menu on the right." IsVisible="{Binding IsBare}" />
                   <SelectableTextBlock Text="{Binding Notes}" TextWrapping="Wrap" IsVisible="{Binding HasNotes}" />
-                  <ItemsControl ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Link}" IsVisible="{Binding HasLinks}" />
+                  <ItemsControl ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Link}" IsVisible="{Binding HasLinks}" c:DragToReorder.Command="{Binding ReorderLinksCommand}" />
                   <StackPanel IsVisible="{Binding HasNeeds}" Spacing="2">
                     <TextBlock Classes="hint" FontWeight="SemiBold" Text="Needs" />
-                    <ItemsControl ItemsSource="{Binding Needs}">
+                    <ItemsControl ItemsSource="{Binding Needs}" c:DragToReorder.Command="{Binding ReorderNeedsCommand}">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:EntryNeedViewModel">
                           <StackPanel>
-                            <DockPanel>
+                            <DockPanel Background="Transparent">
                               <Button DockPanel.Dock="Right" Classes="quiet small" ToolTip.Tip="Change this need" AutomationProperties.Name="Need actions">
                                 <Path Classes="icon dots" Data="{StaticResource IconMore}" />
                                 <Button.Flyout>
@@ -112,6 +113,8 @@
                                     <MenuItem Header="Amount..." Command="{Binding ChangeAmountCommand}" />
                                     <MenuItem Header="{Binding KindText}" Command="{Binding SwitchKindCommand}" />
                                     <MenuItem Header="Add link..." Command="{Binding AddLinkCommand}" />
+                                    <MenuItem Header="Move up" Command="{Binding MoveUpCommand}" />
+                                    <MenuItem Header="Move down" Command="{Binding MoveDownCommand}" />
                                     <MenuItem Header="Remove" Command="{Binding RemoveCommand}" />
                                   </MenuFlyout>
                                 </Button.Flyout>
@@ -119,7 +122,7 @@
                               <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding Detail}" VerticalAlignment="Center" Margin="8,0" />
                               <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                             </DockPanel>
-                            <ItemsControl ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Link}" Margin="14,0,0,0" />
+                            <ItemsControl ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Link}" Margin="14,0,0,0" c:DragToReorder.Command="{Binding ReorderLinksCommand}" />
                           </StackPanel>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
