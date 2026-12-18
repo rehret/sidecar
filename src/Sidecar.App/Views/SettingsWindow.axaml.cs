@@ -10,6 +10,7 @@ public partial class SettingsWindow : Window
     public SettingsWindow()
     {
         InitializeComponent();
+        WindowFrame.Match(this);
         Opened += (_, _) => { if (DataContext is SettingsViewModel vm) vm.Dialogs = new AvaloniaDialogs(this); };
     }
 

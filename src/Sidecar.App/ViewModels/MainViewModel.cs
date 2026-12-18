@@ -33,6 +33,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool HasGames => Games.Count > 0;
     public bool HasNoGames => Games.Count == 0;
+    public bool HasPages => Pages.Count > 0;
+
+    /// <summary>What to say where the pages would be, when there are none to show.</summary>
+    public string? PagesHint => HasPages || HasNoGames ? null
+        : SelectedGame is null ? "Pick a game to get started."
+        : SelectedGame.Config is null ? "This game's settings couldn't be read."
+        : "No pages for this game yet. Add one in Settings.";
     public SettingsStore SettingsStore => settingsStore;
 
     /// <summary>
@@ -66,6 +73,13 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnSelectedGameChanged(GameEntry? value) => ShowGame(value, launchAutostart: !suppressAutostart);
 
     private void ShowGame(GameEntry? game, bool launchAutostart)
+    {
+        FillGame(game, launchAutostart);
+        OnPropertyChanged(nameof(HasPages));
+        OnPropertyChanged(nameof(PagesHint));
+    }
+
+    private void FillGame(GameEntry? game, bool launchAutostart)
     {
         Pages.Clear();
         Apps.Clear();

@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        WindowFrame.Match(this);
         Opened += (_, _) => ViewModel.Notes.Dialogs = new AvaloniaDialogs(this);
         Closing += (_, _) => ViewModel.Notes.Dispose();
     }

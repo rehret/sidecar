@@ -5,112 +5,131 @@
         xmlns:v="using:Sidecar.App.Views"
         x:Class="Sidecar.App.Views.SettingsWindow"
         x:DataType="vm:SettingsViewModel"
-        Title="Sidecar settings" Width="980" Height="720" WindowStartupLocation="CenterOwner">
-  <DockPanel Margin="12">
-    <!-- Config folder -->
-    <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,12">
-      <TextBlock Text="Config folder" FontWeight="SemiBold" />
-      <DockPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0">
-          <Button Content="Change..." Command="{Binding ChangeConfigFolderCommand}" />
-          <Button Content="Use default" Command="{Binding UseDefaultConfigFolderCommand}" />
-          <Button Content="Open" Command="{Binding OpenConfigFolderCommand}" />
-        </StackPanel>
-        <SelectableTextBlock Text="{Binding ConfigFolder}" VerticalAlignment="Center" />
-      </DockPanel>
-      <TextBlock Text="Changing it points Sidecar at another folder; nothing is moved." Opacity="0.7" FontSize="12" />
-    </StackPanel>
-
-    <Border DockPanel.Dock="Bottom" Padding="8,4" Margin="0,8,0,0" Background="#33FF4444"
-            IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
+        Title="Sidecar settings" Width="1000" Height="760" MinWidth="760" MinHeight="480" WindowStartupLocation="CenterOwner">
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Classes="danger" Padding="16,8" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
       <SelectableTextBlock Text="{Binding Error}" TextWrapping="Wrap" />
     </Border>
 
-    <Grid ColumnDefinitions="240,12,*">
-      <!-- Games -->
-      <DockPanel Grid.Column="0">
-        <TextBlock DockPanel.Dock="Top" Text="Games" FontWeight="SemiBold" Margin="0,0,0,6" />
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="4" Margin="0,6,0,0">
-          <Button Content="Add game" Command="{Binding AddGameCommand}" />
-          <Button Content="Delete" Command="{Binding DeleteGameCommand}" IsEnabled="{Binding SelectedGame, Converter={x:Static ObjectConverters.IsNotNull}}" />
-        </StackPanel>
+    <!-- Games -->
+    <Border DockPanel.Dock="Left" Width="230" Padding="10,14" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,1,0">
+      <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="10,0,0,8">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button Classes="quiet" Command="{Binding DeleteGameCommand}" IsEnabled="{Binding SelectedGame, Converter={x:Static ObjectConverters.IsNotNull}}"
+                    ToolTip.Tip="Delete game" AutomationProperties.Name="Delete game"><Path Classes="icon" Data="{StaticResource IconTrash}" /></Button>
+            <Button Classes="quiet" Command="{Binding AddGameCommand}" ToolTip.Tip="Add game" AutomationProperties.Name="Add game"><Path Classes="icon" Data="{StaticResource IconPlus}" /></Button>
+          </StackPanel>
+          <TextBlock Classes="heading" Text="Games" VerticalAlignment="Center" />
+        </DockPanel>
         <ListBox ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="core:GameEntry">
-              <TextBlock Text="{Binding DisplayName}" />
+              <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
       </DockPanel>
+    </Border>
 
-      <!-- Selected game -->
-      <ScrollViewer Grid.Column="2">
-        <StackPanel Spacing="10">
-          <Border Padding="8,4" Background="#33FF8800" IsVisible="{Binding SelectedProblems, Converter={x:Static ObjectConverters.IsNotNull}}">
+    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
+      <ScrollViewer>
+        <StackPanel Spacing="14" Margin="20,16">
+          <Border Classes="warning" CornerRadius="8" Padding="14,10" IsVisible="{Binding SelectedProblems, Converter={x:Static ObjectConverters.IsNotNull}}">
             <SelectableTextBlock Text="{Binding SelectedProblems}" TextWrapping="Wrap" />
           </Border>
-          <StackPanel Spacing="10" IsVisible="{Binding HasSelection}">
-            <TextBlock Text="Name" FontWeight="SemiBold" />
-            <DockPanel>
-              <Button DockPanel.Dock="Right" Content="Save name" Command="{Binding SaveNameCommand}" Margin="8,0,0,0" />
-              <TextBox Text="{Binding GameName}" />
-            </DockPanel>
-            <TextBlock Opacity="0.7" FontSize="12" TextWrapping="Wrap"
-                       Text="{Binding SelectedGame.FolderName, StringFormat='Folder: games\\{0}. Renaming the game renames its folder to match.'}" />
 
-            <TextBlock Text="Game program (for detecting the game later; not used yet)" FontWeight="SemiBold" />
-            <DockPanel>
-              <Button DockPanel.Dock="Right" Content="Save" Command="{Binding SaveProcessCommand}" Margin="8,0,0,0" />
-              <TextBox Text="{Binding GameProcess}" PlaceholderText="eldenring.exe" />
-            </DockPanel>
-
-            <DockPanel Margin="0,8,0,0">
-              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
-                <Button Content="Add" Command="{Binding AddPageCommand}" />
-                <Button Content="Edit" Command="{Binding EditPageCommand}" />
-                <Button Content="Remove" Command="{Binding RemovePageCommand}" />
-                <Button Content="Up" Command="{Binding MovePageUpCommand}" />
-                <Button Content="Down" Command="{Binding MovePageDownCommand}" />
-              </StackPanel>
-              <TextBlock Text="Pages" FontWeight="SemiBold" VerticalAlignment="Center" />
-            </DockPanel>
-            <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" MinHeight="60" MaxHeight="220" DoubleTapped="OnPageDoubleTapped">
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="core:PageConfig">
-                  <StackPanel>
-                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding Url}" Opacity="0.7" FontSize="12" />
-                  </StackPanel>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
-
-            <DockPanel Margin="0,8,0,0">
-              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
-                <Button Content="Add" Command="{Binding AddAppCommand}" />
-                <Button Content="Edit" Command="{Binding EditAppCommand}" />
-                <Button Content="Remove" Command="{Binding RemoveAppCommand}" />
-                <Button Content="Up" Command="{Binding MoveAppUpCommand}" />
-                <Button Content="Down" Command="{Binding MoveAppDownCommand}" />
-              </StackPanel>
-              <TextBlock Text="Apps" FontWeight="SemiBold" VerticalAlignment="Center" />
-            </DockPanel>
-            <ListBox ItemsSource="{Binding Apps}" SelectedItem="{Binding SelectedApp}" MinHeight="60" MaxHeight="220" DoubleTapped="OnAppDoubleTapped">
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="core:AppConfig">
-                  <StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                      <TextBlock Text="(starts with the game)" Opacity="0.7" FontSize="12" IsVisible="{Binding Autostart}" VerticalAlignment="Center" />
+          <!-- Selected game -->
+          <StackPanel Spacing="14" IsVisible="{Binding HasSelection}">
+              <Border Classes="card">
+                <Grid ColumnDefinitions="150,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="4">
+                  <TextBlock Text="Name" VerticalAlignment="Center" />
+                  <TextBox Grid.Column="1" Text="{Binding GameName}" />
+                  <Button Grid.Column="2" Content="Save name" Command="{Binding SaveNameCommand}" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="hint" Margin="0,0,0,10"
+                             Text="{Binding SelectedGame.FolderName, StringFormat='Folder: games\\{0}. Renaming the game renames its folder to match.'}" />
+                  <TextBlock Grid.Row="2" Text="Game program" VerticalAlignment="Center" />
+                  <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding GameProcess}" PlaceholderText="eldenring.exe" />
+                  <Button Grid.Row="2" Grid.Column="2" Content="Save" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding SaveProcessCommand}" />
+                  <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Classes="hint" Text="For detecting the game later; not used yet." />
+                </Grid>
+              </Border>
+              <Border Classes="card">
+                <StackPanel Spacing="10">
+                  <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
+                      <Button Classes="quiet" Command="{Binding EditPageCommand}" ToolTip.Tip="Edit page" AutomationProperties.Name="Edit page"><Path Classes="icon" Data="{StaticResource IconEdit}" /></Button>
+                      <Button Classes="quiet" Command="{Binding MovePageUpCommand}" ToolTip.Tip="Move page up" AutomationProperties.Name="Move page up"><Path Classes="icon" Data="{StaticResource IconUp}" /></Button>
+                      <Button Classes="quiet" Command="{Binding MovePageDownCommand}" ToolTip.Tip="Move page down" AutomationProperties.Name="Move page down"><Path Classes="icon" Data="{StaticResource IconDown}" /></Button>
+                      <Button Classes="quiet" Command="{Binding RemovePageCommand}" ToolTip.Tip="Remove page" AutomationProperties.Name="Remove page"><Path Classes="icon" Data="{StaticResource IconTrash}" /></Button>
+                      <Button Content="Add page" Command="{Binding AddPageCommand}" Margin="6,0,0,0" />
                     </StackPanel>
-                    <TextBlock Text="{Binding Path}" Opacity="0.7" FontSize="12" />
-                  </StackPanel>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
+                    <StackPanel Spacing="2">
+                      <TextBlock Classes="heading" Text="Pages" />
+                      <TextBlock Classes="hint" Text="Web pages shown as tabs." />
+                    </StackPanel>
+                  </DockPanel>
+                  <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" MaxHeight="240" DoubleTapped="OnPageDoubleTapped">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="core:PageConfig">
+                        <StackPanel Spacing="1">
+                          <TextBlock Text="{Binding Title}" />
+                          <TextBlock Classes="hint" Text="{Binding Url}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+              </Border>
+              <Border Classes="card">
+                <StackPanel Spacing="10">
+                  <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
+                      <Button Classes="quiet" Command="{Binding EditAppCommand}" ToolTip.Tip="Edit app" AutomationProperties.Name="Edit app"><Path Classes="icon" Data="{StaticResource IconEdit}" /></Button>
+                      <Button Classes="quiet" Command="{Binding MoveAppUpCommand}" ToolTip.Tip="Move app up" AutomationProperties.Name="Move app up"><Path Classes="icon" Data="{StaticResource IconUp}" /></Button>
+                      <Button Classes="quiet" Command="{Binding MoveAppDownCommand}" ToolTip.Tip="Move app down" AutomationProperties.Name="Move app down"><Path Classes="icon" Data="{StaticResource IconDown}" /></Button>
+                      <Button Classes="quiet" Command="{Binding RemoveAppCommand}" ToolTip.Tip="Remove app" AutomationProperties.Name="Remove app"><Path Classes="icon" Data="{StaticResource IconTrash}" /></Button>
+                      <Button Content="Add app" Command="{Binding AddAppCommand}" Margin="6,0,0,0" />
+                    </StackPanel>
+                    <StackPanel Spacing="2">
+                      <TextBlock Classes="heading" Text="Apps" />
+                      <TextBlock Classes="hint" Text="Programs Sidecar can start for this game." />
+                    </StackPanel>
+                  </DockPanel>
+                  <ListBox ItemsSource="{Binding Apps}" SelectedItem="{Binding SelectedApp}" MaxHeight="240" DoubleTapped="OnAppDoubleTapped">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="core:AppConfig">
+                        <StackPanel Spacing="1">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{Binding Name}" />
+                            <TextBlock Classes="hint" Text="starts with the game" IsVisible="{Binding Autostart}" VerticalAlignment="Center" />
+                          </StackPanel>
+                          <TextBlock Classes="hint" Text="{Binding Path}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+              </Border>
           </StackPanel>
+
+          <!-- Config folder -->
+          <Border Classes="card">
+            <StackPanel Spacing="10">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="heading" Text="Config folder" />
+                <TextBlock Classes="hint" Text="Where every game and its notes are kept. Changing it points Sidecar at another folder; nothing is moved." />
+              </StackPanel>
+              <SelectableTextBlock Text="{Binding ConfigFolder}" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Content="Change..." Command="{Binding ChangeConfigFolderCommand}" />
+                <Button Content="Use default" Command="{Binding UseDefaultConfigFolderCommand}" />
+                <Button Content="Open" Command="{Binding OpenConfigFolderCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
         </StackPanel>
       </ScrollViewer>
-    </Grid>
+    </Border>
   </DockPanel>
 </Window>

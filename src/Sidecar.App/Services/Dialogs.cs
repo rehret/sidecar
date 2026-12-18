@@ -43,11 +43,12 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
     {
         var chosen = -1;
         var buttons = options.Select((o, i) => (o, i)).ToList();
-        var window = new Window { Title = title, SizeToContent = SizeToContent.WidthAndHeight, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var window = NewWindow(title);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         foreach (var (text, i) in buttons)
         {
             var b = new Button { Content = text };
+            if (i == 0) b.Classes.Add("accent");
             b.Click += (_, _) => { chosen = i; window.Close(); };
             row.Children.Add(b);
         }
@@ -136,11 +137,12 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
 
     private static Window Build(string title, string message, Control? body, (string Text, bool Value)[] buttons, Action<bool> done)
     {
-        var window = new Window { Title = title, SizeToContent = SizeToContent.WidthAndHeight, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var window = NewWindow(title);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         foreach (var (text, value) in buttons)
         {
             var b = new Button { Content = text, IsDefault = value, IsCancel = !value };
+            if (value) b.Classes.Add("accent");
             b.Click += (_, _) => { done(value); window.Close(); };
             row.Children.Add(b);
         }
@@ -148,9 +150,16 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         return window;
     }
 
+    private static Window NewWindow(string title)
+    {
+        var window = new Window { Title = title, SizeToContent = SizeToContent.WidthAndHeight, CanResize = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        WindowFrame.Match(window);
+        return window;
+    }
+
     private static Control Layout(string message, Control? body, Control buttons)
     {
-        var panel = new StackPanel { Margin = new Avalonia.Thickness(16), Spacing = 12, MaxWidth = 520 };
+        var panel = new StackPanel { Margin = new Avalonia.Thickness(20), Spacing = 16, MaxWidth = 540 };
         panel.Children.Add(new TextBlock { Text = message, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         if (body is not null) panel.Children.Add(body);
         panel.Children.Add(buttons);

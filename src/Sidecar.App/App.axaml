@@ -3,6 +3,12 @@
              x:Class="Sidecar.App.App"
              RequestedThemeVariant="Default">
   <Application.Styles>
-    <FluentTheme />
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#6C76E0" RegionColor="#1C1D20" ErrorText="#F08A8A" />
+        <ColorPaletteResources x:Key="Light" Accent="#5561D0" RegionColor="#FFFFFF" ErrorText="#A93030" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <StyleInclude Source="avares://Sidecar/Styles/Theme.axaml" />
   </Application.Styles>
 </Application>

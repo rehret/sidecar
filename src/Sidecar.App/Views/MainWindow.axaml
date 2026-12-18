@@ -8,10 +8,12 @@
         Title="Sidecar" Width="1500" Height="950" MinWidth="800" MinHeight="500">
   <DockPanel>
     <!-- Toolbar: game picker, app launch buttons, settings -->
-    <Border DockPanel.Dock="Top" Padding="8" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+    <Border DockPanel.Dock="Top" Padding="10,8" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
       <DockPanel>
-        <Button DockPanel.Dock="Right" Content="Settings" Click="OnSettingsClick" />
-        <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button DockPanel.Dock="Right" Classes="quiet" Click="OnSettingsClick" ToolTip.Tip="Settings" AutomationProperties.Name="Settings">
+          <Path Classes="icon" Data="{StaticResource IconSettings}" />
+        </Button>
+        <StackPanel Orientation="Horizontal" Spacing="10">
           <ComboBox ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}" MinWidth="220"
                     PlaceholderText="Pick a game" IsVisible="{Binding HasGames}">
             <ComboBox.ItemTemplate>
@@ -20,13 +22,18 @@
               </DataTemplate>
             </ComboBox.ItemTemplate>
           </ComboBox>
-          <ItemsControl ItemsSource="{Binding Apps}">
+          <ItemsControl ItemsSource="{Binding Apps}" VerticalAlignment="Center">
             <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
+              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:AppButtonViewModel">
-                <Button Content="{Binding Name}" Command="{Binding LaunchCommand}" ToolTip.Tip="{Binding ToolTip}" />
+                <Button Classes="quiet" Command="{Binding LaunchCommand}" ToolTip.Tip="{Binding ToolTip}" AutomationProperties.Name="{Binding Name}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon" Data="{StaticResource IconPlay}" />
+                    <TextBlock Text="{Binding Name}" />
+                  </StackPanel>
+                </Button>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
@@ -35,41 +42,51 @@
     </Border>
 
     <!-- Status and problems -->
-    <Border DockPanel.Dock="Top" Padding="8,4" IsVisible="{Binding StatusMessage, Converter={x:Static ObjectConverters.IsNotNull}}"
-            Background="{DynamicResource SystemControlBackgroundBaseLowBrush}">
+    <Border DockPanel.Dock="Top" Padding="14,2,10,2" IsVisible="{Binding StatusMessage, Converter={x:Static ObjectConverters.IsNotNull}}"
+            Background="{DynamicResource PanelBrush}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
       <DockPanel>
-        <Button DockPanel.Dock="Right" Content="✕" Command="{Binding DismissStatusCommand}" Padding="6,0" />
+        <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding DismissStatusCommand}" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss">
+          <Path Classes="icon" Data="{StaticResource IconClose}" />
+        </Button>
         <SelectableTextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" VerticalAlignment="Center" />
       </DockPanel>
     </Border>
-    <Border DockPanel.Dock="Top" Padding="8,4" IsVisible="{Binding GameProblems, Converter={x:Static ObjectConverters.IsNotNull}}"
-            Background="#33FF8800">
+    <Border DockPanel.Dock="Top" Classes="warning" Padding="14,8" IsVisible="{Binding GameProblems, Converter={x:Static ObjectConverters.IsNotNull}}">
       <SelectableTextBlock Text="{Binding GameProblems}" TextWrapping="Wrap" />
     </Border>
 
-    <!-- No games yet -->
-    <StackPanel IsVisible="{Binding HasNoGames}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" DockPanel.Dock="Top">
-      <TextBlock Text="No games yet." FontSize="20" HorizontalAlignment="Center" />
-      <TextBlock HorizontalAlignment="Center" Text="Add one in Settings. Games live in:" />
-      <SelectableTextBlock HorizontalAlignment="Center" Text="{Binding ConfigFolder}" />
-    </StackPanel>
+    <!-- The rest of the window: no games yet, or pages beside notes -->
+    <Panel>
+      <StackPanel IsVisible="{Binding HasNoGames}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+        <TextBlock Text="No games yet" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" />
+        <TextBlock Classes="hint" HorizontalAlignment="Center" Text="Add your first one in Settings. Games are kept in:" />
+        <SelectableTextBlock HorizontalAlignment="Center" Text="{Binding ConfigFolder}" />
+        <Button Classes="accent" HorizontalAlignment="Center" Margin="0,8,0,0" Content="Open settings" Click="OnSettingsClick" />
+      </StackPanel>
 
-    <Grid ColumnDefinitions="*,4,420" IsVisible="{Binding HasGames}">
-      <DockPanel Grid.Column="0">
-        <ListBox DockPanel.Dock="Top" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}">
-          <ListBox.ItemsPanel>
-            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-          </ListBox.ItemsPanel>
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:PageViewModel">
-              <TextBlock Text="{Binding Title}" ToolTip.Tip="{Binding Url}" />
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-        <c:PageHost Pages="{Binding Pages}" SelectedPage="{Binding SelectedPage}" />
-      </DockPanel>
-      <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
-      <v:NotesPanel Grid.Column="2" DataContext="{Binding Notes}" />
-    </Grid>
+      <Grid ColumnDefinitions="*,5,420" IsVisible="{Binding HasGames}">
+        <DockPanel Grid.Column="0">
+          <Border DockPanel.Dock="Top" Height="38" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}" IsVisible="{Binding HasPages}">
+            <ListBox Classes="tabs" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+              <ListBox.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+              </ListBox.ItemsPanel>
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:PageViewModel">
+                  <TextBlock Text="{Binding Title}" ToolTip.Tip="{Binding Url}" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Border>
+          <Panel>
+            <TextBlock Classes="hint" FontSize="13" Text="{Binding PagesHint}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <c:PageHost Pages="{Binding Pages}" SelectedPage="{Binding SelectedPage}" />
+          </Panel>
+        </DockPanel>
+        <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{DynamicResource FrameBrush}" />
+        <v:NotesPanel Grid.Column="2" DataContext="{Binding Notes}" />
+      </Grid>
+    </Panel>
   </DockPanel>
 </Window>
