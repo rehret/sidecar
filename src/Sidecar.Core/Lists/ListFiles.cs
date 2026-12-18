@@ -93,6 +93,7 @@ public static class ListFiles
         var root = Read(path, problems, out var readable);
         var have = new Dictionary<string, int>();
         var held = new List<string>();
+        var dates = new Dictionary<string, DateOnly>();
         foreach (var (item, label) in Items(root, "have", "Have", problems))
         {
             var name = item.Kind == YamlNodeKind.Scalar ? item.Value : Text(item, "name");
@@ -101,21 +102,22 @@ public static class ListFiles
             if (amount == 0) continue;
             if (!have.ContainsKey(Names.Key(name))) held.Add(name.Trim());
             have[Names.Key(name)] = amount ?? 1;
+            if (Date(item, name, problems) is { } day) dates[Names.Key(name)] = day; else dates.Remove(Names.Key(name));
         }
         var entries = new List<EntryProgress>();
         foreach (var (item, label) in Items(root, "entries", "Entry", problems))
         {
             var (list, title) = (Text(item, "list"), Text(item, "title"));
             if (string.IsNullOrWhiteSpace(list) || string.IsNullOrWhiteSpace(title)) { problems.Add($"{label} needs a list and a title."); continue; }
-            entries.Add(new EntryProgress(list, title, Text(item, "stage"), Flag(item, "done")));
+            entries.Add(new EntryProgress(list, title, Text(item, "stage"), Flag(item, "done"), Date(item, title, problems)));
         }
         var name2 = Text(root, "name");
-        return new Progress(string.IsNullOrWhiteSpace(name2) ? fallback : name2.Trim(), have, entries, problems, readable) { Held = held };
+        return new Progress(string.IsNullOrWhiteSpace(name2) ? fallback : name2.Trim(), have, entries, problems, readable) { Held = held, Dates = dates };
     }
 
     // ---- reading nodes ----
 
-    private static YamlNodeInfo? Read(string path, List<string> problems, out bool readable)
+    internal static YamlNodeInfo? Read(string path, List<string> problems, out bool readable)
     {
         readable = true;
         try
@@ -135,16 +137,25 @@ public static class ListFiles
     private static YamlNodeInfo? Child(YamlNodeInfo? node, string key) =>
         node is { Kind: YamlNodeKind.Mapping } && node.FindKey(key) is var i and >= 0 ? node.Entries[i].Value : null;
 
-    private static string? Text(YamlNodeInfo? node, string key) => Child(node, key) is { Kind: YamlNodeKind.Scalar } value ? value.Value : null;
+    internal static string? Text(YamlNodeInfo? node, string key) => Child(node, key) is { Kind: YamlNodeKind.Scalar } value ? value.Value : null;
 
     private static bool Flag(YamlNodeInfo node, string key) => Text(node, key)?.Trim().ToLowerInvariant() is "true" or "yes" or "on";
 
-    private static IEnumerable<(YamlNodeInfo Node, string Label)> Items(YamlNodeInfo? node, string key, string what, List<string> problems)
+    internal static IEnumerable<(YamlNodeInfo Node, string Label)> Items(YamlNodeInfo? node, string key, string what, List<string> problems)
     {
         var value = Child(node, key);
         if (value is null or { IsPlainEmpty: true }) return [];
         if (value.Kind != YamlNodeKind.Sequence) { problems.Add($"\"{key}\" should be a list."); return []; }
         return value.Items.Select((item, i) => (item, $"{what} {i + 1}"));
+    }
+
+    /// <summary>A date that can't be read is reported, and the item still counts.</summary>
+    private static DateOnly? Date(YamlNodeInfo node, string name, List<string> problems)
+    {
+        if (Text(node, "date") is not { } text || string.IsNullOrWhiteSpace(text)) return null;
+        if (Day.Parse(text) is { } day) return day;
+        problems.Add($"\"{name}\": a date looks like 2026-12-31.");
+        return null;
     }
 
     private static int? Amount(YamlNodeInfo node, string name, List<string> problems) => Amount(node, name, problems, out _);

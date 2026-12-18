@@ -221,9 +221,10 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
 
     public void SetHave(OpenNeed need, int amount)
     {
+        var got = Track.State.DateOf(need.Name);
         if (!Do(e => e.SetHave(need.Name, amount))) return;
         // One stray click shouldn't cost a count.
-        if (amount == 0 && need.Have > 1) Say($"{need.Name}: {need.Have} down to none", e => e.SetHave(need.Name, need.Have));
+        if (amount == 0 && need.Have > 1) Say($"{need.Name}: {need.Have} down to none", e => e.SetHave(need.Name, need.Have, got));
     }
 
     public void Finish(GameList list, string title)

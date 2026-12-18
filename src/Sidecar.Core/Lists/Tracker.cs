@@ -53,6 +53,10 @@ public sealed class Tracker
     /// <summary>Has needs, and the player holds enough for all of them.</summary>
     public bool IsReady(ListEntry entry) => entry.Needs.Count > 0 && OwnNeeds(entry).All(n => Have(n.Name) >= n.Count);
 
+    /// <summary>How far along an entry's needs are, from 0 to 1: the average over them, so 7 of 8 counts as 7/8. None without needs.</summary>
+    public double? Share(ListEntry entry) =>
+        OwnNeeds(entry) is { Count: > 0 } needs ? needs.Average(n => Math.Min(1.0, (double)Have(n.Name) / n.Count)) : null;
+
     /// <summary>The needs of every unfinished entry, or of one. Used-up amounts add up; for kept ones the highest counts.</summary>
     public IReadOnlyList<OpenNeed> Needs(EntryId? only = null)
     {

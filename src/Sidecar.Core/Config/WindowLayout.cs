@@ -27,6 +27,9 @@ public sealed record WindowLayout
     /// <summary>The playthrough last used in each game, by folder.</summary>
     public IReadOnlyDictionary<string, string>? Playthroughs { get; init; }
 
+    /// <summary>When each playthrough was last played, by game folder and playthrough folder: "marathon/main".</summary>
+    public IReadOnlyDictionary<string, PlayRecord>? Sessions { get; init; }
+
     public static string PathFor(SettingsStore settings) =>
         Path.Combine(Path.GetDirectoryName(Path.GetFullPath(settings.Path))!, "window.json");
 

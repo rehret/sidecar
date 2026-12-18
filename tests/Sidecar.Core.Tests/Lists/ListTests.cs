@@ -211,8 +211,8 @@ public sealed class ListTests : IDisposable
     {
         Write("lists/builds.yaml", Builds);
         Write("playthroughs/main/progress.yaml", "entries:\n  # started in spring\n  - list: builds   # mine\n    title: Long\n    stage: Farming\n");
-        Editor().SetState(List(), "Long", "Want", false);
-        Assert.Equal("entries:\n  # started in spring\n  - list: builds   # mine\n    title: Long\n    stage: Want\n", Read("playthroughs/main/progress.yaml"));
+        On(5).SetState(List(), "Long", "Want", false);
+        Assert.Equal("entries:\n  # started in spring\n  - list: builds   # mine\n    title: Long\n    stage: Want\n    date: 2026-12-05\n", Read("playthroughs/main/progress.yaml"));
     }
 
     [Fact]
@@ -294,8 +294,8 @@ public sealed class ListTests : IDisposable
     public void Have_keeps_one_line_per_name()
     {
         Write("playthroughs/main/progress.yaml", "# mine\nhave:\n  - Rank\n  - name: rank\n    amount: 4   # so far\n  - name: 'Mod: Z #2'\n");
-        Editor().SetHave("Rank", 5);
-        Assert.Equal("# mine\nhave:\n  - name: rank\n    amount: 5   # so far\n  - name: 'Mod: Z #2'\n", Read("playthroughs/main/progress.yaml"));
+        On(5).SetHave("Rank", 5);
+        Assert.Equal("# mine\nhave:\n  - name: rank\n    amount: 5   # so far\n    date: 2026-12-05\n  - name: 'Mod: Z #2'\n", Read("playthroughs/main/progress.yaml"));
         Editor().SetHave("rank", 1);
         Editor().SetHave("mod: z #2", 0);
         Assert.Equal(1, Assert.Single(ListFiles.LoadProgress(dir.Path, "main").Have).Value);
@@ -427,6 +427,76 @@ public sealed class ListTests : IDisposable
         Editor().AddEntry(List(), "Later");
         Assert.Throws<Sidecar.Core.Config.GameChangedException>(() => Editor().Undo(grouped));
         Assert.Contains("Later", Read("lists/keys.yaml"));
+    }
+
+    private ListEditor On(int day, string playthrough = "main") => new(dir.Path, playthrough, new Bin(), new DateOnly(2026, 12, day));
+    private DateOnly? Had(string name) => Track().State.DateOf(name);
+    private static DateOnly Dec(int day) => new(2026, 12, day);
+    private DateOnly? Stood(string title) => Track().State.Entries.SingleOrDefault(e => e.Title == title)?.Date;
+
+    [Fact]
+    public void Progress_is_dated_when_it_goes_up_and_undo_puts_the_old_date_back()
+    {
+        Write("lists/builds.yaml", Builds);
+        On(1).SetHave("Alloy", 4);
+        On(2).SetHave("Steady Aim", 1);
+        On(3).SetHave("Rank", 8);
+        On(4).SetHave("Alloy", 3);       // a count going down isn't news
+        Assert.Equal(Dec(1), Had("alloy"));
+        Assert.Contains("  - name: Steady Aim\n    date: 2026-12-02\n", Read("playthroughs/main/progress.yaml"));
+        On(5).SetState(List(), "Long", "Farming", false);
+        On(6).SetState(List(), "Long", "farming", false);
+        Assert.Equal(Dec(5), Stood("Long"));
+
+        var finished = On(7).Finish(List(), "Long");
+        Assert.Equal((Dec(7), null), (Stood("Long"), Had("Alloy")));   // spent, so gone
+        On(8).Undo(finished);
+        Assert.Equal((Dec(5), Dec(1)), (Stood("Long"), Had("Alloy")));
+        On(9).SetHave("Steady Aim", 0);
+        Assert.Null(Had("Steady Aim"));
+    }
+
+    [Fact]
+    public void Dates_survive_renames_stages_going_and_grouping()
+    {
+        Write("lists/builds.yaml", Builds);
+        On(1).SetHave("Alloy", 4);
+        On(2).SetHave("Plate", 9);       // held, though nothing needs it
+        On(3).Finish(List(), "Long");
+        On(9).RenameEntry(List(), "Long", "Longest");
+        On(9).SetStages(List(), []);
+        Assert.True(Track().State.Entries.Single().Done);
+        Assert.Equal(Dec(3), Stood("Longest"));
+        On(9).RenameNeed("Alloy", "Plate");
+        Assert.Equal((9, Dec(2)), (Track().Have("Plate"), Had("Plate")));
+
+        On(9).AddEntry(List(), "Key");
+        On(10).SetState(List(), "Key", null, true);
+        On(12).Group(List(), ["Key"], "Goal");
+        Assert.Equal(Dec(10), Had("Key"));
+        On(12).ReattachHave("Key", "Plate");
+        Assert.Equal(Dec(10), Had("Plate"));
+    }
+
+    [Fact]
+    public void Files_without_dates_and_broken_dates_still_count()
+    {
+        Write("lists/builds.yaml", Builds);
+        Write("playthroughs/main/progress.yaml", "have:\n  - Steady Aim\n  - name: Rank\n    amount: 8\n    date: soon\nentries:\n  - list: builds\n    title: Boss\n    stage: Done\n");
+        Assert.Equal((1, 8, null), (Track().Have("Steady Aim"), Track().Have("Rank"), Had("Rank")));
+        Assert.Single(Track().State.Problems);
+        On(5).SetHave("Rank", 9);
+        Assert.Empty(Track().State.Problems);
+        Assert.Equal((Dec(5), null), (Had("Rank"), Stood("Boss")));
+    }
+
+    [Fact]
+    public void Share_counts_part_of_an_amount()
+    {
+        Write("lists/builds.yaml", Builds);
+        On(1).SetHave("Rank", 4);
+        On(1).SetHave("Alloy", 50);
+        Assert.Equal(0.5, Track().Share(List().Entries[0])!.Value, 3);   // none of 1, all of 3, half of 8
     }
 
     [Fact]

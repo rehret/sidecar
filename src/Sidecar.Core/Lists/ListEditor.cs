@@ -11,8 +11,11 @@ namespace Sidecar.Core.Lists;
 /// Changes that touch a list and its progress write the new name to the progress first and take the
 /// old one out last, so a failure in between never loses a tick.
 /// </summary>
-public sealed class ListEditor(string game, string playthrough, IRecycleBin? recycleBin = null)
+/// <param name="today">The day to write on what changes; the computer's own when not given.</param>
+public sealed class ListEditor(string game, string playthrough, IRecycleBin? recycleBin = null, DateOnly? today = null)
 {
+    private DateOnly Today => today ?? DateOnly.FromDateTime(DateTime.Now);
+
     private readonly IRecycleBin recycleBin = recycleBin ?? new WindowsRecycleBin();
 
     // ---- lists ----
@@ -87,7 +90,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         if (wanted.Count == 0 && list.Stages.Count > 0)
             foreach (var user in UsersOf(list))
                 foreach (var entry in ListFiles.LoadProgress(game, user).Entries.Where(e => string.Equals(e.List, list.File, StringComparison.OrdinalIgnoreCase) && e.Stage is not null && Names.Same(e.Stage, list.Stages[^1])).ToList())
-                    SetState(user, list.File, entry.Title, null, done: true);
+                    SetState(user, list.File, entry.Title, null, done: true, entry.Date);
         Edit(list, p => { if (wanted.Count == 0) p.Remove(["stages"]); else p.Set(["stages"], wanted); });
         foreach (var (from, to) in renamed)
             foreach (var other in UsersOf(list))
@@ -124,7 +127,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         if (users.Count > 0 && list.Entries.Any(e => Names.Same(e.Title, newTitle))) throw new ArgumentException($"There's already an entry called \"{newTitle}\".");
         foreach (var user in users)
             if (ListFiles.LoadProgress(game, user).Entries.FirstOrDefault(e => Matches(e, list.File, title)) is { } old)
-                SetState(user, list.File, newTitle, old.Stage, old.Done);
+                SetState(user, list.File, newTitle, old.Stage, old.Done, old.Date);
         Edit(list, p => p.Set(["entries", Entry(p, title), "title"], newTitle));
         foreach (var user in users) ForgetEntry(user, list.File, title);
     }
@@ -258,12 +261,13 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         if (ListFiles.AllLists(game).FirstOrDefault(l => !l.Readable) is { } broken) throw new IOException($"{broken.Problems[0]} Fix that first; nothing was changed.");
         foreach (var user in users)
         {
-            var have = ListFiles.LoadProgress(game, user).Have;
+            var progress = ListFiles.LoadProgress(game, user);
             // The new name may be held already, left over from something nothing needs.
-            if (have.TryGetValue(Names.Key(name), out var amount)) SetHave(user, newName, Math.Max(amount, have.GetValueOrDefault(Names.Key(newName))));
+            if (progress.Have.TryGetValue(Names.Key(name), out var amount))
+                SetHave(user, newName, Math.Max(amount, progress.Have.GetValueOrDefault(Names.Key(newName))), Day.Later(progress.DateOf(name), progress.DateOf(newName)));
         }
         var changed = EveryNeed(name, (p, path) => p.Set([.. path, "name"], newName));
-        foreach (var user in users.Where(u => ListFiles.LoadProgress(game, u).Have.ContainsKey(Names.Key(name)))) SetHave(user, name, 0);
+        foreach (var user in users.Where(u => ListFiles.LoadProgress(game, u).Have.ContainsKey(Names.Key(name)))) SetHave(user, name, 0, null);
         return changed;
     }
 
@@ -310,7 +314,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         foreach (var user in users)
         {
             var track = new Tracker([now], ListFiles.LoadProgress(game, user));
-            foreach (var entry in moving.Where(e => track.IsFinished(now, e) && track.Have(e.Title) == 0)) SetHave(user, entry.Title, 1);
+            foreach (var entry in moving.Where(e => track.IsFinished(now, e) && track.Have(e.Title) == 0)) SetHave(user, entry.Title, 1, track.ProgressOf(now, entry)?.Date);
         }
         Edit(now, p =>
         {
@@ -376,11 +380,19 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
 
     // ---- progress ----
 
-    public void SetHave(string name, int amount) => SetHave(playthrough, name, amount);
+    /// <summary>Sets how many are had. Going up is dated today; going down leaves the date.</summary>
+    public void SetHave(string name, int amount)
+    {
+        var before = ListFiles.LoadProgress(game, playthrough);
+        SetHave(name, amount, amount > before.Have.GetValueOrDefault(Names.Key(name)) ? Today : before.DateOf(name));
+    }
 
-    private void SetHave(string user, string name, int amount) => EditProgress(user, p => PutHave(p, name, amount));
+    /// <summary>Sets how many are had, and the day that was, to put back what was there.</summary>
+    public void SetHave(string name, int amount, DateOnly? date) => SetHave(playthrough, name, amount, date);
 
-    private static void PutHave(YamlPatcher p, string name, int amount)
+    private void SetHave(string user, string name, int amount, DateOnly? date) => EditProgress(user, p => PutHave(p, name, amount, date));
+
+    private static void PutHave(YamlPatcher p, string name, int amount, DateOnly? date)
     {
         var count = Count(p, "have");
         var found = -1;
@@ -392,20 +404,35 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
             else found = i;
         }
         if (amount <= 0) return;
-        if (found < 0) p.Append(["have"], [new("name", name.Trim()), new("amount", amount == 1 ? null : amount)]);
-        else if (amount > 1) p.Set(["have", FindHave(p, name), "amount"], amount);
-        else p.Remove(["have", FindHave(p, name), "amount"]);
+        if (found < 0) p.Append(["have"], [new("name", name.Trim()), new("amount", amount == 1 ? null : amount), new("date", date is { } day ? Day.Text(day) : null)]);
+        else
+        {
+            if (amount > 1) p.Set(["have", FindHave(p, name), "amount"], amount);
+            else p.Remove(["have", FindHave(p, name), "amount"]);
+            PutDate(p, ["have", FindHave(p, name), "date"], date);
+        }
+    }
+
+    private static void PutDate(YamlPatcher p, object[] path, DateOnly? date)
+    {
+        if (date is { } day) p.Set(path, Day.Text(day));
+        else if (p.Node(path) is not null) p.Remove(path);
     }
 
     private static int FindHave(YamlPatcher p, string name) => Find(p, ["have"], "name", name);
 
     /// <summary>Records where an entry stands. The first stage, not done, is what nothing recorded means.</summary>
-    public void SetState(GameList list, string title, string? stage, bool done) => SetState(playthrough, list.File, title, stage, done);
+    public void SetState(GameList list, string title, string? stage, bool done)
+    {
+        var before = ListFiles.LoadProgress(game, playthrough).Entries.LastOrDefault(e => Matches(e, list.File, title));
+        var same = before is not null && before.Done == done && (before.Stage is null ? stage is null : stage is not null && Names.Same(before.Stage, stage));
+        SetState(playthrough, list.File, title, stage, done, same ? before!.Date : Today);
+    }
 
-    private void SetState(string user, string list, string title, string? stage, bool done) =>
-        EditProgress(user, p => PutState(p, list, title, stage, done));
+    private void SetState(string user, string list, string title, string? stage, bool done, DateOnly? date) =>
+        EditProgress(user, p => PutState(p, list, title, stage, done, date));
 
-    private static void PutState(YamlPatcher p, string list, string title, string? stage, bool done)
+    private static void PutState(YamlPatcher p, string list, string title, string? stage, bool done, DateOnly? date)
     {
         var keep = stage is not null || done;
         var found = -1;
@@ -421,8 +448,9 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
             // In place, so a comment on it stays.
             if (stage is null) p.Remove(["entries", found, "stage"]); else p.Set(["entries", found, "stage"], stage);
             if (done) p.Set(["entries", found, "done"], true); else p.Remove(["entries", found, "done"]);
+            PutDate(p, ["entries", found, "date"], date);
         }
-        else if (keep) p.Append(["entries"], [new("list", list), new("title", title.Trim()), new("stage", stage), new("done", done ? true : null)]);
+        else if (keep) p.Append(["entries"], [new("list", list), new("title", title.Trim()), new("stage", stage), new("done", done ? true : null), new("date", date is { } day ? Day.Text(day) : null)]);
     }
 
     /// <summary>Puts an entry in the last stage, or ticks it, and takes what it uses up off what's had. One write, so it's all or nothing.</summary>
@@ -433,12 +461,13 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         if (current?.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) is not { } entry) throw new GameChangedException();
         var spent = track.IsFinished(current, entry) ? []
             : track.OwnNeeds(entry).Where(n => track.IsUsedUp(n.Name) == true)
-                .Select(n => (n.Name, Amount: Math.Min(n.Count, track.Have(n.Name)))).Where(n => n.Amount > 0).ToList();
+                .Select(n => (n.Name, Amount: Math.Min(n.Count, track.Have(n.Name)), Date: track.State.DateOf(n.Name))).Where(n => n.Amount > 0).ToList();
         var before = track.ProgressOf(current, entry);
+        var date = track.IsFinished(current, entry) ? before?.Date : Today;
         EditProgress(playthrough, p =>
         {
-            foreach (var (name, amount) in spent) PutHave(p, name, track.Have(name) - amount);
-            PutState(p, list.File, entry.Title, current.Stages.LastOrDefault(), done: current.Stages.Count == 0);
+            foreach (var (name, amount, got) in spent) PutHave(p, name, track.Have(name) - amount, got);
+            PutState(p, list.File, entry.Title, current.Stages.LastOrDefault(), done: current.Stages.Count == 0, date);
         });
         return new Finished(current, entry.Title, spent, before);
     }
@@ -446,29 +475,30 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     /// <summary>Gives back what finishing took. What was had or spent since still counts.</summary>
     public void Undo(Finished finished)
     {
-        var have = ListFiles.LoadProgress(game, playthrough).Have;
+        var now = ListFiles.LoadProgress(game, playthrough);
         EditProgress(playthrough, p =>
         {
-            foreach (var (name, amount) in finished.Spent) PutHave(p, name, (int)Math.Min(int.MaxValue, (long)have.GetValueOrDefault(Names.Key(name)) + amount));
-            PutState(p, finished.List.File, finished.Title, finished.Before?.Stage, finished.Before?.Done ?? false);
+            foreach (var (name, amount, date) in finished.Spent)
+                PutHave(p, name, (int)Math.Min(int.MaxValue, (long)now.Have.GetValueOrDefault(Names.Key(name)) + amount), Day.Later(date, now.DateOf(name)));
+            PutState(p, finished.List.File, finished.Title, finished.Before?.Stage, finished.Before?.Done ?? false, finished.Before?.Date);
         });
     }
 
     /// <summary>Gives progress that matched no entry to one that's in the list.</summary>
     public void Reattach(GameList list, EntryProgress leftover, string title) => EditProgress(playthrough, p =>
     {
-        PutState(p, leftover.List, leftover.Title, null, false);
-        PutState(p, list.File, title, leftover.Stage, leftover.Done);
+        PutState(p, leftover.List, leftover.Title, null, false, null);
+        PutState(p, list.File, title, leftover.Stage, leftover.Done, leftover.Date);
     });
 
     /// <summary>Gives something had that nothing needs to a need under another name.</summary>
     public void ReattachHave(string name, string need)
     {
-        var have = ListFiles.LoadProgress(game, playthrough).Have;
+        var now = ListFiles.LoadProgress(game, playthrough);
         EditProgress(playthrough, p =>
         {
-            PutHave(p, name, 0);
-            PutHave(p, need, Math.Max(have.GetValueOrDefault(Names.Key(name)), have.GetValueOrDefault(Names.Key(need))));
+            PutHave(p, name, 0, null);
+            PutHave(p, need, Math.Max(now.Have.GetValueOrDefault(Names.Key(name)), now.Have.GetValueOrDefault(Names.Key(need))), Day.Later(now.DateOf(name), now.DateOf(need)));
         });
     }
 
@@ -477,7 +507,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
 
     private void ForgetEntry(string user, string list, string title)
     {
-        if (ListFiles.LoadProgress(game, user).Entries.Any(e => Matches(e, list, title))) SetState(user, list, title, null, false);
+        if (ListFiles.LoadProgress(game, user).Entries.Any(e => Matches(e, list, title))) SetState(user, list, title, null, false, null);
     }
 
     private static bool Matches(EntryProgress e, string list, string title) =>
