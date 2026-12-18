@@ -34,15 +34,13 @@ function drawn(text, focused = true) {
   return out + doc.slice(at);
 }
 
-test("only the element the cursor is in shows its marks", () => {
-  assert.equal(drawn("a **bo|ld** and *it* and `co`"), "a **bold** and it and co");
-  assert.equal(drawn("a| **bold** and [link](https://x.y)"), "a bold and link");
-  assert.equal(drawn("[li|nk](https://x.y) **b**"), "[link](https://x.y) b");
+test("marks show for the whole line the cursor is on, and only there", () => {
+  assert.equal(drawn("a| **bold** and [link](https://x.y)\n**b** and *i*"), "a **bold** and [link](https://x.y)\nb and i");
+  assert.equal(drawn("## Hea|ding\n## Other"), "## Heading\nOther");
 });
 
-test("heading marks show only with the cursor at the start", () => {
-  assert.equal(drawn("## Hea|ding"), "Heading");
-  assert.equal(drawn("## |Heading"), "## Heading");
+test("marks show on every line a selection touches", () => {
+  assert.equal(drawn("# One\n*t|wo*\n**thr|ee**\n`four`"), "One\n*two*\n**three**\nfour");
 });
 
 test("lists keep their bullets and checkboxes while their text is edited", () => {
@@ -51,15 +49,12 @@ test("lists keep their bullets and checkboxes while their text is edited", () =>
   assert.equal(drawn("- [ ]| task"), "- [ ] task");
 });
 
-test("quotes and rules are drawn, and shown raw at the cursor", () => {
-  assert.equal(drawn("> quo|te\n\n---\n"), "quote\n\n―\n");
+test("quotes and rules are drawn, and shown raw on the selected line", () => {
+  assert.equal(drawn("> quo|te\n> more\n\n---\n"), "> quote\nmore\n\n―\n");
   assert.equal(drawn("> quote\n\n--|-\n"), "quote\n\n---\n");
 });
 
-test("no marks show without focus, or while selecting", () => {
-  assert.equal(drawn("|# One **two**", false), "One two");
-  assert.equal(drawn("# One |**two**|"), "One two");
-});
+test("no marks show without focus", () => assert.equal(drawn("|# One **two**", false), "One two"));
 
 test("empty links and checkboxes don't break the preview", () => {
   for (const text of ["|\n\n[](https://x.y)", "- [x] |", "- [x]|", "|[]()", "****|", "```|", "> |"]) assert.doesNotThrow(() => drawn(text), text);

@@ -1,6 +1,7 @@
-// Obsidian-style live preview: Markdown marks are hidden and their text styled. An element's
-// marks show only while the cursor is in it (or, for line marks like "## ", at the mark itself),
-// and never while text is selected or the editor isn't focused. The document text is never
+// Obsidian-style live preview: Markdown marks are hidden and their text styled, except
+// on the lines the cursor or selection is on. Bullets and checkboxes stay drawn even there, so a
+// checkbox can be clicked, until the cursor is at the mark itself. Nothing shows as marks while
+// the editor isn't focused. The document text is never
 // changed, apart from a checkbox click, which toggles "[ ]" and "[x]".
 import { syntaxTree } from "@codemirror/language";
 import { Decoration, EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
@@ -56,6 +57,8 @@ export function buildDecorations(state, visibleRanges, focused) {
   const cursors = focused ? state.selection.ranges.filter((r) => r.empty).map((r) => r.head) : [];
   const cursorIn = (from, to) => cursors.some((c) => c >= from && c <= to);
   const { doc } = state;
+  const selected = focused ? state.selection.ranges.map((r) => ({ from: doc.lineAt(r.from).from, to: doc.lineAt(r.to).to })) : [];
+  const onSelectedLine = (from, to) => selected.some((l) => from <= l.to && to >= l.from);
   const decos = [];
   const hideRange = (from, to) => { if (to > from && doc.lineAt(from).number === doc.lineAt(to).number) decos.push(hide.range(from, to)); };
   // CodeMirror throws on an empty mark, which an empty link or checkbox would otherwise produce.
@@ -77,16 +80,15 @@ export function buildDecorations(state, visibleRanges, focused) {
         if (name === "HeaderMark") {
           const isOpening = node.node.parent.name.startsWith("ATX") && node.from === node.node.parent.from;
           // Only the opening "## " is hidden; closing marks and "===" underlines are dimmed.
-          if (!isOpening || cursorIn(node.from, withSpace(node.to))) style("cm-lp-mark", node.from, node.to);
+          if (!isOpening || onSelectedLine(node.from, node.to)) style("cm-lp-mark", node.from, node.to);
           else hideRange(node.from, withSpace(node.to));
           return;
         }
         if (inline[name]) {
           const { cls, mark } = inline[name];
           style(cls, node.from, node.to);
-          const shown = cursorIn(node.from, node.to);
           for (const child of node.node.getChildren(mark)) {
-            if (shown) style("cm-lp-mark", child.from, child.to);
+            if (onSelectedLine(child.from, child.to)) style("cm-lp-mark", child.from, child.to);
             else hideRange(child.from, child.to);
           }
           return;
@@ -94,9 +96,9 @@ export function buildDecorations(state, visibleRanges, focused) {
         if (name === "Link") {
           const marks = node.node.getChildren("LinkMark");
           if (marks.length < 2 || !node.node.getChild("URL")) return;
-          // [text](url): style the text; away from the cursor, hide the brackets and the url.
+          // [text](url): style the text; off the selected lines, hide the brackets and the url.
           style("cm-lp-link", marks[0].to, marks[1].from);
-          if (cursorIn(node.from, node.to)) {
+          if (onSelectedLine(node.from, node.to)) {
             style("cm-lp-mark", marks[0].from, marks[0].to);
             style("cm-lp-mark", marks[1].from, node.to);
           } else if (marks[1].from > marks[0].to) {
@@ -127,12 +129,12 @@ export function buildDecorations(state, visibleRanges, focused) {
         }
         if (name === "Blockquote") { styleLines(node, "quote"); return; }
         if (name === "QuoteMark") {
-          if (cursorIn(node.from, node.to)) style("cm-lp-mark", node.from, node.to);
+          if (onSelectedLine(node.from, node.to)) style("cm-lp-mark", node.from, node.to);
           else hideRange(node.from, withSpace(node.to));
           return;
         }
         if (name === "HorizontalRule") {
-          if (!cursorIn(node.from, node.to)) widget(rule, node.from, node.to);
+          if (!onSelectedLine(node.from, node.to)) widget(rule, node.from, node.to);
           return;
         }
         if (name === "FencedCode" || name === "CodeBlock") {
