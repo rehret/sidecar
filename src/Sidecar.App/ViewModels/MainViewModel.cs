@@ -25,6 +25,9 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<AppButtonViewModel> Apps { get; } = [];
     public NotesViewModel Notes { get; }
 
+    private IDialogs? dialogs;
+    public IDialogs? Dialogs { get => dialogs; set => dialogs = Notes.Dialogs = value; }
+
     [ObservableProperty] private GameEntry? selectedGame;
     [ObservableProperty] private PageViewModel? selectedPage;
     [ObservableProperty] private string configFolder = "";
@@ -41,8 +44,8 @@ public sealed partial class MainViewModel : ObservableObject
     public string? PagesHint => HasPages || HasNoGames ? null
         : SelectedGame is null ? "Pick a game to get started."
         : SelectedGame.Config is null ? "This game's settings couldn't be read."
-        : "No pages for this game yet. Add one in Settings.";
-    public bool NeedsPages => !HasPages && SelectedGame is not null;
+        : "No pages for this game yet. Add one with + in the sidebar.";
+    public bool HasGame => SelectedGame?.Config is not null;
     public SettingsStore SettingsStore => settingsStore;
 
     /// <summary>
@@ -56,51 +59,104 @@ public sealed partial class MainViewModel : ObservableObject
         if (error is not null) StatusMessage = error;
 
         var keep = selectFolder ?? SelectedGame?.FolderName;
-        Games.Clear();
-        foreach (var game in GameLibrary.Load(ConfigFolder)) Games.Add(game);
-        OnPropertyChanged(nameof(HasGames));
-        OnPropertyChanged(nameof(HasNoGames));
-
-        var match = Games.FirstOrDefault(g => string.Equals(g.FolderName, keep, StringComparison.OrdinalIgnoreCase));
-        suppressAutostart = !launchAutostart;
+        GameEntry? match;
+        // Emptying the list makes the picker clear the selection; that isn't the user leaving the game.
+        reloading = true;
         try
         {
-            if (!ReferenceEquals(match, SelectedGame)) SelectedGame = match;
-            else ShowGame(match, launchAutostart: false);
+            Games.Clear();
+            foreach (var game in GameLibrary.Load(ConfigFolder)) Games.Add(game);
+            SelectedGame = match = Games.FirstOrDefault(g => string.Equals(g.FolderName, keep, StringComparison.OrdinalIgnoreCase));
         }
-        finally { suppressAutostart = false; }
+        finally { reloading = false; }
+        OnPropertyChanged(nameof(HasGames));
+        OnPropertyChanged(nameof(HasNoGames));
+        ShowGame(match, launchAutostart);
     }
 
-    private bool suppressAutostart;
+    private bool reloading;
+    private string? shownFolder;
 
-    partial void OnSelectedGameChanged(GameEntry? value) => ShowGame(value, launchAutostart: !suppressAutostart);
+    partial void OnSelectedGameChanged(GameEntry? value) { if (!reloading) ShowGame(value, launchAutostart: true); }
 
     private void ShowGame(GameEntry? game, bool launchAutostart)
     {
-        FillGame(game, launchAutostart);
-        OnPropertyChanged(nameof(HasPages));
-        OnPropertyChanged(nameof(PagesHint));
-        OnPropertyChanged(nameof(NeedsPages));
-        OnPropertyChanged(nameof(HasApps));
-        OnPropertyChanged(nameof(WindowTitle));
-    }
-
-    private void FillGame(GameEntry? game, bool launchAutostart)
-    {
-        Pages.Clear();
-        Apps.Clear();
         GameProblems = game is { Problems.Count: > 0 } ? string.Join("\n", game.Problems) : null;
         Notes.Show(game);
-        if (game?.Config is not { } config) { SelectedPage = null; return; }
-
-        foreach (var page in config.Pages.Where(p => GameLibrary.IsWebUrl(p.Url)))
-            Pages.Add(new PageViewModel(page.Title, new Uri(page.Url)));
-        SelectedPage = Pages.FirstOrDefault();
-        foreach (var app in config.Apps.Where(a => !string.IsNullOrWhiteSpace(a.Path)))
-            Apps.Add(new AppButtonViewModel(app, LaunchApp));
-
-        if (launchAutostart) _ = LaunchAutostartAsync(config);
+        ShowPages(game);
+        Apps.Clear();
+        foreach (var app in game?.Config?.Apps.Where(a => !string.IsNullOrWhiteSpace(a.Path)) ?? []) Apps.Add(new AppButtonViewModel(app, LaunchApp));
+        foreach (var name in new[] { nameof(HasPages), nameof(PagesHint), nameof(HasGame), nameof(HasApps), nameof(WindowTitle) }) OnPropertyChanged(name);
+        if (launchAutostart && game?.Config is { } config) _ = LaunchAutostartAsync(config);
     }
+
+    /// <summary>Lists the game's pages. When the same game is re-read, pages that didn't change stay loaded, where they were.</summary>
+    private void ShowPages(GameEntry? game)
+    {
+        if (game is null || !string.Equals(game.FolderPath, shownFolder, StringComparison.OrdinalIgnoreCase)) Pages.Clear();
+        shownFolder = game?.FolderPath;
+        var selected = SelectedPage;
+        var old = Pages.ToList();
+        var wanted = new List<PageViewModel>();
+        foreach (var page in game?.Config?.Pages.Where(p => GameLibrary.IsWebUrl(p.Url)) ?? [])
+        {
+            var same = old.FirstOrDefault(o => o.IsFor(page));
+            if (same is not null) old.Remove(same);
+            wanted.Add(same ?? new PageViewModel(page.Title, new Uri(page.Url), page));
+        }
+        // Change the list in place: a page view closes the moment its page leaves the list.
+        foreach (var gone in old) Pages.Remove(gone);
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            var at = Pages.IndexOf(wanted[i]);
+            if (at < 0) Pages.Insert(i, wanted[i]);
+            else if (at != i) Pages.Move(at, i);
+        }
+        SelectedPage = selected is not null && Pages.Contains(selected) ? selected : Pages.FirstOrDefault();
+    }
+
+    // ---- changing the game from the sidebar ----
+
+    /// <summary>Makes one change the way the settings window would, then shows the result.</summary>
+    private async Task Change(Func<SettingsViewModel, Task> change)
+    {
+        if (SelectedGame?.FolderName is not { } folder || Dialogs is null) return;
+        var settings = new SettingsViewModel(settingsStore, folder) { Dialogs = Dialogs };
+        // The game's folder can have gone since it was listed; never change another game instead.
+        if (string.Equals(settings.SelectedGame?.FolderName, folder, StringComparison.OrdinalIgnoreCase)) await change(settings);
+        if (settings.Error is { } error) StatusMessage = error;
+        Reload(folder, launchAutostart: false);
+    }
+
+    /// <summary>Adds a page, suggesting the current address when a link has led somewhere that isn't listed yet.</summary>
+    [RelayCommand]
+    private async Task AddPage()
+    {
+        var before = Pages.ToList();
+        var here = SelectedPage?.Current;
+        var start = here is null || Pages.Any(p => p.Url == here) ? null : new PageConfig { Url = here.ToString() };
+        await Change(s => s.AddPageCommand.ExecuteAsync(start));
+        if (Pages.Except(before).FirstOrDefault() is { } added) SelectedPage = added;
+    }
+
+    public Task EditPage(PageViewModel page) => Change(s => s.Pages.FirstOrDefault(page.IsFor) is { } p ? s.EditPageCommand.ExecuteAsync(p) : Task.CompletedTask);
+
+    public Task RemovePage(PageViewModel page) => Change(s =>
+    {
+        if (s.Pages.FirstOrDefault(page.IsFor) is { } p) s.RemovePageCommand.Execute(p);
+        return Task.CompletedTask;
+    });
+
+    [RelayCommand]
+    private Task AddApp() => Change(s => s.AddAppCommand.ExecuteAsync(null));
+
+    public Task EditApp(AppButtonViewModel app) => Change(s => s.Apps.FirstOrDefault(app.IsFor) is { } a ? s.EditAppCommand.ExecuteAsync(a) : Task.CompletedTask);
+
+    public Task RemoveApp(AppButtonViewModel app) => Change(s =>
+    {
+        if (s.Apps.FirstOrDefault(app.IsFor) is { } a) s.RemoveAppCommand.Execute(a);
+        return Task.CompletedTask;
+    });
 
     private async Task LaunchAutostartAsync(GameConfig config)
     {
@@ -130,10 +186,12 @@ public sealed partial class MainViewModel : ObservableObject
     private void DismissStatus() => StatusMessage = null;
 }
 
-public sealed partial class PageViewModel(string title, Uri url) : ObservableObject
+public sealed partial class PageViewModel(string title, Uri url, PageConfig? config = null) : ObservableObject
 {
     public string Title { get; } = string.IsNullOrWhiteSpace(title) ? url.Host : title;
     public Uri Url { get; } = url;
+
+    public bool IsFor(PageConfig page) => config is not null && page.Title == config.Title && page.Url == config.Url;
 
     /// <summary>Where the page is now, which following links moves away from Url.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Address))] private Uri current = url;
@@ -157,6 +215,7 @@ public sealed partial class AppButtonViewModel(AppConfig app, Action<AppButtonVi
     public string Name { get; } = string.IsNullOrWhiteSpace(app.Name) ? Path.GetFileNameWithoutExtension(app.Path) : app.Name;
     public string ToolTip { get; } = app.Path;
     public AppConfig App { get; } = app;
+    public bool IsFor(AppConfig other) => other.Name == App.Name && other.Path == App.Path && other.Args.SequenceEqual(App.Args);
 
     /// <summary>Briefly true after a start, so the button can say so.</summary>
     [ObservableProperty] private bool justStarted;

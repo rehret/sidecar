@@ -22,8 +22,11 @@ public partial class App : Application
             var settingsPath = Option(args, "--settings");
             var store = settingsPath is null ? SettingsStore.ForCurrentUser() : new SettingsStore(Path.GetFullPath(settingsPath));
             var viewModel = new MainViewModel(store, AppLauncher.ForThisMachine());
+            var layoutPath = WindowLayout.PathFor(store);
+            // Asking for a game is a pick, so its apps start. Coming back to the last one isn't.
             if (Option(args, "--game") is { } game) viewModel.Reload(selectFolder: game);
-            desktop.MainWindow = new MainWindow(WindowLayout.PathFor(store)) { DataContext = viewModel };
+            else if (WindowLayout.Load(layoutPath).LastGame is { } last) viewModel.Reload(selectFolder: last, launchAutostart: false);
+            desktop.MainWindow = new MainWindow(layoutPath) { DataContext = viewModel };
         }
         base.OnFrameworkInitializationCompleted();
     }

@@ -31,13 +31,26 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty] private string configFolder = "";
     [ObservableProperty] private GameEntry? selectedGame;
-    [ObservableProperty] private string gameName = "";
-    [ObservableProperty] private string gameProcess = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(NameChanged))] private string gameName = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ProcessChanged))] private string gameProcess = "";
     [ObservableProperty] private PageConfig? selectedPage;
     [ObservableProperty] private AppConfig? selectedApp;
     [ObservableProperty] private string? error;
 
+    /// <summary>The General page is open instead of a game. It's also what's left when there are no games.</summary>
+    [ObservableProperty] private bool generalOpen;
+
     public bool HasSelection => SelectedGame?.Config is not null;
+    public string Heading => SelectedGame?.DisplayName ?? "General";
+    public bool NoPages => Pages.Count == 0;
+    public bool NoApps => Apps.Count == 0;
+
+    // A Save button shows only while there's something to save.
+    public bool NameChanged => HasSelection && GameName.Trim() != SelectedGame!.Config!.Name;
+    public bool ProcessChanged => HasSelection && GameProcess.Trim() != (SelectedGame!.Config!.Process ?? "");
+
+    /// <summary>The game added last, so the main window can open it.</summary>
+    public string? AddedFolder { get; private set; }
     public string? SelectedProblems => SelectedGame is { Problems.Count: > 0 } g ? string.Join("\n", g.Problems) : null;
 
     /// <summary>Where a game's folder went, following renames made in this window.</summary>
@@ -63,9 +76,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (loadError is not null) Error = loadError;
         ConfigFolder = settings.EffectiveConfigFolder;
         var keep = selectFolder ?? SelectedGame?.FolderName;
+        var general = GeneralOpen && selectFolder is null;
         Games.Clear();
         foreach (var game in GameLibrary.Load(ConfigFolder)) Games.Add(game);
-        SelectedGame = Games.FirstOrDefault(g => string.Equals(g.FolderName, keep, StringComparison.OrdinalIgnoreCase)) ?? Games.FirstOrDefault();
+        SelectedGame = general ? null
+            : Games.FirstOrDefault(g => string.Equals(g.FolderName, keep, StringComparison.OrdinalIgnoreCase)) ?? Games.FirstOrDefault();
+        GeneralOpen = SelectedGame is null;
     }
 
     partial void OnSelectedGameChanged(GameEntry? value)
@@ -76,8 +92,16 @@ public sealed partial class SettingsViewModel : ObservableObject
         GameProcess = value?.Config?.Process ?? "";
         foreach (var page in value?.Config?.Pages ?? []) Pages.Add(page);
         foreach (var app in value?.Config?.Apps ?? []) Apps.Add(app);
-        OnPropertyChanged(nameof(HasSelection));
-        OnPropertyChanged(nameof(SelectedProblems));
+        if (value is not null) GeneralOpen = false;
+        foreach (var name in new[] { nameof(HasSelection), nameof(SelectedProblems), nameof(Heading), nameof(NoPages), nameof(NoApps), nameof(NameChanged), nameof(ProcessChanged) })
+            OnPropertyChanged(name);
+    }
+
+    [RelayCommand]
+    private void ShowGeneral()
+    {
+        SelectedGame = null;
+        GeneralOpen = true;
     }
 
     /// <summary>Runs a change, shows any error, and re-reads the files.</summary>
@@ -115,6 +139,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         Process.Start(new ProcessStartInfo(ConfigFolder) { UseShellExecute = true })?.Dispose();
     }
 
+    [RelayCommand]
+    private void OpenGameFolder()
+    {
+        if (SelectedGame is { } game && Directory.Exists(game.FolderPath)) Process.Start(new ProcessStartInfo(game.FolderPath) { UseShellExecute = true })?.Dispose();
+    }
+
     // ---- games ----
 
     [RelayCommand]
@@ -125,7 +155,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (name is null) return;
         string? folder = null;
         Apply(() => folder = Editor.CreateGame(name));
-        if (folder is not null) Reload(folder);
+        if (folder is null) return;
+        AddedFolder = folder;
+        Reload(folder);
     }
 
     [RelayCommand]
@@ -160,17 +192,18 @@ public sealed partial class SettingsViewModel : ObservableObject
     // ---- pages ----
 
     [RelayCommand]
-    private async Task AddPage()
+    private async Task AddPage(PageConfig? start)
     {
         if (SelectedGame is not { } game || Dialogs is null) return;
-        var page = await Dialogs.EditPage(null);
+        var page = await Dialogs.EditPage(start);
         if (page is null) return;
         Apply(() => Editor.AddPage(game.FolderName, page), selectPage: Pages.Count);
     }
 
     [RelayCommand]
-    private async Task EditPage()
+    private async Task EditPage(PageConfig? item)
     {
+        SelectedPage = item ?? SelectedPage;
         if (SelectedGame is not { } game || SelectedPage is not { } current || Dialogs is null) return;
         var index = Pages.IndexOf(current);
         var page = await Dialogs.EditPage(current);
@@ -179,18 +212,20 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void RemovePage()
+    private void RemovePage(PageConfig? item)
     {
+        SelectedPage = item ?? SelectedPage;
         if (SelectedGame is not { } game || SelectedPage is not { } current) return;
         var index = Pages.IndexOf(current);
         Apply(() => Editor.RemovePage(game.FolderName, index, current), selectPage: Math.Min(index, Pages.Count - 2));
     }
 
-    [RelayCommand] private void MovePageUp() => MovePage(-1);
-    [RelayCommand] private void MovePageDown() => MovePage(1);
+    [RelayCommand] private void MovePageUp(PageConfig? item) => MovePage(item, -1);
+    [RelayCommand] private void MovePageDown(PageConfig? item) => MovePage(item, 1);
 
-    private void MovePage(int delta)
+    private void MovePage(PageConfig? item, int delta)
     {
+        SelectedPage = item ?? SelectedPage;
         if (SelectedGame is not { } game || SelectedPage is not { } current) return;
         var from = Pages.IndexOf(current);
         var to = from + delta;
@@ -210,8 +245,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task EditApp()
+    private async Task EditApp(AppConfig? item)
     {
+        SelectedApp = item ?? SelectedApp;
         if (SelectedGame is not { } game || SelectedApp is not { } current || Dialogs is null) return;
         var index = Apps.IndexOf(current);
         var app = await Dialogs.EditApp(current);
@@ -220,18 +256,20 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void RemoveApp()
+    private void RemoveApp(AppConfig? item)
     {
+        SelectedApp = item ?? SelectedApp;
         if (SelectedGame is not { } game || SelectedApp is not { } current) return;
         var index = Apps.IndexOf(current);
         Apply(() => Editor.RemoveApp(game.FolderName, index, current), selectApp: Math.Min(index, Apps.Count - 2));
     }
 
-    [RelayCommand] private void MoveAppUp() => MoveApp(-1);
-    [RelayCommand] private void MoveAppDown() => MoveApp(1);
+    [RelayCommand] private void MoveAppUp(AppConfig? item) => MoveApp(item, -1);
+    [RelayCommand] private void MoveAppDown(AppConfig? item) => MoveApp(item, 1);
 
-    private void MoveApp(int delta)
+    private void MoveApp(AppConfig? item, int delta)
     {
+        SelectedApp = item ?? SelectedApp;
         if (SelectedGame is not { } game || SelectedApp is not { } current) return;
         var from = Apps.IndexOf(current);
         var to = from + delta;

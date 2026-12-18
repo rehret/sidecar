@@ -42,5 +42,75 @@ public sealed class MainViewModelTests : IDisposable
         main.Notes.Dispose();
     }
 
+    private (MainViewModel Main, FakeDialogs Dialogs) OpenTwoGames()
+    {
+        foreach (var (name, pages) in new[] { ("one", "A,B"), ("two", "A") })
+        {
+            var game = Directory.CreateDirectory(Path.Combine(folder, "games", name)).FullName;
+            File.WriteAllText(Path.Combine(game, "game.yaml"), $"name: {name}\npages:\n" + string.Concat(pages.Split(',').Select(p => $"  - title: {p}\n    url: https://x.example/{p}\n")));
+            Directory.CreateDirectory(Path.Combine(game, "notes"));
+            foreach (var note in new[] { "first", "second" }) File.WriteAllText(Path.Combine(game, "notes", note + ".md"), note);
+        }
+        var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
+        store.SaveConfigFolder(folder);
+        var dialogs = new FakeDialogs();
+        var main = new MainViewModel(store, new AppLauncher(new FakeHost())) { Dialogs = dialogs };
+        main.Reload(selectFolder: "one");
+        return (main, dialogs);
+    }
+
+    [Fact]
+    public async Task Adding_a_page_keeps_the_others_loaded_and_the_open_note_open()
+    {
+        var (main, dialogs) = OpenTwoGames();
+        var before = main.Pages.ToList();
+        var loads = 0;
+        main.Notes.SelectedNote = main.Notes.Notes[1];
+        main.Notes.EditorLoadRequested += (_, _, _) => loads++;
+        main.SelectedPage = before[1];
+        before[1].Current = new Uri("https://x.example/B/deeper");
+
+        dialogs.Answers.Enqueue(new PageConfig { Title = "C", Url = "https://x.example/C" });
+        await main.AddPageCommand.ExecuteAsync(null);
+
+        Assert.Equal("https://x.example/B/deeper", dialogs.Offered!.Url);
+        Assert.Equal(["A", "B", "C"], main.Pages.Select(p => p.Title));
+        Assert.Same(before[0], main.Pages[0]);
+        Assert.Same(before[1], main.Pages[1]);
+        Assert.Equal("C", main.SelectedPage!.Title);
+        Assert.Equal("second", main.Notes.SelectedNote!.Title);
+        Assert.Equal(0, loads);
+        main.Notes.Dispose();
+    }
+
+    [Fact]
+    public async Task Editing_and_removing_a_page_change_only_that_one()
+    {
+        var (main, dialogs) = OpenTwoGames();
+        var b = main.Pages[1];
+        dialogs.Answers.Enqueue(new PageConfig { Title = "A2", Url = "https://x.example/A2" });
+        await main.EditPage(main.Pages[0]);
+        Assert.Equal(["A2", "B"], main.Pages.Select(p => p.Title));
+        Assert.Same(b, main.Pages[1]);
+        await main.RemovePage(main.Pages[0]);
+        Assert.Same(b, Assert.Single(main.Pages));
+        main.Notes.Dispose();
+    }
+
+    [Fact]
+    public void Switching_games_starts_pages_fresh_and_reopening_settings_keeps_the_note()
+    {
+        var (main, _) = OpenTwoGames();
+        var a = main.Pages[0];
+        main.SelectedGame = main.Games[1];
+        Assert.NotSame(a, Assert.Single(main.Pages));
+
+        main.Notes.SelectedNote = main.Notes.Notes[1];
+        main.Notes.Detach();   // what opening the settings window does
+        main.Reload(launchAutostart: false);
+        Assert.Equal("second", main.Notes.SelectedNote!.Title);
+        main.Notes.Dispose();
+    }
+
     public void Dispose() => Directory.Delete(folder, recursive: true);
 }

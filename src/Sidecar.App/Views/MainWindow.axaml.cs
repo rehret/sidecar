@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
@@ -15,6 +16,9 @@ public partial class MainWindow : Window
     public static readonly IValueConverter GameName =
         new FuncValueConverter<object?, string>(o => o is GameEntry g ? g.DisplayName : "");
 
+    /// <summary>What the minimize, maximize and close buttons take up, at the right end of the top bar.</summary>
+    public const double WindowButtonsWidth = 140;
+
     private readonly string? layoutPath;
     private WindowLayout layout;
     private double drawnNotesWidth;
@@ -26,13 +30,12 @@ public partial class MainWindow : Window
         this.layoutPath = layoutPath;
         layout = layoutPath is null ? new WindowLayout() : WindowLayout.Load(layoutPath);
         InitializeComponent();
-        WindowFrame.Match(this);
         Width = layout.Width;
         Height = layout.Height;
         if (layout.Maximized) WindowState = WindowState.Maximized;
         ApplyLayout();
 
-        Opened += (_, _) => ViewModel.Notes.Dialogs = new AvaloniaDialogs(this);
+        Opened += (_, _) => ViewModel.Dialogs = new AvaloniaDialogs(this);
         SizeChanged += (_, _) => { ApplyLayout(); RememberWindow(); };
         PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) RememberWindow(); };
         Closing += (_, _) =>
@@ -64,7 +67,11 @@ public partial class MainWindow : Window
         drawnNotesWidth = notes ? layout.NotesWidthIn(IsVisible ? ClientSize.Width : layout.Width) : 0;
         NotesColumn.Width = new GridLength(drawnNotesWidth);
         Sidebar.IsVisible = layout.SidebarOpen;
+        GameTitle.IsVisible = !layout.SidebarOpen;
         NotesSplitter.IsVisible = NotesSide.IsVisible = notes;
+        // Whichever bar is rightmost leaves room for the window's own buttons.
+        PageBar.Padding = new Thickness(6, 0, notes ? 6 : WindowButtonsWidth, 0);
+        NotesSide.HeaderRoom = WindowButtonsWidth;
         Label(SidebarToggle, layout.SidebarOpen ? "Hide sidebar" : "Show sidebar");
         Label(NotesToggle, layout.NotesOpen ? "Hide notes" : "Show notes");
     }
@@ -100,6 +107,7 @@ public partial class MainWindow : Window
     {
         if (layoutPath is null) return;
         KeepNotesWidth();
+        layout = layout with { LastGame = ViewModel.SelectedGame?.FolderName };
         layout.Save(layoutPath);
     }
 
@@ -134,6 +142,13 @@ public partial class MainWindow : Window
         ViewModel.Notes.Detach();
         var settings = new SettingsViewModel(ViewModel.SettingsStore, current);
         await new SettingsWindow { DataContext = settings }.ShowDialog(this);
-        ViewModel.Reload(selectFolder: settings.FinalFolder(current), launchAutostart: false);
+        ViewModel.Reload(selectFolder: settings.FinalFolder(current ?? settings.AddedFolder), launchAutostart: false);
     }
+
+    private static T? ItemOf<T>(object? sender) where T : class => (sender as Control)?.DataContext as T;
+
+    private async void OnEditPage(object? sender, RoutedEventArgs e) { if (ItemOf<PageViewModel>(sender) is { } page) await ViewModel.EditPage(page); }
+    private async void OnRemovePage(object? sender, RoutedEventArgs e) { if (ItemOf<PageViewModel>(sender) is { } page) await ViewModel.RemovePage(page); }
+    private async void OnEditApp(object? sender, RoutedEventArgs e) { if (ItemOf<AppButtonViewModel>(sender) is { } app) await ViewModel.EditApp(app); }
+    private async void OnRemoveApp(object? sender, RoutedEventArgs e) { if (ItemOf<AppButtonViewModel>(sender) is { } app) await ViewModel.RemoveApp(app); }
 }

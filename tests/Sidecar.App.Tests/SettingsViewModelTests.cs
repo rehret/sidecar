@@ -10,18 +10,6 @@ public class SettingsViewModelTests : IDisposable
 
     public void Dispose() { try { Directory.Delete(root, true); } catch (IOException) { } }
 
-    private sealed class FakeDialogs : IDialogs
-    {
-        public Queue<object?> Answers { get; } = new();
-        public Task<string?> AskText(string title, string prompt, string initial = "") => Task.FromResult((string?)Answers.Dequeue());
-        public Task<bool> Confirm(string title, string message, string confirmText) => Task.FromResult((bool)Answers.Dequeue()!);
-        public Task<int> Choose(string title, string message, params string[] options) => Task.FromResult((int)Answers.Dequeue()!);
-        public Task Inform(string title, string message) => Task.CompletedTask;
-        public Task<PageConfig?> EditPage(PageConfig? page) => Task.FromResult((PageConfig?)Answers.Dequeue());
-        public Task<AppConfig?> EditApp(AppConfig? app) => Task.FromResult((AppConfig?)Answers.Dequeue());
-        public Task<string?> PickFolder(string title) => Task.FromResult((string?)Answers.Dequeue());
-    }
-
     private (SettingsViewModel Vm, FakeDialogs Dialogs) Create()
     {
         var store = new SettingsStore(Path.Combine(root, "settings.yaml"));
@@ -87,6 +75,62 @@ public class SettingsViewModelTests : IDisposable
 
         Assert.Contains("changed outside Sidecar", vm.Error);
         Assert.Equal("B", Assert.Single(vm.Pages).Title);
+    }
+}
+
+public class SettingsNavigationTests : IDisposable
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "sidecar-app-tests", Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(root, true); } catch (IOException) { } }
+
+    private SettingsViewModel Open(params string[] games)
+    {
+        var store = new SettingsStore(Path.Combine(root, "settings.yaml"));
+        store.SaveConfigFolder(root);
+        foreach (var game in games) new GameEditor(root).CreateGame(game);
+        return new SettingsViewModel(store, null) { Dialogs = new FakeDialogs() };
+    }
+
+    [Fact]
+    public void General_opens_when_there_are_no_games() => Assert.True(Open().GeneralOpen);
+
+    [Fact]
+    public void General_stays_open_through_a_change_made_there_and_closes_for_a_game()
+    {
+        var vm = Open("A", "B");
+        Assert.False(vm.GeneralOpen);
+        vm.ShowGeneralCommand.Execute(null);
+        Assert.Equal("General", vm.Heading);
+        new SettingsStore(Path.Combine(root, "settings.yaml")).SaveConfigFolder(root);
+        vm.DeleteGameCommand.Execute(null);   // nothing selected: does nothing
+        Assert.True(vm.GeneralOpen);
+        vm.SelectedGame = vm.Games[1];
+        Assert.False(vm.GeneralOpen);
+        Assert.Equal("B", vm.Heading);
+    }
+
+    [Fact]
+    public void Save_is_offered_only_while_something_changed()
+    {
+        var vm = Open("A");
+        Assert.False(vm.NameChanged || vm.ProcessChanged);
+        vm.GameName = "A2";
+        vm.GameProcess = "a.exe";
+        Assert.True(vm.NameChanged && vm.ProcessChanged);
+        vm.SaveProcessCommand.Execute(null);
+        Assert.False(vm.ProcessChanged);
+    }
+
+    [Fact]
+    public void Row_actions_act_on_their_own_row_whatever_is_selected()
+    {
+        var vm = Open("A");
+        foreach (var t in new[] { "1", "2", "3" }) new GameEditor(root).AddPage("a", new PageConfig { Title = t, Url = "https://x/" + t });
+        vm = new SettingsViewModel(new SettingsStore(Path.Combine(root, "settings.yaml")), "a");
+        vm.SelectedPage = vm.Pages[0];
+        vm.MovePageUpCommand.Execute(vm.Pages[2]);
+        vm.RemovePageCommand.Execute(vm.Pages[0]);
+        Assert.Equal(["3", "2"], vm.Pages.Select(p => p.Title));
     }
 }
 

@@ -1,0 +1,18 @@
+using Sidecar.App.Services;
+using Sidecar.Core.Config;
+
+namespace Sidecar.App.Tests;
+
+/// <summary>Answers dialogs from a queue.</summary>
+internal sealed class FakeDialogs : IDialogs
+{
+    public Queue<object?> Answers { get; } = new();
+    public Task<string?> AskText(string title, string prompt, string initial = "") => Task.FromResult((string?)Answers.Dequeue());
+    public Task<bool> Confirm(string title, string message, string confirmText) => Task.FromResult((bool)Answers.Dequeue()!);
+    public Task<int> Choose(string title, string message, params string[] options) => Task.FromResult((int)Answers.Dequeue()!);
+    public Task Inform(string title, string message) => Task.CompletedTask;
+    public PageConfig? Offered { get; private set; }
+    public Task<PageConfig?> EditPage(PageConfig? page) { Offered = page; return Task.FromResult((PageConfig?)Answers.Dequeue()); }
+    public Task<AppConfig?> EditApp(AppConfig? app) => Task.FromResult((AppConfig?)Answers.Dequeue());
+    public Task<string?> PickFolder(string title) => Task.FromResult((string?)Answers.Dequeue());
+}

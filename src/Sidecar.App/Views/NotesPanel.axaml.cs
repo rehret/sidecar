@@ -34,6 +34,9 @@ public partial class NotesPanel : UserControl
         this.FindControl<Panel>("EditorHost")!.Children.Add(editor);
     }
 
+    /// <summary>Space to leave at the right end of the header, where the window's own buttons are.</summary>
+    public double HeaderRoom { set => Header.Padding = new Thickness(6, 0, value, 0); }
+
     private void OnPickerOpened(object? sender, EventArgs e)
     {
         viewModel?.Picker.Reset();

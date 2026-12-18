@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Sidecar.Core.Config;
 
 /// <summary>
-/// How the window was left: size, and which side panels are open. Kept in window.json beside
+/// How the window was left: size, which side panels are open, and the game. Kept in window.json beside
 /// settings.yaml; it's state rather than a setting, so a missing or broken file just means the defaults.
 /// </summary>
 public sealed record WindowLayout
@@ -16,6 +16,9 @@ public sealed record WindowLayout
     public bool SidebarOpen { get; init; } = true;
     public bool NotesOpen { get; init; } = true;
     public double NotesWidth { get; init; } = 420;
+
+    /// <summary>Folder of the game that was open, to open again next time.</summary>
+    public string? LastGame { get; init; }
 
     public static string PathFor(SettingsStore settings) =>
         Path.Combine(Path.GetDirectoryName(Path.GetFullPath(settings.Path))!, "window.json");

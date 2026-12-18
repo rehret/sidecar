@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:chrome="using:Avalonia.Controls.Chrome">
   <!-- Sidecar's look: layered grays, one accent used sparingly. Fluent controls take their
        colors from the palettes in App.axaml; the brushes here are for Sidecar's own surfaces.
        The notes editor repeats these colors in Editor/index.html; change both together. -->
@@ -138,13 +139,20 @@
     <Setter Property="FontSize" Value="13" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Button:not(.accent):not(.quiet) /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button:not(.accent):not(.quiet):not(#PART_CloseButton):not(#PART_MaximizeButton):not(#PART_MinimizeButton) /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource StrongLineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
   </Style>
-  <Style Selector="Button:not(.accent):not(.quiet):pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button:not(.accent):not(.quiet):not(#PART_CloseButton):not(#PART_MaximizeButton):not(#PART_MinimizeButton):pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+  </Style>
+  <!-- The window's own buttons keep the system look, as tall as the top bar -->
+  <Style Selector="Button#PART_CloseButton, Button#PART_MaximizeButton, Button#PART_MinimizeButton">
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Height" Value="40" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
   </Style>
   <Style Selector="Button.quiet">
     <Setter Property="Padding" Value="8,6" />
@@ -180,11 +188,37 @@
   </Style>
 
   <!-- Sidebar: small section titles over full-width rows -->
-  <Style Selector="TextBlock.section">
+  <Style Selector="DockPanel.section"><Setter Property="Margin" Value="10,14,4,4" /></Style>
+  <Style Selector="DockPanel.section TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Margin" Value="10,16,10,6" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.small"><Setter Property="Padding" Value="4" /></Style>
+  <Style Selector="Button.row.current /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+  </Style>
+  <Style Selector="Button.row.current Path.icon"><Setter Property="Stroke" Value="{DynamicResource AccentBrush}" /></Style>
+
+  <!-- Row actions: there for the row under the mouse or holding the focus, so a long list stays calm -->
+  <Style Selector="ListBoxItem StackPanel.actions"><Setter Property="Opacity" Value="0" /></Style>
+  <Style Selector="ListBoxItem:pointerover StackPanel.actions, ListBoxItem:focus-within StackPanel.actions"><Setter Property="Opacity" Value="1" /></Style>
+
+  <!-- Top bars double as the title bar: dragging one moves the window, except on its controls -->
+  <Style Selector="Window.framed"><Setter Property="Padding" Value="{Binding $self.OffScreenMargin}" /></Style>
+  <Style Selector="Border.bar">
+    <Setter Property="Height" Value="40" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="chrome:WindowDecorationProperties.ElementRole" Value="TitleBar" />
+  </Style>
+  <Style Selector="Border.bar Button, Border.bar ComboBox">
+    <Setter Property="chrome:WindowDecorationProperties.ElementRole" Value="User" />
+  </Style>
+  <Style Selector="ComboBox.title">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
   <Style Selector="Button.row">
     <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -192,6 +226,7 @@
     <Setter Property="Padding" Value="10,7" />
   </Style>
   <Style Selector="ListBoxItem:selected Path.icon"><Setter Property="Stroke" Value="{DynamicResource AccentBrush}" /></Style>
+  <Style Selector="ListBoxItem:selected StackPanel.actions Path.icon"><Setter Property="Stroke" Value="{DynamicResource MutedBrush}" /></Style>
 
   <!-- Surfaces -->
   <Style Selector="Border.card">

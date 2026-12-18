@@ -61,6 +61,15 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
 
     public void Show(GameEntry? entry)
     {
+        var sameGame = entry?.Config is not null && string.Equals(entry.FolderPath, Game?.FolderPath, StringComparison.OrdinalIgnoreCase);
+        if (sameGame && session is not null && watcher is not null)
+        {
+            // The game was only re-read: leave the open note, its cursor and any unsaved typing alone.
+            Game = entry;
+            ReloadList(selectPath: SelectedNote?.Path);
+            return;
+        }
+        var reopen = sameGame ? SelectedNote?.Path : null;
         FlushOrCopy();
         watcher?.Dispose();
         watcher = null;
@@ -76,7 +85,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         // Clear first: the new item can equal the old one (same path), and an equal value
         // wouldn't reopen the note.
         SelectedNote = null;
-        SelectedNote = Notes.FirstOrDefault();
+        SelectedNote = Notes.FirstOrDefault(n => string.Equals(n.Path, reopen, StringComparison.OrdinalIgnoreCase)) ?? Notes.FirstOrDefault();
     }
 
     partial void OnSelectedNoteChanged(NoteItem? oldValue, NoteItem? newValue)
