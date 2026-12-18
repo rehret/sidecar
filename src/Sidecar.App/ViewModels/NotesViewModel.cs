@@ -29,12 +29,15 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         this.rescueFolder = rescueFolder ?? AppSettings.RescuedNotesFolder;
         this.report = report;
         this.recycleBin = recycleBin ?? new WindowsRecycleBin();
-        Picker = new NotePickerViewModel(() => Notes, () => SelectedNote, note => SelectedNote = note);
+        Picker = new NotePickerViewModel(() => Notes, () => SelectedNote, note => { SelectedNote = note; Used?.Invoke(); });
         saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         saveTimer.Tick += (_, _) => { saveTimer.Stop(); Flush(); };
     }
 
     public IDialogs? Dialogs { get; set; }
+
+    /// <summary>A note was picked or typed in.</summary>
+    public event Action? Used;
 
     /// <summary>Raised to put text in the editor, with a number the editor sends back with each change.</summary>
     public event Action<string, EditorLoad, int>? EditorLoadRequested;
@@ -126,6 +129,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         session.Edit(text);
         saveTimer.Stop();
         saveTimer.Start();
+        Used?.Invoke();
     }
 
     /// <summary>Saves any pending edit now; asks the user when the file changed outside Sidecar meanwhile.</summary>

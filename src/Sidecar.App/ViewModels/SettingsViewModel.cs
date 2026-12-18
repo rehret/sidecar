@@ -232,7 +232,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private async Task RemovePlaythrough(PlaythroughInfo item)
     {
         if (SelectedGame is not { } game || Dialogs is null) return;
-        if (!await Dialogs.Confirm("Delete playthrough", $"Move \"{item.Name}\", its progress and its own lists to the Recycle Bin? Shared lists stay.", "Delete")) return;
+        if (!await Dialogs.Confirm("Delete playthrough", $"Move \"{item.Name}\", its progress, its journal and its own lists to the Recycle Bin? Shared lists stay.", "Delete")) return;
         Apply(() => new ListEditor(game.FolderPath, item.Folder).DeletePlaythrough(item.Folder));
     }
 

@@ -44,10 +44,14 @@ public sealed class AppLauncher(IProcessHost host)
     }
 
     /// <summary>Launches each autostart app that isn't running yet; returns the apps it launched.</summary>
-    public IReadOnlyList<AppConfig> LaunchAutostart(GameConfig game, Action<AppConfig, Exception>? onError = null)
+    public IReadOnlyList<AppConfig> LaunchAutostart(GameConfig game, Action<AppConfig, Exception>? onError = null) =>
+        LaunchMissing(game.Apps.Where(a => a.Autostart), onError);
+
+    /// <summary>Launches each app that isn't running yet; returns the apps it launched.</summary>
+    public IReadOnlyList<AppConfig> LaunchMissing(IEnumerable<AppConfig> apps, Action<AppConfig, Exception>? onError = null)
     {
         var launched = new List<AppConfig>();
-        foreach (var app in game.Apps.Where(a => a.Autostart && !string.IsNullOrWhiteSpace(a.Path)))
+        foreach (var app in apps.Where(a => !string.IsNullOrWhiteSpace(a.Path)))
         {
             if (IsRunning(app)) continue;
             try { Launch(app); launched.Add(app); }

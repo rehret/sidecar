@@ -16,7 +16,8 @@ public sealed class PageListBox : ListBox
         e.Properties.PointerUpdateKind switch
         {
             PointerUpdateKind.LeftButtonPressed => false,
-            PointerUpdateKind.LeftButtonReleased => new Rect(selectable.Bounds.Size).Contains(e.GetPosition(selectable)),
+            // With Ctrl held, a click would take the selection off, and there's always a page behind the list.
+            PointerUpdateKind.LeftButtonReleased => e.KeyModifiers == KeyModifiers.None && new Rect(selectable.Bounds.Size).Contains(e.GetPosition(selectable)),
             _ => base.ShouldTriggerSelection(selectable, e),
         };
 }

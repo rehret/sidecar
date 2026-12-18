@@ -1,4 +1,6 @@
+using System.Text;
 using System.Text.Json;
+using Sidecar.Core.IO;
 
 namespace Sidecar.Core.Config;
 
@@ -44,8 +46,7 @@ public sealed record WindowLayout
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(this));
+            TextFile.Write(path, JsonSerializer.Serialize(this), new TextFormat(new UTF8Encoding(false), "\n"));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

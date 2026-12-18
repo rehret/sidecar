@@ -41,13 +41,19 @@
         </Button>
         <ScrollViewer>
           <StackPanel Margin="8,0" IsVisible="{Binding HasGame}">
+            <Button Classes="quiet row" Classes.current="{Binding ShowsHome}" Margin="0,6,0,0" Command="{Binding GoHomeCommand}" AutomationProperties.Name="Game home">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Path Classes="icon" Data="{StaticResource IconHome}" />
+                <TextBlock Text="Home" />
+              </StackPanel>
+            </Button>
             <DockPanel Classes="section">
               <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding AddPageCommand}" ToolTip.Tip="Add page" AutomationProperties.Name="Add page">
                 <Path Classes="icon" Data="{StaticResource IconPlus}" />
               </Button>
               <TextBlock Text="Pages" />
             </DockPanel>
-            <c:PageListBox x:Name="PageList" c:DragToReorder.Command="{Binding ReorderPagesCommand}" Classes.behind="{Binding Lists.IsListOpen}" Tapped="OnPageTapped" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" SelectionMode="AlwaysSelected"
+            <c:PageListBox x:Name="PageList" c:DragToReorder.Command="{Binding ReorderPagesCommand}" Classes.behind="{Binding !ShowsPage}" Tapped="OnPageTapped" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}"
                      ContextRequested="OnPageMenu" AutomationProperties.Name="Pages">
               <c:PageListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:PageViewModel">
@@ -123,7 +129,7 @@
           <Button x:Name="NotesToggle" DockPanel.Dock="Right" Classes="quiet" Click="OnNotesToggle" IsVisible="{Binding Notes.HasGame}">
             <Path Classes="icon" Data="{StaticResource IconNotes}" />
           </Button>
-          <Button DockPanel.Dock="Right" Classes="quiet" IsVisible="{Binding !ShowsPage}" ToolTip.Tip="Change this list" AutomationProperties.Name="List actions">
+          <Button DockPanel.Dock="Right" Classes="quiet" IsVisible="{Binding Lists.IsListOpen}" ToolTip.Tip="Change this list" AutomationProperties.Name="List actions">
             <Path Classes="icon dots" Data="{StaticResource IconMore}" />
             <Button.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedRight">
@@ -161,7 +167,7 @@
           <Panel>
             <TextBlock Classes="hint" Text="{Binding SelectedPage.Address}" IsVisible="{Binding ShowsPageBar}"
                        TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0" />
-            <TextBlock Classes="heading" Text="{Binding Lists.OpenList.Name}" IsVisible="{Binding !ShowsPage}"
+            <TextBlock Classes="heading" Text="{Binding Lists.OpenList.Name}" IsVisible="{Binding Lists.IsListOpen}"
                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0" />
           </Panel>
         </DockPanel>
@@ -190,6 +196,7 @@
         </StackPanel>
         <TextBlock Classes="hint" FontSize="13" Text="{Binding PagesHint}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         <c:PageHost x:Name="Host" Pages="{Binding Pages}" SelectedPage="{Binding SelectedPage}" IsVisible="{Binding ShowsPage}" />
+        <v:HomeView IsVisible="{Binding ShowsHome}" />
         <v:ListScreen DataContext="{Binding Lists.OpenList}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </Panel>
     </DockPanel>

@@ -13,7 +13,7 @@ namespace Sidecar.App.ViewModels;
 /// The game's lists: the sidebar section, the panel with what's still needed, and the list that's open.
 /// Every change is written right away, then everything is read again and the rows are updated in place.
 /// </summary>
-public sealed partial class ListsViewModel(Action<string> report, Action<ListLink> openLink, IRecycleBin? recycleBin = null) : ObservableObject, IDisposable
+public sealed partial class ListsViewModel(Action<string> report, Action<ListLink> openLink, IRecycleBin? recycleBin = null, Func<DateTime>? clock = null) : ObservableObject, IDisposable
 {
     private readonly Dictionary<string, EntryId> focusOf = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> chosen = new(StringComparer.OrdinalIgnoreCase);
@@ -24,6 +24,17 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
     private string? shownFor;   // the playthrough the rows, the strip and the form belong to
 
     public IDialogs? Dialogs { get; set; }
+
+    /// <summary>Everything was read again.</summary>
+    public event Action? Reloaded;
+
+    /// <summary>Something was changed here.</summary>
+    public event Action? Changed;
+
+    public string? PlaythroughFolder => Playthrough?.Folder;
+
+    /// <summary>The playthrough in use, for the record of when it was played.</summary>
+    public string? Key => game is null || Playthrough is null ? null : PlaySessions.Key(game.FolderName, Playthrough.Folder);
 
     /// <summary>What was read last.</summary>
     public Tracker Track { get; private set; } = Empty;
@@ -115,6 +126,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
         }
         finally { loading = false; }
         ShowAll();
+        Reloaded?.Invoke();
     }
 
     private void ShowAll()
@@ -203,12 +215,13 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
     {
         if (game is null || Playthrough is null) return "No game is open.";
         string? failed = null;
-        try { change(new ListEditor(game.FolderPath, Playthrough.Folder, recycleBin)); }
+        try { change(new ListEditor(game.FolderPath, Playthrough.Folder, recycleBin, DateOnly.FromDateTime(clock?.Invoke() ?? DateTime.Now))); }
         catch (GameChangedException) { failed = "That changed outside Sidecar, so nothing was done. It's been read again; try again."; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or YamlPatchException or OperationCanceledException) { failed = e.Message; }
         if (failed is not null) ClearRows();   // a tick that didn't take has to come off again, so draw the rows afresh
         else ClearNotice();   // its Undo was for the state before this change
         Reload();
+        if (failed is null) Changed?.Invoke();
         return failed;
     }
 
@@ -290,11 +303,13 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
 
     // ---- lists and pages ----
 
-    public void ShowList(string file)
+    /// <summary>Opens a list, with one of its entries opened up if given.</summary>
+    public void ShowList(string file, string? title = null)
     {
         if (Find(file) is not { } list) return;
         var screen = new ListScreenViewModel(this, list);
         screen.Update(list);
+        if (title is not null && screen.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) is { } entry) entry.IsOpen = true;
         OpenList = screen;
     }
 

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Sidecar.Core.Config;
 
 /// <summary>A stretch of using Sidecar with one playthrough, in local time. It belongs to the day it started.</summary>
@@ -8,7 +10,7 @@ public sealed record PlaySession(DateTime Start, DateTime End, bool Written = fa
     /// <summary>A pause this long ends a session.</summary>
     public static readonly TimeSpan Gap = TimeSpan.FromHours(4);
 
-    public DateOnly Day => DateOnly.FromDateTime(Start);
+    [JsonIgnore] public DateOnly Day => DateOnly.FromDateTime(Start);
 
     /// <summary>Still going. A clock set back counts as going too, rather than ending every session.</summary>
     public bool IsOn(DateTime now) => now - End < Gap;

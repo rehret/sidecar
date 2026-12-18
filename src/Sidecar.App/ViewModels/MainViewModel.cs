@@ -14,17 +14,28 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly SettingsStore settingsStore;
     private readonly AppLauncher launcher;
 
-    public MainViewModel(SettingsStore settingsStore, AppLauncher launcher)
+    public MainViewModel(SettingsStore settingsStore, AppLauncher launcher, Func<DateTime>? clock = null)
     {
+        clock ??= () => DateTime.Now;
         this.settingsStore = settingsStore;
         this.launcher = launcher;
         Notes = new NotesViewModel(msg => StatusMessage = msg);
-        Lists = new ListsViewModel(msg => StatusMessage = msg, OpenLink);
+        Lists = new ListsViewModel(msg => StatusMessage = msg, OpenLink, clock: clock);
+        Plays = new PlaySessions(clock);
+        Home = new HomeViewModel(this, Plays, clock);
+        Notes.Used += () => Used();
+        Lists.Changed += () => Used();
+        Lists.Reloaded += () => { if (ShowsHome) Home.Refresh(); };
         Lists.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(ListsViewModel.IsListOpen)) return;
-            OnPropertyChanged(nameof(ShowsPage));
-            OnPropertyChanged(nameof(ShowsPageBar));
+            if (Lists.IsListOpen)
+            {
+                atHome = false;
+                Used();
+            }
+            else if (SelectedPage is null) atHome = true;   // there's no page behind the list to come back to
+            CenterChanged();
         };
         Reload();
     }
@@ -34,6 +45,8 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<AppButtonViewModel> Apps { get; } = [];
     public NotesViewModel Notes { get; }
     public ListsViewModel Lists { get; }
+    public HomeViewModel Home { get; }
+    public PlaySessions Plays { get; }
 
     private IDialogs? dialogs;
     public IDialogs? Dialogs { get => dialogs; set => dialogs = Notes.Dialogs = Lists.Dialogs = value; }
@@ -49,13 +62,81 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasPages => Pages.Count > 0;
     public bool HasApps => Apps.Count > 0;
 
-    /// <summary>The center shows a page, rather than a list.</summary>
-    public bool ShowsPage => !Lists.IsListOpen;
-    public bool ShowsPageBar => ShowsPage && HasPages;
+    private bool atHome = true;
+
+    /// <summary>The center shows the game's home, a list, or a page.</summary>
+    public bool ShowsHome => atHome && HasGame && !Lists.IsListOpen;
+    public bool ShowsPage => !ShowsHome && !Lists.IsListOpen;
+    public bool ShowsPageBar => ShowsPage && SelectedPage is not null;
+
+    private void CenterChanged()
+    {
+        foreach (var name in new[] { nameof(ShowsHome), nameof(ShowsPage), nameof(ShowsPageBar), nameof(PagesHint) }) OnPropertyChanged(name);
+    }
+
+    /// <summary>Goes to the game's home. Pages that were opened stay loaded.</summary>
+    [RelayCommand]
+    public void GoHome()
+    {
+        atHome = true;
+        Lists.OpenList = null;
+        Home.Refresh();
+        CenterChanged();
+    }
+
+    /// <summary>Shows the page that's selected, from home or a list.</summary>
+    public void ShowPage()
+    {
+        if (SelectedPage is not { } page) return;
+        atHome = false;
+        Lists.OpenList = null;
+        CenterChanged();
+        Used(page);
+    }
+
+    public void OpenPage(PageViewModel page)
+    {
+        if (SelectedPage == page) ShowPage(); else SelectedPage = page;
+    }
+
+    /// <summary>Opens an address in the game's page it was reached from, if that's still there, else where list links open.</summary>
+    public void OpenAddress(string? title, string address)
+    {
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var url)) return;
+        var listed = Pages.Where(p => !p.IsLinked).ToList();
+        if ((listed.FirstOrDefault(p => p.Title == title && p.Url.Host == url.Host) ?? listed.FirstOrDefault(p => p.Url == url)) is not { } page)
+        {
+            OpenLink(new ListLink(title, address));
+            return;
+        }
+        page.OpenAt(url);
+        OpenPage(page);
+    }
+
+    /// <summary>Raised when a note should come into view beside home.</summary>
+    public event Action? SideWanted;
+
+    public void OpenNote(NoteItem note)
+    {
+        Notes.SelectedNote = note;
+        SideWanted?.Invoke();
+        Used();
+    }
+
+    /// <summary>Notes that the game is being played: something other than home was opened or changed.</summary>
+    private void Used(PageViewModel? page = null)
+    {
+        if (Lists.Key is { } key && Plays.Used(key, page?.Title, page?.Current.AbsoluteUri) && ShowsHome) Home.Refresh();
+    }
+
+    private void OnPageMoved(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PageViewModel.Current) && ShowsPage && SelectedPage is { } page && page == sender) Used(page);
+    }
     public string WindowTitle => SelectedGame is null ? "Sidecar" : $"{SelectedGame.DisplayName} - Sidecar";
 
     /// <summary>What to say where the pages would be, when there are none to show.</summary>
-    public string? PagesHint => HasPages || HasNoGames ? null
+    public string? PagesHint => HasPages || HasNoGames || ShowsHome ? null
         : SelectedGame is null ? "Pick a game to get started."
         : SelectedGame.Config is null ? "This game's settings couldn't be read."
         : "No pages for this game yet. Add one with + in the sidebar.";
@@ -95,6 +176,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void ShowGame(GameEntry? game, bool launchAutostart)
     {
+        if (!string.Equals(game?.FolderPath, shownFolder, StringComparison.OrdinalIgnoreCase)) atHome = true;
         GameProblems = game is { Problems.Count: > 0 } ? string.Join("\n", game.Problems) : null;
         Notes.Show(game);
         Lists.Show(game);
@@ -109,6 +191,9 @@ public sealed partial class MainViewModel : ObservableObject
             else if (StatusMessage == failed.StartError) StatusMessage = null;
         }
         foreach (var name in new[] { nameof(HasPages), nameof(ShowsPageBar), nameof(PagesHint), nameof(HasGame), nameof(HasApps), nameof(WindowTitle) }) OnPropertyChanged(name);
+        if (SelectedPage is null && !Lists.IsListOpen) atHome = true;
+        CenterChanged();
+        if (ShowsHome) Home.Refresh();
         if (launchAutostart && game?.Config is { } config) _ = LaunchAutostartAsync(config);
     }
 
@@ -128,8 +213,9 @@ public sealed partial class MainViewModel : ObservableObject
             Pages.Clear();
             linked = null;
         }
+        // No page is opened until it's asked for, so a game starts with none selected.
+        var selected = string.Equals(game?.FolderPath, shownFolder, StringComparison.OrdinalIgnoreCase) ? SelectedPage : null;
         shownFolder = game?.FolderPath;
-        var selected = SelectedPage;
         var place = selected is null ? 0 : Pages.IndexOf(selected);
         var old = Pages.Where(p => p != linked).ToList();
         var listed = game?.Config?.Pages.Where(p => GameLibrary.IsWebUrl(p.Url)).ToList() ?? [];
@@ -152,15 +238,20 @@ public sealed partial class MainViewModel : ObservableObject
             if (at < 0) Pages.Insert(i, wanted[i]);
             else if (at != i) Pages.Move(at, i);
         }
-        SelectedPage = selected is not null && Pages.Contains(selected) ? selected
+        SelectedPage = selected is null ? null : Pages.Contains(selected) ? selected
             : Pages.ElementAtOrDefault(Math.Clamp(place, 0, Math.Max(0, Pages.Count - 1)));
     }
 
     private bool showingPages;
     private PageViewModel? linked;
 
-    /// <summary>Picking a page leaves the list that was open.</summary>
-    partial void OnSelectedPageChanged(PageViewModel? value) { if (!showingPages && value is not null) Lists.OpenList = null; }
+    /// <summary>Picking a page leaves home, or the list that was open.</summary>
+    partial void OnSelectedPageChanged(PageViewModel? oldValue, PageViewModel? newValue)
+    {
+        if (oldValue is not null) oldValue.PropertyChanged -= OnPageMoved;
+        if (newValue is not null) newValue.PropertyChanged += OnPageMoved;
+        if (!showingPages) ShowPage();
+    }
 
     /// <summary>Opens a list's link. They all share one page, so following links doesn't pile up tabs.</summary>
     private void OpenLink(ListLink link)
@@ -169,8 +260,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (linked is null) Pages.Add(linked = new PageViewModel(link.Title ?? "", url) { IsLinked = true });
         else linked.GoTo(link.Title, url);
         PagesChanged();
-        SelectedPage = linked;
-        Lists.OpenList = null;   // also when the linked page was selected already
+        OpenPage(linked);
     }
 
     /// <summary>Closes the page that list links open in.</summary>
@@ -183,9 +273,10 @@ public sealed partial class MainViewModel : ObservableObject
         {
             Pages.Remove(linked);
             linked = null;
-            if (wasSelected) SelectedPage = Pages.FirstOrDefault();
+            if (wasSelected) SelectedPage = null;
         }
         finally { showingPages = false; }
+        if (wasSelected && !Lists.IsListOpen) GoHome();
         PagesChanged();
     }
 
@@ -212,7 +303,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task AddPage()
     {
         var before = Pages.ToList();
-        var here = SelectedPage?.Current;
+        var here = ShowsPage ? SelectedPage?.Current : null;
         var start = here is null || Pages.Any(p => !p.IsLinked && p.Url.AbsoluteUri == here.AbsoluteUri) ? null : new PageConfig { Url = here.ToString() };
         await Change(s => s.AddPageCommand.ExecuteAsync(start));
         if (Pages.Except(before).FirstOrDefault() is { } added) SelectedPage = added;
@@ -263,13 +354,24 @@ public sealed partial class MainViewModel : ObservableObject
 
     public Task RemoveApp(AppButtonViewModel app) => Change(s => RowFor(s, app) is { } a ? s.RemoveAppCommand.ExecuteAsync(a) : Task.CompletedTask);
 
-    private async Task LaunchAutostartAsync(GameConfig config)
+    private Task LaunchAutostartAsync(GameConfig config) => LaunchAsync(onError => launcher.LaunchAutostart(config, onError));
+
+    /// <summary>Starts the game's apps that aren't running.</summary>
+    public async Task LaunchAllAsync()
+    {
+        var apps = Apps.Select(a => a.App).ToList();
+        if (await LaunchAsync(onError => launcher.LaunchMissing(apps, onError))) StatusMessage = "Your apps are running already.";
+    }
+
+    /// <summary>True when there was nothing to start.</summary>
+    private async Task<bool> LaunchAsync(Func<Action<AppConfig, Exception>, IReadOnlyList<AppConfig>> launch)
     {
         var errors = new List<string>();
         // Listing processes takes a moment; keep it off the UI thread.
-        var launched = await Task.Run(() => launcher.LaunchAutostart(config, (app, e) => errors.Add($"Couldn't start {app.Name}: {e.Message}")));
+        var launched = await Task.Run(() => launch((app, e) => errors.Add($"Couldn't start {app.Name}: {e.Message}")));
         if (errors.Count > 0) StatusMessage = string.Join("  ", errors);
         foreach (var app in Apps.Where(a => launched.Contains(a.App))) app.ShowStarted();
+        return launched.Count + errors.Count == 0;
     }
 
     private void LaunchApp(AppButtonViewModel button)
@@ -307,6 +409,14 @@ public sealed partial class PageViewModel(string name, Uri url, PageConfig? sour
     {
         Title = string.IsNullOrWhiteSpace(name) ? target.Host : name;
         Url = target;
+        OpenAt(target);
+    }
+
+    /// <summary>Goes somewhere else than the page's own address, also before it has been opened.</summary>
+    public void OpenAt(Uri target)
+    {
+        if (Current == target) return;
+        Current = target;
         Going?.Invoke(target);
     }
 

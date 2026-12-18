@@ -11,7 +11,7 @@ using Sidecar.Core.Config;
 namespace Sidecar.App.Controls;
 
 /// <summary>
-/// Holds one NativeWebView per page and shows only the selected one. All views stay in the
+/// Holds one NativeWebView per page that was opened and shows only the selected one. They stay in the
 /// visual tree, so switching tabs never tears a page down and reloads it.
 /// </summary>
 public sealed class PageHost : Panel
@@ -39,7 +39,7 @@ public sealed class PageHost : Panel
             if (change.NewValue is INotifyCollectionChanged newList) newList.CollectionChanged += OnPagesChanged;
             Sync();
         }
-        else if (change.Property == SelectedPageProperty) UpdateVisibility();
+        else if (change.Property == SelectedPageProperty || change.Property == IsVisibleProperty) ShowSelected();
     }
 
     private void OnPagesChanged(object? sender, NotifyCollectionChangedEventArgs e) => Sync();
@@ -52,9 +52,15 @@ public sealed class PageHost : Panel
             Children.Remove(views[gone]);
             views.Remove(gone);
         }
-        foreach (var page in wanted.Where(p => !views.ContainsKey(p)))
+        ShowSelected();
+    }
+
+    /// <summary>A page loads when it's first in view, not before.</summary>
+    private void ShowSelected()
+    {
+        if (IsVisible && SelectedPage is { } page && !views.ContainsKey(page) && Pages?.Contains(page) == true)
         {
-            var view = CreateView(page.Url);
+            var view = CreateView(page.Current);
             view.Background = Brushes.White;   // what browsers put behind a page that sets no color of its own
             page.Going += uri => { if (views.TryGetValue(page, out var open) && open == view) open.Navigate(uri); };
             view.NavigationStarted += (_, _) => Track(page, view);
@@ -62,12 +68,7 @@ public sealed class PageHost : Panel
             views[page] = view;
             Children.Add(view);
         }
-        UpdateVisibility();
-    }
-
-    private void UpdateVisibility()
-    {
-        foreach (var (page, view) in views) view.IsVisible = ReferenceEquals(page, SelectedPage);
+        foreach (var (open, view) in views) view.IsVisible = ReferenceEquals(open, SelectedPage);
     }
 
     private NativeWebView? Current => SelectedPage is { } page && views.TryGetValue(page, out var view) ? view : null;

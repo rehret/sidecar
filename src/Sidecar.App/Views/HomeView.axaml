@@ -1,0 +1,207 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Sidecar.App.ViewModels"
+             xmlns:v="using:Sidecar.App.Views"
+             xmlns:c="using:Sidecar.App.Controls"
+             x:Class="Sidecar.App.Views.HomeView"
+             x:DataType="vm:MainViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.section">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style Selector="Button.tile">
+      <Setter Property="Width" Value="172" />
+      <Setter Property="Height" Value="98" />
+      <Setter Property="Margin" Value="0,0,10,10" />
+      <Setter Property="Padding" Value="12" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.tile:not(.accent):not(.quiet):not(:pointerover) /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <UserControl.Resources>
+    <DataTemplate x:Key="Entry" x:DataType="vm:JournalRowViewModel">
+      <DockPanel Margin="0,0,0,8">
+        <TextBlock DockPanel.Dock="Left" Classes="hint" Width="92" Text="{Binding Day}" Margin="0,1,10,0" VerticalAlignment="Top" />
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="quiet small" VerticalAlignment="Top" ToolTip.Tip="Change this entry" AutomationProperties.Name="Journal entry actions">
+            <Path Classes="icon dots" Data="{StaticResource IconMore}" />
+            <Button.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
+                <MenuItem Header="Delete" Command="{Binding DeleteCommand}" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+          <StackPanel Spacing="2">
+            <SelectableTextBlock Text="{Binding Happened}" TextWrapping="Wrap" IsVisible="{Binding HasHappened}" />
+            <SelectableTextBlock Text="{Binding NextLine}" TextWrapping="Wrap" IsVisible="{Binding HasNext}" Foreground="{DynamicResource MutedBrush}" />
+          </StackPanel>
+        </DockPanel>
+      </DockPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+  <ScrollViewer Background="{DynamicResource FrameBrush}">
+    <StackPanel x:Name="Sheet" Margin="32,22,32,32" MaxWidth="1100">
+      <StackPanel Margin="0,0,0,20" Spacing="2">
+        <TextBlock Text="{Binding Home.Title}" FontSize="26" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+        <TextBlock Classes="hint" FontSize="13" Text="{Binding Home.Played}" IsVisible="{Binding Home.Played, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
+      <Border Classes="warning" CornerRadius="8" Padding="14,10" Margin="0,0,0,14" IsVisible="{Binding Home.Problems, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <SelectableTextBlock Text="{Binding Home.Problems}" TextWrapping="Wrap" />
+      </Border>
+      <Border Padding="10,2,2,2" CornerRadius="6" Margin="0,0,0,14" Background="{DynamicResource HoverBrush}" IsVisible="{Binding Home.Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding Home.ClearNoticeCommand}" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss">
+              <Path Classes="icon" Data="{StaticResource IconClose}" />
+            </Button>
+            <Button DockPanel.Dock="Right" Classes="quiet" Content="Undo" Command="{Binding Home.UndoCommand}" />
+            <TextBlock Text="{Binding Home.Notice}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </DockPanel>
+        </Border>
+      <Border Padding="10,2,2,2" CornerRadius="6" Margin="0,0,0,14" Background="{DynamicResource HoverBrush}" IsVisible="{Binding Lists.Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding Lists.ClearNoticeCommand}" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss">
+              <Path Classes="icon" Data="{StaticResource IconClose}" />
+            </Button>
+            <Button DockPanel.Dock="Right" Classes="quiet" Content="Undo" Command="{Binding Lists.UndoCommand}" IsVisible="{Binding Lists.CanUndo}" />
+            <TextBlock Text="{Binding Lists.Notice}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </DockPanel>
+        </Border>
+
+      <Grid x:Name="Top" ColumnDefinitions="1.75*,*" RowDefinitions="Auto,Auto" ColumnSpacing="34" RowSpacing="22">
+        <StackPanel Spacing="12">
+          <StackPanel IsVisible="{Binding Home.HasLast}">
+            <TextBlock Classes="section" Text="Last time" />
+            <DockPanel DataContext="{Binding Home.Latest}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" x:DataType="vm:JournalRowViewModel">
+              <Button DockPanel.Dock="Right" Classes="quiet small" VerticalAlignment="Top" ToolTip.Tip="Change this entry" AutomationProperties.Name="Journal entry actions">
+            <Path Classes="icon dots" Data="{StaticResource IconMore}" />
+            <Button.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
+                <MenuItem Header="Delete" Command="{Binding DeleteCommand}" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+              <SelectableTextBlock Text="{Binding Happened}" IsVisible="{Binding HasHappened}" FontSize="18" LineHeight="27" TextWrapping="Wrap" MaxWidth="620" HorizontalAlignment="Left" />
+            </DockPanel>
+            <SelectableTextBlock Text="{Binding Home.Recap}" IsVisible="{Binding Home.Recap, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="18" LineHeight="27" TextWrapping="Wrap" MaxWidth="620" HorizontalAlignment="Left" />
+          </StackPanel>
+          <Border Classes="card" Padding="14,10" IsVisible="{Binding Home.HasNextCard}">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Classes="accent" Command="{Binding Home.OpenLastPageCommand}" MaxWidth="240" Margin="12,0,0,0" IsVisible="{Binding Home.LastPage, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <TextBlock Text="{Binding Home.LastPage}" TextTrimming="CharacterEllipsis" />
+              </Button>
+              <Panel VerticalAlignment="Center">
+                <StackPanel IsVisible="{Binding Home.Latest.HasNext, FallbackValue=False}">
+                  <TextBlock Text="Next" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+                  <SelectableTextBlock Text="{Binding Home.Latest.Next}" TextWrapping="Wrap" />
+                </StackPanel>
+                <TextBlock Classes="hint" Text="Where you left off" IsVisible="{Binding !Home.Latest.HasNext, FallbackValue=True}" />
+              </Panel>
+            </DockPanel>
+          </Border>
+          <StackPanel IsVisible="{Binding Home.ShowsLastBox}">
+            <TextBlock Classes="section" Text="Anything to add about last time?" />
+            <v:JournalBox DataContext="{Binding Home.LastBox}" />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel x:Name="GoalsPart" Grid.Column="1" IsVisible="{Binding Home.HasGoals}">
+          <TextBlock Classes="section" Text="Closest to done" />
+          <ItemsControl ItemsSource="{Binding Home.Goals}" Margin="-8,0">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:GoalViewModel">
+                <Button Classes="quiet row" Command="{Binding OpenCommand}" Padding="8,6" AutomationProperties.Name="{Binding Title}" ToolTip.Tip="{Binding Detail}">
+                  <DockPanel>
+                    <c:ProgressRing DockPanel.Dock="Left" Width="30" Height="30" Margin="0,0,12,0" Value="{Binding Share}" Track="{DynamicResource StrongLineBrush}" Fill="{DynamicResource AccentBrush}" />
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="hint" Text="{Binding Detail}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </DockPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Grid>
+
+      <StackPanel Margin="0,28,0,0" IsVisible="{Binding Home.HasTiles}">
+        <TextBlock Classes="section" Text="Jump back in" />
+        <ItemsControl ItemsSource="{Binding Home.Tiles}" Margin="0,0,-10,0">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:TileViewModel">
+              <Button Classes="tile" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Title}" ToolTip.Tip="{Binding Title}">
+                <DockPanel>
+                  <Border DockPanel.Dock="Top" Width="26" Height="26" CornerRadius="6" HorizontalAlignment="Left" Background="{Binding Color}">
+                    <Panel>
+                      <TextBlock Text="{Binding Letter}" IsVisible="{Binding IsPage}" Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      <Path Classes="icon" Data="{StaticResource IconNotes}" Stroke="White" IsVisible="{Binding IsNote}" HorizontalAlignment="Center" />
+                      <Path Classes="icon" Data="{StaticResource IconPlay}" Stroke="White" IsVisible="{Binding IsApps}" HorizontalAlignment="Center" />
+                    </Panel>
+                  </Border>
+                  <StackPanel VerticalAlignment="Bottom">
+                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="hint" Text="{Binding Detail}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DockPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+      <TextBlock Classes="hint" FontSize="13" Margin="0,24,0,0" IsVisible="{Binding Home.IsNew}"
+                 Text="Nothing set up for this game yet. Add a page or a list with + in the sidebar, and they'll show up here." />
+
+      <Grid x:Name="Low" Margin="0,20,0,0" ColumnDefinitions="1.75*,*" RowDefinitions="Auto,Auto" ColumnSpacing="34" RowSpacing="22">
+        <StackPanel Spacing="20">
+          <StackPanel IsVisible="{Binding Home.HasEarlier}">
+            <TextBlock Classes="section" Text="{Binding Home.EarlierHeading}" />
+            <ItemsControl ItemsSource="{Binding Home.Earlier}" ItemTemplate="{StaticResource Entry}" />
+            <Button Classes="quiet" Margin="-8,0,0,0" Content="Show all" Command="{Binding Home.ShowAllEarlierCommand}" IsVisible="{Binding Home.HasMoreEarlier}" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding Home.HasPeople}">
+            <TextBlock Classes="section" Text="People" />
+            <ItemsControl ItemsSource="{Binding Home.People}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PersonViewModel">
+                  <ToggleButton IsChecked="{Binding IsShown, Mode=OneWay}" Command="{Binding ToggleCommand}" Content="{Binding Name}" Padding="10,4" Margin="0,0,6,6" CornerRadius="12" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <ItemsControl ItemsSource="{Binding Home.PersonLines}" ItemTemplate="{StaticResource Entry}" Margin="0,6,0,0" />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel x:Name="LowSide" Grid.Column="1" Spacing="20">
+          <StackPanel IsVisible="{Binding Home.HasLately}">
+            <TextBlock Classes="section" Text="Finished lately" />
+            <ItemsControl ItemsSource="{Binding Home.Lately}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:LatelyRow">
+                  <DockPanel Margin="0,2">
+                    <TextBlock DockPanel.Dock="Left" Text="✓" Foreground="{DynamicResource AccentBrush}" Margin="0,0,8,0" />
+                    <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding Day}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  </DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          <StackPanel IsVisible="{Binding Home.ShowsNowBox}">
+            <TextBlock Classes="section" Text="Stopping for now?" />
+            <v:JournalBox DataContext="{Binding Home.NowBox}" />
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -346,7 +346,8 @@ public sealed class ListsViewModelTests : IDisposable
         Assert.Same(linked, main.SelectedPage);
         Assert.Equal(["A", "B", "l.example"], main.Pages.Select(p => p.Title));
         main.CloseLinked();
-        Assert.Equal("A", main.SelectedPage!.Title);
+        Assert.Null(main.SelectedPage);
+        Assert.True(main.ShowsHome);
         Lists.Open(new ListLink(null, "https://l.example/3"));
         main.SelectedGame = main.Games[1];
         Assert.Equal(2, main.Pages.Count);

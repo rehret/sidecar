@@ -24,6 +24,7 @@ public partial class App : Application
             var viewModel = new MainViewModel(store, AppLauncher.ForThisMachine());
             var layoutPath = WindowLayout.PathFor(store);
             viewModel.Lists.Chosen = WindowLayout.Load(layoutPath).Playthroughs ?? new Dictionary<string, string>();
+            viewModel.Plays.Records = WindowLayout.Load(layoutPath).Sessions ?? new Dictionary<string, PlayRecord>();
             // Asking for a game is a pick, so its apps start. Coming back to the last one isn't.
             if (Option(args, "--game") is { } game) viewModel.Reload(selectFolder: game);
             else if (WindowLayout.Load(layoutPath).LastGame is { } last) viewModel.Reload(selectFolder: last, launchAutostart: false);

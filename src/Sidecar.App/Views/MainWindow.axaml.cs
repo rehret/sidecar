@@ -28,6 +28,8 @@ public partial class MainWindow : Window
     private readonly string? layoutPath;
     private WindowLayout layout;
     private double drawnNotesWidth;
+    private bool sideAtHome;   // home has the window to itself unless asked, whatever pages and lists do
+    private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromSeconds(20) };
 
     public MainWindow() : this(null) { }
 
@@ -55,18 +57,39 @@ public partial class MainWindow : Window
         {
             ViewModel.Notes.Dispose();
             ViewModel.Lists.Dispose();
+            saveTimer.Stop();
             SaveLayout();
         };
+        // It can have been open since the last time, so "today" and what counts as last time may have moved on.
+        Activated += (_, _) => { if (DataContext is MainViewModel { ShowsHome: true } vm) vm.Home.Refresh(); };
         DataContextChanged += (_, _) =>
         {
             if (DataContext is not MainViewModel vm) return;
             vm.Lists.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ListsViewModel.HasPanel)) ApplyLayout(); };
             vm.Notes.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(NotesViewModel.HasGame)) ApplyLayout(); };
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName != nameof(MainViewModel.ShowsHome) || vm.ShowsHome == wasHome) return;
+                wasHome = vm.ShowsHome;
+                sideAtHome = false;
+                ApplyLayout();
+            };
+            vm.SideWanted += () =>
+            {
+                if (vm.ShowsHome) sideAtHome = true; else layout = layout with { NotesOpen = true };
+                ApplyLayout();
+            };
+            // Sessions are saved as they go: a crash shouldn't lose when the game was last played.
+            vm.Plays.Changed += now => { if (now) SaveLayout(); else if (!saveTimer.IsEnabled) saveTimer.Start(); };
+            saveTimer.Tick += (_, _) => { saveTimer.Stop(); SaveLayout(); };
+            wasHome = vm.ShowsHome;
             ApplyLayout();
         };
     }
 
+    private bool wasHome;
     private MainViewModel ViewModel => (MainViewModel)DataContext!;
+    private bool SideOpen => (DataContext as MainViewModel)?.ShowsHome == true ? sideAtHome : layout.NotesOpen;
 
     private ColumnDefinition NotesColumn => Columns.ColumnDefinitions[3];
 
@@ -74,7 +97,7 @@ public partial class MainWindow : Window
     private void ApplyLayout()
     {
         KeepNotesWidth();
-        var notes = layout.NotesOpen && (DataContext as MainViewModel)?.Notes.HasGame == true;
+        var notes = SideOpen && (DataContext as MainViewModel)?.Notes.HasGame == true;
         Columns.ColumnDefinitions[0].Width = new GridLength(layout.SidebarOpen ? WindowLayout.SidebarWidth : 0);
         Columns.ColumnDefinitions[1].MinWidth = WindowLayout.MinPageWidth;
         Columns.ColumnDefinitions[2].Width = new GridLength(notes ? WindowLayout.SplitterWidth : 0);
@@ -92,7 +115,7 @@ public partial class MainWindow : Window
         Tracker.HeaderRoom = WindowButtonsWidth;
         NotesPart.HeaderRoom = tracker ? 6 : WindowButtonsWidth;
         Label(SidebarToggle, layout.SidebarOpen ? "Hide sidebar" : "Show sidebar");
-        Label(NotesToggle, layout.NotesOpen ? "Hide the right side" : "Show the right side");
+        Label(NotesToggle, SideOpen ? "Hide the right side" : "Show the right side");
     }
 
     private static void Label(Button button, string text)
@@ -126,7 +149,7 @@ public partial class MainWindow : Window
     {
         if (layoutPath is null) return;
         KeepNotesWidth();
-        layout = layout with { Playthroughs = ViewModel.Lists.Chosen };
+        layout = layout with { Playthroughs = ViewModel.Lists.Chosen, Sessions = ViewModel.Plays.Records };
         layout = layout with { LastGame = ViewModel.SelectedGame?.FolderName ?? (ViewModel.HasGames ? null : layout.LastGame) };
         layout.Save(layoutPath);
     }
@@ -140,7 +163,7 @@ public partial class MainWindow : Window
     private void OnNotesToggle(object? sender, RoutedEventArgs e)
     {
         KeepNotesWidth();
-        layout = layout with { NotesOpen = !layout.NotesOpen };
+        if (ViewModel.ShowsHome) sideAtHome = !sideAtHome; else layout = layout with { NotesOpen = !layout.NotesOpen };
         ApplyLayout();
     }
 
@@ -163,7 +186,10 @@ public partial class MainWindow : Window
         ViewModel.Lists.Detach();
         var settings = new SettingsViewModel(ViewModel.SettingsStore, current);
         await new SettingsWindow { DataContext = settings }.ShowDialog(this);
+        ViewModel.Plays.Renamed(settings.FinalFolder);
+        ViewModel.Lists.Chosen = ViewModel.Lists.Chosen.GroupBy(c => settings.FinalFolder(c.Key)!).ToDictionary(g => g.Key, g => g.Last().Value);
         ViewModel.Reload(selectFolder: settings.FinalFolder(current ?? settings.AddedFolder), launchAutostart: false);
+        SaveLayout();
     }
 
     private static T? ItemOf<T>(object? sender) where T : class => (sender as Control)?.DataContext as T;
@@ -171,13 +197,13 @@ public partial class MainWindow : Window
     /// <summary>A click on the page that's already selected changes no selection, but still means: show it.</summary>
     private void OnPageTapped(object? sender, TappedEventArgs e)
     {
-        if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not null) ViewModel.Lists.OpenList = null;
+        if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not null) ViewModel.ShowPage();
     }
 
     private void OnPageKey(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || !ViewModel.Lists.IsListOpen) return;
-        ViewModel.Lists.OpenList = null;
+        if (e.Key != Key.Enter || ViewModel.ShowsPage || ViewModel.SelectedPage is null) return;
+        ViewModel.ShowPage();
         e.Handled = true;
     }
 

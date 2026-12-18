@@ -22,6 +22,8 @@ public interface IDialogs
     Task<ListLink?> EditLink(string to, ListLink? link = null);
     /// <summary>Asks which entries become needs of one goal. Goals are the entries there are already.</summary>
     Task<GroupChoice?> GroupEntries(IReadOnlyList<string> entries, IReadOnlyList<string> goals, string goal);
+    /// <summary>Asks for changes to a journal entry.</summary>
+    Task<(string Happened, string Next)?> EditJournal(string happened, string next);
     Task<string?> PickFolder(string title);
 }
 
@@ -82,6 +84,18 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
             if (ok) result = new GroupChoice(entries.Where((_, i) => ticks[i].IsChecked == true).ToList(), name.Text ?? "");
         });
         window.Opened += (_, _) => name.Focus();
+        await window.ShowDialog(owner);
+        return result;
+    }
+
+    public async Task<(string Happened, string Next)?> EditJournal(string happened, string next)
+    {
+        TextBox Box(string text, int lines) => new() { Text = text, AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Height = lines * 22, MaxWidth = 440 };
+        var (first, second) = (Box(happened, 6), Box(next, 3));
+        (string, string)? result = null;
+        var window = Build("Edit entry", "What happened, and what was next.", Form(("Happened", first), ("Next", second)), [("OK", true), ("Cancel", false)],
+            ok => { if (ok) result = (first.Text ?? "", second.Text ?? ""); });
+        window.Opened += (_, _) => { first.Focus(); first.CaretIndex = happened.Length; };
         await window.ShowDialog(owner);
         return result;
     }
