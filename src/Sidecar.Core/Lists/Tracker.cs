@@ -38,7 +38,7 @@ public sealed class Tracker
 
     /// <summary>In the last stage, or ticked in a list without stages.</summary>
     public bool IsFinished(GameList list, ListEntry entry) =>
-        ProgressOf(list, entry) is { } p && (list.Stages.Count == 0 ? p.Done : StageOf(list, entry) == list.Stages.Count - 1 && list.Stages.Count > 1);
+        ProgressOf(list, entry) is { } p && (list.Stages.Count == 0 ? p.Done : StageOf(list, entry) == list.Stages.Count - 1);
 
     public IEnumerable<(GameList List, ListEntry Entry)> Unfinished() =>
         Lists.SelectMany(l => l.Entries.Where(e => !IsFinished(l, e)).Select(e => (l, e)));
@@ -66,8 +66,20 @@ public sealed class Tracker
         }).ToList();
     }
 
+    /// <summary>Names that some entries keep and others use up. They count as used up until that's settled.</summary>
+    public IReadOnlyList<string> Disagreements() =>
+        AllNeeds().Where(n => !n.UsedUp && usedUp.Contains(Names.Key(n.Name))).Select(n => n.Name).DistinctBy(Names.Key).ToList();
+
+    /// <summary>Things had that nothing in this playthrough needs, perhaps renamed outside Sidecar.</summary>
+    public IReadOnlyList<string> UnneededHave()
+    {
+        if (Lists.Any(l => !l.Readable)) return [];   // they may be needed there
+        var needed = AllNeeds().Select(n => Names.Key(n.Name)).ToHashSet();
+        return State.Held.Where(n => !needed.Contains(Names.Key(n))).ToList();
+    }
+
     /// <summary>Progress recorded for a list's entries that aren't in it anymore, perhaps renamed outside Sidecar.</summary>
-    public IReadOnlyList<EntryProgress> Leftovers(GameList list) =>
+    public IReadOnlyList<EntryProgress> Leftovers(GameList list) => !list.Readable ? [] :
         State.Entries.Where(p => string.Equals(p.List, list.File, StringComparison.OrdinalIgnoreCase)
             && !list.Entries.Any(e => Names.Same(e.Title, p.Title))).ToList();
 }

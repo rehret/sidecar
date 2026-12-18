@@ -85,12 +85,78 @@ public sealed class ListTests : IDisposable
         var editor = Editor();
         editor.SetState(List(), "Long", "Farming", false);
         Assert.Equal(1, Track().StageOf(List(), List().Entries[0]));
-        editor.SetState(List(), "Long", "Done", true);
+        editor.SetState(List(), "Long", "Done", false);
         Assert.Equal("Boss", Assert.Single(Track().Unfinished()).Entry.Title);
         Assert.Equal("steady  AIM 0/1, Alloy 0/5, Rank 0/12", Show(Track().Needs()));
         // Without stages, the same entry is still done.
         editor.SetStages(List(), []);
         Assert.Equal("Boss", Assert.Single(Track().Unfinished()).Entry.Title);
+    }
+
+    [Fact]
+    public void Finishing_spends_only_what_is_used_up_and_undo_gives_it_back()
+    {
+        Write("lists/builds.yaml", Builds);
+        var editor = Editor();
+        foreach (var (name, amount) in new[] { ("Steady Aim", 1), ("Alloy", 5), ("Rank", 8) }) editor.SetHave(name, amount);
+        editor.SetState(List(), "Long", "Farming", false);
+        var finished = editor.Finish(List(), "long");
+        Assert.Equal((1, 2, 8), (Track().Have("Steady Aim"), Track().Have("Alloy"), Track().Have("Rank")));
+        Assert.Equal("Boss", Assert.Single(Track().Unfinished()).Entry.Title);
+        Assert.Empty(editor.Finish(List(), "Long").Spent);       // a second time costs nothing
+        editor.SetHave("Alloy", 4);                              // found two more since
+        editor.Undo(finished);
+        Assert.Equal(7, Track().Have("Alloy"));
+        Assert.Equal(1, Track().StageOf(List(), List().Entries[0]));
+        editor.SetHave("Alloy", 1);                              // finished anyway, with too few
+        Assert.Equal(1, Assert.Single(editor.Finish(List(), "Long").Spent).Amount);
+        Assert.Equal(0, Track().Have("Alloy"));
+    }
+
+    [Fact]
+    public void Leftover_progress_can_be_given_to_an_entry_or_a_need()
+    {
+        Write("lists/builds.yaml", Builds);
+        Write("playthroughs/main/progress.yaml", "have:\n  - name: Aloy\n    amount: 4\nentries:\n  - list: builds\n    title: Lnog\n    stage: Farming\n");
+        var leftover = Assert.Single(Track().Leftovers(List()));
+        Assert.Equal(["Aloy"], Track().UnneededHave());
+        Editor().Reattach(List(), leftover, "Long");
+        Editor().ReattachHave("Aloy", "Alloy");
+        Assert.Empty(Track().Leftovers(List()));
+        Assert.Empty(Track().UnneededHave());
+        Assert.Equal((1, 4), (Track().StageOf(List(), List().Entries[0]), Track().Have("Alloy")));
+    }
+
+    [Fact]
+    public void A_need_renamed_in_one_entry_becomes_another_thing()
+    {
+        Write("lists/builds.yaml", Builds);
+        Editor().RenameNeedHere(List(), "Long", "Rank", "Standing");
+        Editor().RenameNeedHere(List(), "Long", "Steady Aim", "alloy 2");
+        Assert.Equal(["alloy 2", "Alloy", "Standing"], List().Entries[0].Needs.Select(n => n.Name));
+        Assert.Equal("Rank", List().Entries[1].Needs[2].Name);
+        Assert.Throws<ArgumentException>(() => Editor().RenameNeedHere(List(), "Long", "Standing", "ALLOY"));
+    }
+
+    [Fact]
+    public void Entries_that_disagree_about_a_kind_are_flagged_and_count_as_used_up()
+    {
+        Write("lists/a.yaml", "entries:\n  - title: A\n    needs:\n      - name: Ore\n        amount: 2\n        usedUp: true\n  - title: B\n    needs:\n      - Ore\n");
+        Assert.Equal(["Ore"], Track().Disagreements());
+        Assert.Equal("Ore 0/3", Show(Track().Needs()));
+        Editor().SetUsedUp("Ore", false);
+        Assert.Empty(Track().Disagreements());
+        Assert.Equal("Ore 0/2", Show(Track().Needs()));
+    }
+
+    [Fact]
+    public void One_stage_is_no_stages()
+    {
+        Write("lists/a.yaml", "stages: [Only]\nentries:\n  - title: A\n");
+        Assert.Empty(List().Stages);
+        Assert.Single(List().Problems);
+        Editor().Finish(List(), "A");
+        Assert.Empty(Track().Unfinished());
     }
 
     [Fact]

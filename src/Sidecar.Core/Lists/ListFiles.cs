@@ -70,6 +70,11 @@ public static class ListFiles
         }
         var stages = Items(root, "stages", "Stage", problems).Select(s => s.Node.Value?.Trim() ?? "").Where(s => s.Length > 0)
             .DistinctBy(Names.Key).ToList();
+        if (stages.Count == 1)
+        {
+            problems.Add("A list needs at least two stages, or none for plain ticks.");
+            stages.Clear();
+        }
         var listName = Text(root, "name");
         return new GameList(file, path, string.IsNullOrWhiteSpace(listName) ? file : listName.Trim(), shared, stages, entries, problems, readable);
     }
@@ -82,11 +87,14 @@ public static class ListFiles
         var problems = new List<string>();
         var root = Read(path, problems, out var readable);
         var have = new Dictionary<string, int>();
+        var held = new List<string>();
         foreach (var (item, label) in Items(root, "have", "Have", problems))
         {
             var name = item.Kind == YamlNodeKind.Scalar ? item.Value : Text(item, "name");
             if (string.IsNullOrWhiteSpace(name)) { problems.Add($"{label} has no name."); continue; }
             if (Amount(item, name, problems, out var broken) is var amount && broken) continue;
+            if (amount == 0) continue;
+            if (!have.ContainsKey(Names.Key(name))) held.Add(name.Trim());
             have[Names.Key(name)] = amount ?? 1;
         }
         var entries = new List<EntryProgress>();
@@ -97,7 +105,7 @@ public static class ListFiles
             entries.Add(new EntryProgress(list, title, Text(item, "stage"), Flag(item, "done")));
         }
         var name2 = Text(root, "name");
-        return new Progress(string.IsNullOrWhiteSpace(name2) ? fallback : name2.Trim(), have, entries, problems, readable);
+        return new Progress(string.IsNullOrWhiteSpace(name2) ? fallback : name2.Trim(), have, entries, problems, readable) { Held = held };
     }
 
     // ---- reading nodes ----

@@ -64,7 +64,8 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
 
     /// <summary>
     /// Sets the stages; none turns the list into plain ticks. When as many stages come back as there
-    /// were, one that differs in place was renamed, and entries in it follow.
+    /// were, one that differs in place was renamed, and entries in it follow. Finished entries stay
+    /// finished when the stages go.
     /// </summary>
     public void SetStages(GameList list, IReadOnlyList<string> stages)
     {
@@ -73,6 +74,10 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         var renamed = wanted.Count != list.Stages.Count ? []
             : list.Stages.Zip(wanted).Where(z => !Names.Same(z.First, z.Second)
                 && !wanted.Any(w => Names.Same(w, z.First)) && !list.Stages.Any(s => Names.Same(s, z.Second))).ToList();
+        if (wanted.Count == 0 && list.Stages.Count > 0)
+            foreach (var user in UsersOf(list))
+                foreach (var entry in ListFiles.LoadProgress(game, user).Entries.Where(e => string.Equals(e.List, list.File, StringComparison.OrdinalIgnoreCase) && e.Stage is not null && Names.Same(e.Stage, list.Stages[^1])).ToList())
+                    SetState(user, list.File, entry.Title, null, done: true);
         Edit(list, p => { if (wanted.Count == 0) p.Remove(["stages"]); else p.Set(["stages"], wanted); });
         foreach (var (from, to) in renamed)
             foreach (var other in UsersOf(list))
@@ -203,6 +208,22 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         return changed;
     }
 
+    /// <summary>Renames a need in one entry only, which makes it another thing: the new name's kind applies, and what's had stays with the old name.</summary>
+    public void RenameNeedHere(GameList list, string title, string name, string newName)
+    {
+        Require(newName, "A need has to have a name.");
+        newName = newName.Trim();
+        var kind = new Tracker(ListFiles.Lists(game, playthrough), NoProgress).IsUsedUp(newName);
+        Edit(list, p =>
+        {
+            if (!Names.Same(name, newName) && NeedIndex(p, Entry(p, title), newName) >= 0) throw new ArgumentException($"\"{title}\" already needs \"{newName}\".");
+            var path = NeedPath(p, title, name);
+            p.Set([.. path, "name"], newName);
+            if (kind == true) p.Set([.. path, "usedUp"], true);
+            else if (kind == false) p.Remove([.. path, "usedUp"]);
+        });
+    }
+
     private static bool Needs(GameList list, string name) => list.Entries.Any(e => e.Needs.Any(n => Names.Same(n.Name, name)));
 
     private int EveryNeed(string name, Action<YamlPatcher, object[]> change)
@@ -230,7 +251,9 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
 
     public void SetHave(string name, int amount) => SetHave(playthrough, name, amount);
 
-    private void SetHave(string user, string name, int amount) => EditProgress(user, p =>
+    private void SetHave(string user, string name, int amount) => EditProgress(user, p => PutHave(p, name, amount));
+
+    private static void PutHave(YamlPatcher p, string name, int amount)
     {
         var count = Count(p, "have");
         var found = -1;
@@ -245,18 +268,68 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         if (found < 0) p.Append(["have"], [new("name", name.Trim()), new("amount", amount == 1 ? null : amount)]);
         else if (amount > 1) p.Set(["have", FindHave(p, name), "amount"], amount);
         else p.Remove(["have", FindHave(p, name), "amount"]);
-    });
+    }
 
     private static int FindHave(YamlPatcher p, string name) => Find(p, ["have"], "name", name);
 
     /// <summary>Records where an entry stands. The first stage, not done, is what nothing recorded means.</summary>
     public void SetState(GameList list, string title, string? stage, bool done) => SetState(playthrough, list.File, title, stage, done);
 
-    private void SetState(string user, string list, string title, string? stage, bool done) => EditProgress(user, p =>
+    private void SetState(string user, string list, string title, string? stage, bool done) =>
+        EditProgress(user, p => PutState(p, list, title, stage, done));
+
+    private static void PutState(YamlPatcher p, string list, string title, string? stage, bool done)
     {
         for (var i = Count(p, "entries") - 1; i >= 0; i--) if (IsFor(p, i, list, title)) p.Remove(["entries", i]);
         if (stage is not null || done) p.Append(["entries"], [new("list", list), new("title", title.Trim()), new("stage", stage), new("done", done ? true : null)]);
+    }
+
+    /// <summary>Puts an entry in the last stage, or ticks it, and takes what it uses up off what's had. One write, so it's all or nothing.</summary>
+    public Finished Finish(GameList list, string title)
+    {
+        var track = new Tracker(ListFiles.Lists(game, playthrough), ListFiles.LoadProgress(game, playthrough));
+        var current = track.Lists.FirstOrDefault(l => string.Equals(l.Path, list.Path, StringComparison.OrdinalIgnoreCase));
+        if (current?.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) is not { } entry) throw new GameChangedException();
+        var spent = track.IsFinished(current, entry) ? []
+            : track.OwnNeeds(entry).Where(n => track.IsUsedUp(n.Name) == true)
+                .Select(n => (n.Name, Amount: Math.Min(n.Count, track.Have(n.Name)))).Where(n => n.Amount > 0).ToList();
+        var before = track.ProgressOf(current, entry);
+        EditProgress(playthrough, p =>
+        {
+            foreach (var (name, amount) in spent) PutHave(p, name, track.Have(name) - amount);
+            PutState(p, list.File, entry.Title, current.Stages.LastOrDefault(), done: current.Stages.Count == 0);
+        });
+        return new Finished(current, entry.Title, spent, before);
+    }
+
+    /// <summary>Gives back what finishing took. What was had or spent since still counts.</summary>
+    public void Undo(Finished finished)
+    {
+        var have = ListFiles.LoadProgress(game, playthrough).Have;
+        EditProgress(playthrough, p =>
+        {
+            foreach (var (name, amount) in finished.Spent) PutHave(p, name, have.GetValueOrDefault(Names.Key(name)) + amount);
+            PutState(p, finished.List.File, finished.Title, finished.Before?.Stage, finished.Before?.Done ?? false);
+        });
+    }
+
+    /// <summary>Gives progress that matched no entry to one that's in the list.</summary>
+    public void Reattach(GameList list, EntryProgress leftover, string title) => EditProgress(playthrough, p =>
+    {
+        PutState(p, list.File, leftover.Title, null, false);
+        PutState(p, list.File, title, leftover.Stage, leftover.Done);
     });
+
+    /// <summary>Gives something had that nothing needs to a need under another name.</summary>
+    public void ReattachHave(string name, string need)
+    {
+        var have = ListFiles.LoadProgress(game, playthrough).Have;
+        EditProgress(playthrough, p =>
+        {
+            PutHave(p, name, 0);
+            PutHave(p, need, Math.Max(have.GetValueOrDefault(Names.Key(name)), have.GetValueOrDefault(Names.Key(need))));
+        });
+    }
 
     /// <summary>Drops progress that matches no entry.</summary>
     public void ForgetEntry(GameList list, string title) => ForgetEntry(playthrough, list.File, title);
