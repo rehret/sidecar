@@ -30,7 +30,7 @@
           </DockPanel>
           <Button.Flyout>
             <Flyout Placement="BottomEdgeAlignedLeft" Opened="OnPickerOpened">
-              <DockPanel Width="320" KeyDown="OnPickerKeyDown">
+              <DockPanel x:Name="PickerContent" Width="320">
                 <TextBox x:Name="NoteFilter" DockPanel.Dock="Top" Text="{Binding Picker.Filter}" PlaceholderText="Find a note" Margin="0,0,0,8" />
                 <TextBlock DockPanel.Dock="Top" Classes="hint" Text="No notes match." Margin="10,4" IsVisible="{Binding Picker.NoMatches}" />
                 <ListBox x:Name="NoteMatches" MaxHeight="380" ItemsSource="{Binding Picker.Matches}" SelectedItem="{Binding Picker.Highlighted}" Tapped="OnMatchTapped">

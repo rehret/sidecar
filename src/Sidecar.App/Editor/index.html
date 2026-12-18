@@ -13,6 +13,7 @@
     --text: #1d1e22; --muted: #62646c; --faint: #85878f;
     --accent: #5561d0; --accent-faint: rgba(85, 97, 208, 0.4);
     --selection: #cdd2f7; --active-line: rgba(0, 0, 0, 0.035);
+    --code: rgba(0, 0, 0, 0.055); /* translucent: the selection is drawn behind it */
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -20,6 +21,7 @@
       --text: #e3e4e8; --muted: #9a9ca5; --faint: #777a84;
       --accent: #929bf7; --accent-faint: rgba(146, 155, 247, 0.4);
       --selection: #363c6b; --active-line: rgba(255, 255, 255, 0.035);
+      --code: rgba(255, 255, 255, 0.06);
     }
   }
   html, body { margin: 0; height: 100%; }

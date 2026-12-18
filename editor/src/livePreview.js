@@ -40,6 +40,7 @@ class CheckboxWidget extends WidgetType {
     box.checked = this.checked;
     box.addEventListener("mousedown", (e) => {
       e.preventDefault();
+      if (e.button !== 0) return;
       // The task marker is "[ ]" or "[x]"; only the middle character changes.
       if (!view.state.readOnly) view.dispatch({ changes: { from: this.pos + 1, to: this.pos + 2, insert: this.checked ? " " : "x" } });
     });
@@ -184,7 +185,7 @@ export const livePreviewTheme = EditorView.baseTheme({
   ".cm-lp-strong": { fontWeight: "700" },
   ".cm-lp-em": { fontStyle: "italic" },
   ".cm-lp-strike": { textDecoration: "line-through" },
-  ".cm-lp-code": { fontFamily: "var(--mono)", fontSize: "0.92em", backgroundColor: "var(--raised)", borderRadius: "4px", padding: "1px 4px" },
+  ".cm-lp-code": { fontFamily: "var(--mono)", fontSize: "0.92em", backgroundColor: "var(--code)", borderRadius: "4px", padding: "1px 4px" },
   ".cm-lp-link": { color: "var(--accent)", textDecoration: "underline", textDecorationColor: "var(--accent-faint)", textUnderlineOffset: "3px" },
   "&.cm-ctrl .cm-lp-link": { cursor: "pointer" },
   ".cm-lp-bullet": { display: "inline-block", width: "1ch", textAlign: "center", color: "var(--muted)" },
@@ -192,6 +193,6 @@ export const livePreviewTheme = EditorView.baseTheme({
   ".cm-lp-done": { textDecoration: "line-through", color: "var(--muted)" },
   ".cm-lp-quote": { borderLeft: "3px solid var(--border-strong)", color: "var(--muted)" },
   ".cm-lp-rule": { display: "inline-block", width: "100%", height: "1px", verticalAlign: "middle", backgroundColor: "var(--border-strong)" },
-  ".cm-lp-codeblock": { fontFamily: "var(--mono)", fontSize: "0.92em", backgroundColor: "var(--raised)" },
+  ".cm-lp-codeblock": { fontFamily: "var(--mono)", fontSize: "0.92em", backgroundColor: "var(--code)" },
   ".cm-lp-table": { fontFamily: "var(--mono)", fontSize: "0.92em" },
 });

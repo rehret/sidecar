@@ -53,4 +53,15 @@ public class NotePickerViewModelTests
         Assert.False(picker.OpenHighlighted());
         Assert.Equal("Map", opened!.Title);
     }
+
+    [Fact]
+    public void A_note_deleted_while_the_list_is_open_leaves_it_and_the_highlight_stays()
+    {
+        picker.Filter = "boss";
+        picker.MoveHighlight(1);
+        notes.RemoveAt(0);
+        picker.ListChanged();
+        Assert.Equal(["Bosses", "Optional bosses"], Titles);
+        Assert.Equal("Bosses", picker.Highlighted!.Title);
+    }
 }

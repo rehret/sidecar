@@ -23,6 +23,14 @@ public sealed partial class NotePickerViewModel(Func<IEnumerable<NoteItem>> note
         Refresh();
     }
 
+    /// <summary>The notes changed, perhaps with the list open: show the new ones, keeping the highlight if it's still there.</summary>
+    public void ListChanged()
+    {
+        var was = Highlighted;
+        Refresh();
+        if (was is not null && Matches.Contains(was)) Highlighted = was;
+    }
+
     partial void OnFilterChanged(string value) => Refresh();
 
     /// <summary>A note matches when its title contains every word typed, in any order.</summary>

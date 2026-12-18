@@ -114,3 +114,39 @@ test("only web addresses open", () => {
   assert.equal(at("[b|ad](file:///c:/windows/notepad.exe)"), null);
   assert.equal(at("pla|in"), null);
 });
+
+test("inline formatting over several lines undoes itself", () => {
+  for (const command of [format.toggleBold, format.toggleItalic, format.toggleStrike, format.toggleCode])
+    for (const text of ["|- one\n- two|", "|one\n\ntwo|\n\nmore"]) assert.equal(run(text, command, command).replaceAll("|", ""), text.replaceAll("|", ""));
+});
+
+test("inline formatting extends over text that already has it", () => {
+  assert.equal(run("|a **b** c|", format.toggleBold), "**|a b c|**");
+  assert.equal(run("|- **one**\n- two|", format.toggleBold).replaceAll("|", ""), "- **one**\n- **two**");
+});
+
+test("inline formatting leaves code, rules, tables and addresses alone", () => {
+  const text = "a\n\n```\ncode\n```\n\n---\n\n| A | B |\n|---|---|\n| 1 | 2 |\n";
+  // Not state(): the table has "|" of its own.
+  const all = EditorState.create({ doc: text, selection: { anchor: 0, head: text.length }, extensions: [markdown({ base: markdownLanguage })] });
+  let after; format.toggleBold({ state: all, dispatch: (tr) => { after = tr.state.doc.toString(); } });
+  assert.equal(after, text.replace("a", "**a**"));
+  assert.equal(run("https://exam|ple.com/a", format.toggleBold), "https://exam|ple.com/a");
+});
+
+test("link command handles addresses, images and code", () => {
+  assert.equal(run("https://exam|ple.com/a", format.insertLink), "[|](https://example.com/a)");
+  assert.equal(run("<https://exam|ple.com>", format.insertLink), "[|](https://example.com)");
+  assert.equal(run("![al|t](x.png)", format.insertLink), "![alt](|x.png|)");
+  assert.equal(run("`co|de`", format.insertLink), "`co|de`");
+});
+
+test("line commands change only selected lines, after any quote or list marks", () => {
+  assert.equal(run("|a\n|b", format.toggleBullets).replaceAll("|", ""), "- a\nb");
+  assert.equal(run("- item|", format.cycleHeading), "- # item|");
+  assert.equal(run("> item|", format.cycleHeading), "> # item|");
+  assert.equal(run("- [ ] item|", format.cycleHeading), "- [ ] item|");
+  assert.equal(run("1. [ ] a|", format.toggleTasks), "- [ ] a|");
+  assert.equal(run("> - a|", format.toggleTasks), "> - [ ] a|");
+  assert.equal(run("```\nco|de\n```", format.toggleBullets), "```\nco|de\n```");
+});

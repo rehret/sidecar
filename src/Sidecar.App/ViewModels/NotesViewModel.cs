@@ -38,8 +38,15 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
 
     public IDialogs? Dialogs { get; set; }
 
-    /// <summary>Raised to put text in the editor.</summary>
-    public event Action<string, EditorLoad>? EditorLoadRequested;
+    /// <summary>Raised to put text in the editor, with a number the editor sends back with each change.</summary>
+    public event Action<string, EditorLoad, int>? EditorLoadRequested;
+
+    private int loadId;
+
+    private void LoadEditor(string text, EditorLoad how) => EditorLoadRequested?.Invoke(text, how, ++loadId);
+
+    /// <summary>Puts the open note, unsaved edits included, back in an editor page that started over.</summary>
+    public void ResendToEditor() => LoadEditor(session?.EditorText ?? "", session is null ? EditorLoad.ReadOnly : EditorLoad.Open);
 
     public NotePickerViewModel Picker { get; }
 
@@ -51,7 +58,6 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
     public bool HasGame => Game?.Config is not null;
     public bool HasNotes => Notes.Count > 0;
     public bool ShowEmptyHint => HasGame && !HasNotes;
-    public string? CurrentText => session?.EditorText;
 
     public void Show(GameEntry? entry)
     {
@@ -78,16 +84,16 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         if (keepSession) return;
         if (session is not null && oldValue is not null && session.Path == oldValue.Path) FlushOrCopy();
         session = null;
-        if (newValue is null) { EditorLoadRequested?.Invoke("", EditorLoad.ReadOnly); return; }
+        if (newValue is null) { LoadEditor("", EditorLoad.ReadOnly); return; }
         try
         {
             session = NoteSession.Open(newValue.Path);
-            EditorLoadRequested?.Invoke(session.EditorText, openingNewNote ? EditorLoad.Focus : EditorLoad.Open);
+            LoadEditor(session.EditorText, openingNewNote ? EditorLoad.Focus : EditorLoad.Open);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             report($"Couldn't open {newValue.Title}: {e.Message}");
-            EditorLoadRequested?.Invoke("", EditorLoad.ReadOnly);
+            LoadEditor("", EditorLoad.ReadOnly);
         }
     }
 
@@ -103,10 +109,13 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         session = null;
     }
 
-    /// <summary>The editor's text changed by typing.</summary>
-    public void OnEditorChanged(string text)
+    /// <summary>
+    /// The editor's text changed by typing. Messages take a moment to arrive, so one can belong to
+    /// the note or the version that was open before; saving that would overwrite the wrong text.
+    /// </summary>
+    public void OnEditorChanged(string text, int fromLoad)
     {
-        if (session is null) return;
+        if (session is null || fromLoad != loadId) return;
         session.Edit(text);
         saveTimer.Stop();
         saveTimer.Start();
@@ -216,7 +225,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
             switch (session.CheckDisk())
             {
                 case DiskChange.Reloaded:
-                    EditorLoadRequested?.Invoke(session.EditorText, EditorLoad.KeepPlace);
+                    LoadEditor(session.EditorText, EditorLoad.KeepPlace);
                     break;
                 case DiskChange.Conflict:
                     await ResolveConflict(session);
@@ -245,7 +254,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
             else if (choice == 1)
             {
                 note.LoadDisk();
-                EditorLoadRequested?.Invoke(note.EditorText, EditorLoad.KeepPlace);
+                LoadEditor(note.EditorText, EditorLoad.KeepPlace);
             }
             // Closed without choosing: nothing is written; the next edit asks again.
         }
@@ -282,6 +291,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
 
     private void NotifyListChanged()
     {
+        Picker.ListChanged();
         OnPropertyChanged(nameof(HasNotes));
         OnPropertyChanged(nameof(HasGame));
         OnPropertyChanged(nameof(ShowEmptyHint));

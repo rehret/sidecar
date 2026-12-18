@@ -1,5 +1,5 @@
 // Sidecar's notes editor. C# loads a note with window.sidecar.load(text, options) and receives
-// {type: "ready"}, {type: "changed", text} and {type: "open", url} messages through the web view's bridge.
+// {type: "ready"}, {type: "changed", id, text} and {type: "open", url} messages through the web view's bridge.
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap, drawSelection, highlightActiveLine, placeholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
@@ -19,6 +19,8 @@ const commands = {
   heading: cycleHeading, bullets: toggleBullets, tasks: toggleTasks, quote: toggleQuote,
 };
 const activeWhen = { bold: "StrongEmphasis", italic: "Emphasis", strike: "Strikethrough", code: "InlineCode", link: "Link" };
+
+let loadId = 0; // which load the text came from, so C# can drop a message that arrives after the next one
 
 const view = new EditorView({
   parent: document.getElementById("editor"),
@@ -55,13 +57,13 @@ function createState(text, readOnly) {
         // The line highlight means "typing goes here", so it only shows when that's true.
         ".cm-activeLine": { backgroundColor: "transparent" },
         "&.cm-focused .cm-activeLine": { backgroundColor: "var(--active-line)" },
-        ".cm-line.cm-lp-codeblock, &.cm-focused .cm-line.cm-lp-codeblock": { backgroundColor: "var(--raised)" },
+        ".cm-line.cm-lp-codeblock, &.cm-focused .cm-line.cm-lp-codeblock": { backgroundColor: "var(--code)" },
         ".cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": { background: "var(--selection)" },
         ".cm-placeholder": { color: "var(--faint)" },
       }),
       EditorView.domEventHandlers({
         mousedown(event, view) {
-          if (!event.ctrlKey || event.button !== 0) return false;
+          if (!event.ctrlKey || event.button !== 0 || !event.target.closest?.(".cm-lp-link")) return false;
           const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
           const url = pos === null ? null : linkAt(view.state, pos);
           if (!url) return false;
@@ -78,7 +80,7 @@ function createState(text, readOnly) {
         ...defaultKeymap, ...historyKeymap, indentWithTab,
       ]),
       EditorView.updateListener.of((update) => {
-        if (update.docChanged) send({ type: "changed", text: update.state.doc.toString() });
+        if (update.docChanged) send({ type: "changed", id: loadId, text: update.state.doc.toString() });
         if (update.docChanged || update.selectionSet || update.focusChanged) updateBar(update.state, update.view.hasFocus);
       }),
     ],
@@ -104,9 +106,10 @@ window.addEventListener("keyup", (e) => { if (e.key === "Control") ctrl(false); 
 window.addEventListener("blur", () => ctrl(false));
 
 window.sidecar = {
-  /** options: readOnly; focus, to start typing at once; keepPlace, when the same note changed on disk. */
-  load(text, { readOnly = false, focus = false, keepPlace = false } = {}) {
+  /** options: id, sent back with every change; readOnly; focus, to start typing at once; keepPlace, when the same note changed on disk. */
+  load(text, { id = 0, readOnly = false, focus = false, keepPlace = false } = {}) {
     const head = view.state.selection.main.head, scroll = view.scrollSnapshot();
+    loadId = id;
     view.setState(createState(text, readOnly));
     bar.hidden = readOnly;
     updateBar(view.state, false);
