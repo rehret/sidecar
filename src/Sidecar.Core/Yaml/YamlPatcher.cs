@@ -120,6 +120,14 @@ public sealed partial class YamlPatcher(string text)
         }
     }
 
+    /// <summary>Turns a list item that's just a value into a mapping holding it under a key: "- X" becomes "- name: X".</summary>
+    internal void NameItem(IReadOnlyList<object> path, string key)
+    {
+        if (Resolve(path) is not { Kind: YamlNodeKind.Scalar } item) throw new YamlPatchException("Only a plain list item can be named.");
+        if (Resolve(path.Take(path.Count - 1).ToList()) is { IsFlow: true }) throw new YamlPatchException("Sidecar can't edit items in inline [...] lists.");
+        Insert(item.Start, key + ": ");
+    }
+
     /// <summary>Moves a list item, with its lines, to a new position in the same list.</summary>
     public void Move(IReadOnlyList<object> listPath, int from, int to)
     {
@@ -176,6 +184,9 @@ public sealed partial class YamlPatcher(string text)
     }
 
     // ---- resolution ----
+
+    /// <summary>The node at a path in the text as it is now, or null.</summary>
+    internal YamlNodeInfo? Node(IReadOnlyList<object> path) => Resolve(path);
 
     private YamlNodeInfo? Resolve(IReadOnlyList<object> path)
     {

@@ -20,21 +20,30 @@ internal sealed class YamlTree
         parser.Consume<StreamStart>();
         if (parser.Accept<StreamEnd>(out _)) return new YamlTree();
         parser.Consume<DocumentStart>();
-        var root = ReadNode(parser);
+        var root = ReadNode(parser, text);
         parser.Consume<DocumentEnd>();
         if (!parser.Accept<StreamEnd>(out _))
             throw new YamlPatchException("The file holds more than one YAML document.");
         return new YamlTree { Root = root };
     }
 
-    private static YamlNodeInfo ReadNode(IParser parser)
+    /// <summary>A "|" or ">" block is reported as running into the next line; end it with its own last line instead.</summary>
+    private static int ScalarEnd(Scalar s, string text)
+    {
+        var end = (int)s.End.Index;
+        if (s.Style is ScalarStyle.Literal or ScalarStyle.Folded)
+            while (end > s.Start.Index && text[end - 1] is ' ' or '\r' or '\n') end--;
+        return end;
+    }
+
+    private static YamlNodeInfo ReadNode(IParser parser, string text)
     {
         var ev = parser.Current ?? throw new YamlPatchException("Unexpected end of YAML.");
         parser.MoveNext();
         switch (ev)
         {
             case Scalar s:
-                return new YamlNodeInfo(YamlNodeKind.Scalar, (int)s.Start.Index, (int)s.End.Index, IsFlow: false)
+                return new YamlNodeInfo(YamlNodeKind.Scalar, (int)s.Start.Index, ScalarEnd(s, text), IsFlow: false)
                 {
                     Value = s.Value,
                     IsPlainEmpty = s.Style == ScalarStyle.Plain && s.Value.Length == 0,
@@ -44,7 +53,7 @@ internal sealed class YamlTree
                 var items = new List<YamlNodeInfo>();
                 SequenceEnd? end;
                 while (!parser.TryConsume(out end))
-                    items.Add(ReadNode(parser));
+                    items.Add(ReadNode(parser, text));
                 var flow = ss.Style == SequenceStyle.Flow;
                 // A flow sequence ends after its "]" (the end event sits on the bracket); a block one ends where its last item does.
                 var endIndex = flow ? (int)end!.Start.Index + 1 : items.Count > 0 ? items.Max(i => i.End) : (int)ss.Start.Index;
@@ -56,8 +65,8 @@ internal sealed class YamlTree
                 MappingEnd? end;
                 while (!parser.TryConsume(out end))
                 {
-                    var key = ReadNode(parser);
-                    var value = ReadNode(parser);
+                    var key = ReadNode(parser, text);
+                    var value = ReadNode(parser, text);
                     entries.Add((key, value));
                 }
                 var flow = ms.Style == MappingStyle.Flow;

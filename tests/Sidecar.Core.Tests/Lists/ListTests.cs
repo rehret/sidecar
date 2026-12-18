@@ -1,0 +1,301 @@
+using Sidecar.Core.Lists;
+using Sidecar.Core.Notes;
+using Sidecar.Core.Yaml;
+
+namespace Sidecar.Core.Tests.Lists;
+
+public sealed class ListTests : IDisposable
+{
+    private readonly TempDir dir = new();
+    public ListTests() => Directory.CreateDirectory(dir.Path);
+    public void Dispose() => dir.Dispose();
+
+    private sealed class Bin : IRecycleBin
+    {
+        public void Delete(string path) => File.Delete(path);
+        public void DeleteFolder(string path) => Directory.Delete(path, true);
+    }
+
+    private const string Builds = """
+        # my builds
+        name: Builds
+        stages: [Want, Farming, Done]
+        entries:
+          - title: Long   # for endurance
+            links:
+              - title: Build page
+                url: https://a.example/1
+            needs:
+              - Steady Aim
+              - name: Alloy
+                amount: 3
+                usedUp: true
+              - name: Rank
+                amount: 8
+          - title: Boss
+            needs:
+              - name: steady  AIM
+              - name: Alloy
+                amount: 5
+                usedUp: true
+              - name: Rank
+                amount: 12
+
+        """;
+
+    private void Write(string path, string text)
+    {
+        var full = dir.Combine(path.Split('/'));
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, text.Replace("\r\n", "\n"));
+    }
+
+    private string Read(string path) => File.ReadAllText(dir.Combine(path.Split('/')));
+    private ListEditor Editor(string playthrough = "main") => new(dir.Path, playthrough, new Bin());
+    private Tracker Track(string playthrough = "main") => new(ListFiles.Lists(dir.Path, playthrough), ListFiles.LoadProgress(dir.Path, playthrough));
+    private GameList List(string playthrough = "main") => ListFiles.Lists(dir.Path, playthrough).Single();
+    private static string Show(IEnumerable<OpenNeed> needs) => string.Join(", ", needs.Select(n => $"{n.Name} {n.Have}/{n.Total}"));
+
+    [Fact]
+    public void Kept_needs_take_the_highest_amount_and_used_up_ones_add_up()
+    {
+        Write("lists/builds.yaml", Builds);
+        Editor().SetHave("ALLOY", 3);
+        Assert.Equal("Steady Aim 0/1, Alloy 3/8, Rank 0/12", Show(Track().Needs()));
+        Assert.Equal("Steady Aim 0/1, Alloy 3/3, Rank 0/8", Show(Track().Needs(new EntryId("builds", "long"))));
+    }
+
+    [Fact]
+    public void Ready_looks_at_an_entrys_own_amounts_and_one_tick_counts_everywhere()
+    {
+        Write("lists/builds.yaml", Builds);
+        var editor = Editor();
+        editor.SetHave("Steady Aim", 1);
+        editor.SetHave("Alloy", 3);
+        editor.SetHave("Rank", 8);
+        var track = Track();
+        Assert.Equal([true, false], track.Lists[0].Entries.Select(track.IsReady));
+        Assert.Equal("steady  AIM 1/1, Alloy 3/5, Rank 8/12", Show(track.Needs(new EntryId("builds", "Boss"))));
+    }
+
+    [Fact]
+    public void Finished_means_the_last_stage_and_finished_entries_stop_counting()
+    {
+        Write("lists/builds.yaml", Builds);
+        var editor = Editor();
+        editor.SetState(List(), "Long", "Farming", false);
+        Assert.Equal(1, Track().StageOf(List(), List().Entries[0]));
+        editor.SetState(List(), "Long", "Done", true);
+        Assert.Equal("Boss", Assert.Single(Track().Unfinished()).Entry.Title);
+        Assert.Equal("steady  AIM 0/1, Alloy 0/5, Rank 0/12", Show(Track().Needs()));
+        // Without stages, the same entry is still done.
+        editor.SetStages(List(), []);
+        Assert.Equal("Boss", Assert.Single(Track().Unfinished()).Entry.Title);
+    }
+
+    [Fact]
+    public void A_stage_that_is_gone_is_kept_and_shown_as_unknown()
+    {
+        Write("lists/builds.yaml", Builds);
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: builds\n    title: Long\n    stage: Building\n");
+        Assert.Equal(-1, Track().StageOf(List(), List().Entries[0]));
+        Assert.Equal(2, Track().Unfinished().Count());
+    }
+
+    [Fact]
+    public void Renaming_a_stage_takes_its_entries_along()
+    {
+        Write("lists/builds.yaml", Builds);
+        Editor().SetState(List(), "Long", "Farming", false);
+        Editor().SetStages(List(), ["Want", "Collecting", "Done"]);
+        Assert.Equal(1, Track().StageOf(List(), List().Entries[0]));
+        Assert.Throws<ArgumentException>(() => Editor().SetStages(List(), ["Only"]));
+    }
+
+    [Fact]
+    public void One_mistake_is_reported_and_the_rest_loads()
+    {
+        Write("lists/odd.yaml", "entries:\n  - title: A\n    links: nope\n    needs:\n      - name: X\n        amount: 10k\n      - amount: 2\n  - notes: no title\n  - title: a\n  - B\n  - title: C\n");
+        var list = List();
+        Assert.True(list.Readable);
+        Assert.Equal("odd", list.Name);
+        Assert.Equal(["A", "C"], list.Entries.Select(e => e.Title));
+        Assert.Equal(6, list.Problems.Count);
+        Assert.Equal("X", Assert.Single(list.Entries[0].Needs).Name);
+    }
+
+    [Theory]
+    [InlineData("name: [A\npages: }")]
+    [InlineData("- just\n- a list")]
+    [InlineData("a: &x 1\nb: *x")]
+    public void An_unreadable_file_says_so_and_refuses_changes(string text)
+    {
+        Write("playthroughs/main/progress.yaml", text);
+        var progress = ListFiles.LoadProgress(dir.Path, "main");
+        Assert.False(progress.Readable);
+        Assert.Single(progress.Problems);
+        Assert.Throws<YamlPatchException>(() => Editor().SetHave("X", 1));
+        Assert.Equal(text, Read("playthroughs/main/progress.yaml"));
+    }
+
+    [Fact]
+    public void Have_keeps_one_line_per_name()
+    {
+        Write("playthroughs/main/progress.yaml", "# mine\nhave:\n  - Rank\n  - name: rank\n    amount: 4   # so far\n  - name: 'Mod: Z #2'\n");
+        Editor().SetHave("Rank", 5);
+        Assert.Equal("# mine\nhave:\n  - name: rank\n    amount: 5   # so far\n  - name: 'Mod: Z #2'\n", Read("playthroughs/main/progress.yaml"));
+        Editor().SetHave("rank", 1);
+        Editor().SetHave("mod: z #2", 0);
+        Assert.Equal(1, Assert.Single(ListFiles.LoadProgress(dir.Path, "main").Have).Value);
+        Editor().SetHave("rank", 0);
+        Editor().SetHave("New", 2);
+        Assert.Equal("NEW", Assert.Single(ListFiles.LoadProgress(dir.Path, "main").Have).Key);
+    }
+
+    [Fact]
+    public void Editing_an_entry_changes_only_what_was_asked()
+    {
+        Write("lists/builds.yaml", Builds);
+        var editor = Editor();
+        editor.AddNeed(List(), "long", "Core", 2, usedUp: true);
+        editor.SetAmount(List(), "Long", "steady aim", 2);       // was just a name
+        editor.AddLink(List(), "Long", "Core", new("Wiki", "https://w.example/core"));
+        editor.AddLink(List(), "Boss", null, new(null, "https://b.example"));
+        editor.AddLink(List(), "Boss", null, new("Again", "https://b.example"));
+        editor.SetNotes(List(), "Boss", "Two\nlines");
+        editor.MoveEntry(List(), "Boss", -1);
+        var list = List();
+        Assert.Empty(list.Problems);
+        Assert.Equal(["Boss", "Long"], list.Entries.Select(e => e.Title));
+        Assert.Equal("Two\nlines", list.Entries[0].Notes);
+        Assert.Equal("https://b.example", Assert.Single(list.Entries[0].Links).Url);
+        Assert.Equal(2, list.Entries[1].Needs[0].Amount);
+        Assert.Equal("Wiki", Assert.Single(list.Entries[1].Needs[3].Links).Title);
+        Assert.Contains("# for endurance", Read("lists/builds.yaml"));
+
+        editor.RemoveLink(list, "Boss", null, new(null, "https://b.example"));
+        editor.RemoveNeed(list, "Long", "core");
+        editor.SetNotes(list, "Boss", "");
+        Assert.Empty(List().Entries[0].Links);
+        Assert.Equal("", List().Entries[0].Notes);
+        Assert.Equal(3, List().Entries[1].Needs.Count);
+    }
+
+    [Fact]
+    public void A_need_keeps_the_kind_its_name_already_has()
+    {
+        Write("lists/builds.yaml", Builds);
+        Editor().AddEntry(List(), "Third");
+        Editor().AddNeed(List(), "Third", "alloy", 1, usedUp: false);
+        Assert.True(List().Entries[2].Needs[0].UsedUp);
+        Assert.Throws<ArgumentException>(() => Editor().AddNeed(List(), "Third", "Alloy", 1, true));
+        Editor().SetUsedUp("Alloy", false);
+        Assert.Equal("Alloy 0/5", Show(Track().Needs().Where(n => n.Name == "Alloy")));
+    }
+
+    [Fact]
+    public void Renaming_a_need_renames_it_everywhere_and_keeps_what_is_had()
+    {
+        Write("lists/builds.yaml", Builds);
+        Editor().SetHave("Steady Aim", 1);
+        Assert.Equal(2, Editor().RenameNeed("Steady Aim", "Calm Aim"));
+        Assert.Equal("Calm Aim 1/1", Show(Track().Needs().Take(1)));
+        Assert.Equal("CALM AIM", Assert.Single(Track().State.Have).Key);
+        Assert.Throws<ArgumentException>(() => Editor().RenameNeed("Calm Aim", "rank"));
+    }
+
+    [Fact]
+    public void Entries_get_their_own_titles_and_keep_their_place_when_renamed()
+    {
+        Write("lists/builds.yaml", Builds);
+        Assert.Equal("Long 2", Editor().AddEntry(List(), "Long", new("Page", "https://p.example")));
+        Editor().SetState(List(), "Long", "Farming", false);
+        Editor().RenameEntry(List(), "Long", "Longer");
+        Assert.Equal(1, Track().StageOf(List(), List().Entries[0]));
+        Assert.Empty(Track().Leftovers(List()));
+        Assert.Throws<ArgumentException>(() => Editor().RenameEntry(List(), "Longer", "boss"));
+        Editor().RenameEntry(List(), "Longer", "LONGER");        // only the spelling
+        Assert.Equal("LONGER", List().Entries[0].Title);
+        Editor().RemoveEntry(List(), "longer");
+        Assert.Empty(Track().State.Entries);
+    }
+
+    [Fact]
+    public void Playthroughs_share_lists_but_not_progress()
+    {
+        Write("lists/builds.yaml", Builds);
+        Assert.Equal(["main"], ListFiles.Playthroughs(dir.Path).Select(p => p.Folder));
+        Editor().SetHave("Rank", 8);
+        var second = Editor().CreatePlaythrough("Dark Path", copyOwn: false);
+        Assert.Equal(["Dark Path", "Main"], ListFiles.Playthroughs(dir.Path).Select(p => p.Name));
+        Assert.Equal(0, Track(second).Have("Rank"));
+        Editor(second).SetState(List(second), "Boss", "Farming", false);
+        Editor().RenameEntry(List(), "Boss", "Big boss");        // reaches the other playthrough's progress too
+        Assert.Equal(1, Track(second).StageOf(List(second), List(second).Entries[1]));
+        Editor().DeletePlaythrough(second);
+        Assert.Throws<ArgumentException>(() => Editor().DeletePlaythrough("main"));
+    }
+
+    [Fact]
+    public void A_playthrough_can_have_its_own_lists_and_its_own_version_of_a_shared_one()
+    {
+        Write("lists/builds.yaml", Builds);
+        var second = Editor().CreatePlaythrough("Second", copyOwn: false);
+        Editor(second).SetState(List(second), "Long", "Farming", false);
+        Editor(second).MakeOwn(List(second));
+        Editor(second).RenameEntry(List(second), "Long", "Short");
+        Editor(second).CreateList("Choices", shared: false);
+        Assert.Equal(["Builds", "Choices"], ListFiles.Lists(dir.Path, second).Select(l => l.Name));
+        Assert.Equal("Long", List().Entries[0].Title);
+        var own = ListFiles.Lists(dir.Path, second)[0];
+        Assert.Equal((false, "Short"), (own.Shared, own.Entries[0].Title));
+        Assert.Equal(1, Track(second).StageOf(own, own.Entries[0]));
+        Assert.Throws<IOException>(() => Editor(second).MakeShared(own));
+        Editor(second).MakeShared(ListFiles.Lists(dir.Path, second)[1]);
+        Assert.Equal(2, ListFiles.Lists(dir.Path, "main").Count);
+    }
+
+    [Fact]
+    public void Renaming_a_need_reaches_a_shared_list_without_losing_the_other_playthroughs_tick()
+    {
+        Write("lists/builds.yaml", Builds);
+        var second = Editor().CreatePlaythrough("Second", copyOwn: false);
+        Editor(second).SetHave("Rank", 9);
+        Editor().RenameNeed("Rank", "Level");
+        Assert.Equal(9, Track(second).Have("Level"));
+        Assert.Equal(0, Track(second).Have("Rank"));
+    }
+
+    [Fact]
+    public void A_new_list_never_picks_up_a_deleted_ones_progress()
+    {
+        var file = Editor().CreateList("Builds", shared: true, ["A", "B"]);
+        Editor().AddEntry(List(), "Long");
+        Editor().SetState(List(), "Long", "B", true);
+        Editor().DeleteList(List());
+        Assert.Equal("builds", file);
+        Assert.Equal("builds-2", Editor().CreateList("Builds", shared: true));
+    }
+
+    [Fact]
+    public void Nothing_is_written_once_the_games_folder_is_gone()
+    {
+        Directory.Delete(dir.Path, true);
+        Assert.Throws<DirectoryNotFoundException>(() => Editor().SetHave("X", 1));
+        Assert.Throws<DirectoryNotFoundException>(() => Editor().CreateList("X", true));
+        Assert.False(Directory.Exists(dir.Path));
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void Notes_written_as_a_block_can_be_changed_and_followed(string newline)
+    {
+        Write("lists/a.yaml", "entries:\n  - title: A\n    notes: |\n      one\n      two\n    needs:\n      - X\n  - title: B\n    notes: |\n      end\n");
+        File.WriteAllText(dir.Combine("lists", "a.yaml"), Read("lists/a.yaml").Replace("\n", newline));
+        Editor().SetNotes(List(), "A", "new");
+        Editor().AddNeed(List(), "B", "Y", null, false);
+        Assert.Equal(["new", "end"], List().Entries.Select(e => e.Notes.TrimEnd()));
+        Assert.Equal(["X", "Y"], List().Entries.Select(e => e.Needs.Single().Name));
+    }
+}

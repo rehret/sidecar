@@ -1,0 +1,397 @@
+using Sidecar.Core.Config;
+using Sidecar.Core.Notes;
+using Sidecar.Core.Yaml;
+
+namespace Sidecar.Core.Lists;
+
+/// <summary>
+/// Every change to a game's lists, progress and playthroughs. Items are found by name in the file
+/// as it is at that moment, so an edit made elsewhere is never written over at a stale position.
+/// Changes that touch a list and its progress write the new name to the progress first and take the
+/// old one out last, so a failure in between never loses a tick.
+/// </summary>
+public sealed class ListEditor(string game, string playthrough, IRecycleBin? recycleBin = null)
+{
+    private readonly IRecycleBin recycleBin = recycleBin ?? new WindowsRecycleBin();
+
+    // ---- lists ----
+
+    /// <summary>Creates a list and returns its file name. Never one that old progress still refers to.</summary>
+    public string CreateList(string name, bool shared, IReadOnlyList<string>? stages = null)
+    {
+        Require(name, "A list needs a name.");
+        RequireGame();
+        var file = Slug.Unique(name, Taken);
+        YamlFile.Edit(System.IO.Path.Combine(shared ? ListFiles.SharedLists(game) : ListFiles.OwnLists(game, playthrough), file + ListFiles.Extension), p =>
+        {
+            p.Set(["name"], name.Trim());
+            if (stages is { Count: > 0 }) p.Set(["stages"], stages);
+        });
+        return file;
+    }
+
+    private bool Taken(string file) =>
+        File.Exists(System.IO.Path.Combine(ListFiles.SharedLists(game), file + ListFiles.Extension))
+        || ListFiles.Playthroughs(game).Any(p => File.Exists(System.IO.Path.Combine(ListFiles.OwnLists(game, p.Folder), file + ListFiles.Extension))
+            || ListFiles.LoadProgress(game, p.Folder).Entries.Any(e => string.Equals(e.List, file, StringComparison.OrdinalIgnoreCase)));
+
+    public void RenameList(GameList list, string name)
+    {
+        Require(name, "A list needs a name.");
+        Edit(list, p => p.Set(["name"], name.Trim()));
+    }
+
+    /// <summary>To the Recycle Bin. Progress stays, so restoring the file brings everything back.</summary>
+    public void DeleteList(GameList list) => recycleBin.Delete(list.Path);
+
+    /// <summary>Gives this playthrough its own copy of a shared list, which takes the shared one's place here.</summary>
+    public void MakeOwn(GameList list)
+    {
+        var target = System.IO.Path.Combine(ListFiles.OwnLists(game, playthrough), list.File + ListFiles.Extension);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
+        File.Copy(list.Path, target);
+    }
+
+    /// <summary>Makes this playthrough's own list one that every playthrough uses.</summary>
+    public void MakeShared(GameList list)
+    {
+        var target = System.IO.Path.Combine(ListFiles.SharedLists(game), list.File + ListFiles.Extension);
+        if (File.Exists(target))
+            throw new IOException($"The other playthroughs already have a shared \"{ListFiles.LoadList(target, true).Name}\" that this list replaces here. Delete this one to go back to it.");
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
+        File.Move(list.Path, target);
+    }
+
+    /// <summary>
+    /// Sets the stages; none turns the list into plain ticks. When as many stages come back as there
+    /// were, one that differs in place was renamed, and entries in it follow.
+    /// </summary>
+    public void SetStages(GameList list, IReadOnlyList<string> stages)
+    {
+        var wanted = stages.Select(s => s.Trim()).Where(s => s.Length > 0).DistinctBy(Names.Key).ToList();
+        if (wanted.Count == 1) throw new ArgumentException("A list needs at least two stages, or none for plain ticks.");
+        var renamed = wanted.Count != list.Stages.Count ? []
+            : list.Stages.Zip(wanted).Where(z => !Names.Same(z.First, z.Second)
+                && !wanted.Any(w => Names.Same(w, z.First)) && !list.Stages.Any(s => Names.Same(s, z.Second))).ToList();
+        Edit(list, p => { if (wanted.Count == 0) p.Remove(["stages"]); else p.Set(["stages"], wanted); });
+        foreach (var (from, to) in renamed)
+            foreach (var other in UsersOf(list))
+                EditProgress(other, p =>
+                {
+                    for (var i = 0; i < Count(p, "entries"); i++)
+                        if (IsFor(p, i, list.File) && Value(p, "entries", i, "stage") is { } stage && Names.Same(stage, from)) p.Set(["entries", i, "stage"], to);
+                });
+    }
+
+    // ---- entries ----
+
+    /// <summary>Adds an entry, with " 2", " 3"... when the title is taken. Returns the title it got.</summary>
+    public string AddEntry(GameList list, string title, ListLink? link = null)
+    {
+        Require(title, "An entry needs a title.");
+        var unique = title.Trim();
+        Edit(list, p =>
+        {
+            for (var n = 2; Find(p, ["entries"], "title", unique) >= 0; n++) unique = $"{title.Trim()} {n}";
+            p.Append(["entries"], [new("title", unique)]);
+            if (link is not null) p.Append(["entries", Count(p, "entries") - 1, "links"], LinkItem(link));
+        });
+        return unique;
+    }
+
+    public void RenameEntry(GameList list, string title, string newTitle)
+    {
+        Require(newTitle, "An entry needs a title.");
+        newTitle = newTitle.Trim();
+        var users = Names.Same(title, newTitle) ? [] : UsersOf(list);
+        if (users.Count > 0 && list.Entries.Any(e => Names.Same(e.Title, newTitle))) throw new ArgumentException($"There's already an entry called \"{newTitle}\".");
+        foreach (var user in users)
+            if (ListFiles.LoadProgress(game, user).Entries.FirstOrDefault(e => Matches(e, list.File, title)) is { } old)
+                SetState(user, list.File, newTitle, old.Stage, old.Done);
+        Edit(list, p => p.Set(["entries", Entry(p, title), "title"], newTitle));
+        foreach (var user in users) ForgetEntry(user, list.File, title);
+    }
+
+    /// <summary>Takes the entry out, along with where it stood. What the player holds stays.</summary>
+    public void RemoveEntry(GameList list, string title)
+    {
+        Edit(list, p => p.Remove(["entries", Entry(p, title)]));
+        foreach (var user in UsersOf(list)) ForgetEntry(user, list.File, title);
+    }
+
+    public void MoveEntry(GameList list, string title, int by) => Edit(list, p =>
+    {
+        var from = Entry(p, title);
+        var to = Math.Clamp(from + by, 0, Count(p, "entries") - 1);
+        if (to != from) p.Move(["entries"], from, to);
+    });
+
+    public void SetNotes(GameList list, string title, string notes) => Edit(list, p =>
+    {
+        object[] path = ["entries", Entry(p, title), "notes"];
+        if (string.IsNullOrWhiteSpace(notes)) p.Remove(path);
+        else p.Set(path, notes.Trim().Replace("\r\n", "\n"));
+    });
+
+    /// <summary>Adds a link to an entry, or to one of its needs. The same address isn't added twice.</summary>
+    public void AddLink(GameList list, string title, string? need, ListLink link)
+    {
+        if (!GameLibrary.IsWebUrl(link.Url)) throw new ArgumentException("A link has to start with http:// or https://.");
+        Edit(list, p =>
+        {
+            var path = Owner(p, title, need).Append("links").ToList();
+            if (LinkIndex(p, path, link.Url) < 0) p.Append(path, LinkItem(link));
+        });
+    }
+
+    public void RemoveLink(GameList list, string title, string? need, ListLink link) => Edit(list, p =>
+    {
+        var path = Owner(p, title, need).Append("links").ToList();
+        if (LinkIndex(p, path, link.Url) is var i and >= 0) p.Remove([.. path, i]);
+    });
+
+    // ---- needs ----
+
+    /// <summary>Adds a need. Its kind is the one the name already has in this game, if any.</summary>
+    public void AddNeed(GameList list, string title, string name, int? amount, bool usedUp)
+    {
+        Require(name, "A need has to have a name.");
+        RequireAmount(amount);
+        usedUp = new Tracker(ListFiles.Lists(game, playthrough), NoProgress).IsUsedUp(name) ?? usedUp;
+        Edit(list, p =>
+        {
+            var entry = Entry(p, title);
+            if (NeedIndex(p, entry, name) >= 0) throw new ArgumentException($"\"{title}\" already needs \"{name.Trim()}\". Change its amount instead.");
+            p.Append(["entries", entry, "needs"], [new("name", name.Trim()), new("amount", amount), new("usedUp", usedUp ? true : null)]);
+        });
+    }
+
+    public void SetAmount(GameList list, string title, string need, int? amount)
+    {
+        RequireAmount(amount);
+        Edit(list, p =>
+        {
+            object[] path = [.. NeedPath(p, title, need), "amount"];
+            if (amount is null) p.Remove(path); else p.Set(path, amount.Value);
+        });
+    }
+
+    public void RemoveNeed(GameList list, string title, string need) => Edit(list, p => p.Remove(NeedPath(p, title, need)));
+
+    /// <summary>Changes whether something is used up, everywhere it's needed. One name is one thing across the game.</summary>
+    public void SetUsedUp(string name, bool usedUp) => EveryNeed(name, (p, path) =>
+    {
+        if (usedUp) p.Set([.. path, "usedUp"], true); else p.Remove([.. path, "usedUp"]);
+    });
+
+    /// <summary>Renames something everywhere it's needed, and in what's had. Returns how many entries changed.</summary>
+    public int RenameNeed(string name, string newName)
+    {
+        Require(newName, "A need has to have a name.");
+        newName = newName.Trim();
+        var sameKey = Names.Same(name, newName);
+        var lists = ListFiles.Lists(game, playthrough);
+        if (!sameKey && new Tracker(lists, NoProgress).IsUsedUp(newName) is not null)
+            throw new ArgumentException($"Something called \"{newName}\" is already needed in this game. To use that one, add it and remove \"{name}\".");
+        // Renaming in a shared list reaches every playthrough that uses it.
+        var users = sameKey ? [] : lists.Where(l => Needs(l, name)).SelectMany(UsersOf).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var user in users)
+            if (ListFiles.LoadProgress(game, user).Have.TryGetValue(Names.Key(name), out var amount)) SetHave(user, newName, amount);
+        var changed = EveryNeed(name, (p, path) => p.Set([.. path, "name"], newName));
+        foreach (var user in users)
+            if (!ListFiles.Lists(game, user).Any(l => Needs(l, name))) SetHave(user, name, 0);
+        return changed;
+    }
+
+    private static bool Needs(GameList list, string name) => list.Entries.Any(e => e.Needs.Any(n => Names.Same(n.Name, name)));
+
+    private int EveryNeed(string name, Action<YamlPatcher, object[]> change)
+    {
+        var changed = 0;
+        foreach (var list in ListFiles.Lists(game, playthrough).Where(l => Needs(l, name)))
+            Edit(list, p =>
+            {
+                for (var e = 0; e < Count(p, "entries"); e++)
+                {
+                    var any = false;
+                    for (var n = 0; n < CountAt(p, ["entries", e, "needs"]); n++)
+                    {
+                        if (!Names.Same(NeedName(p, e, n), name)) continue;
+                        change(p, MappingNeed(p, e, n));
+                        any = true;
+                    }
+                    if (any) changed++;
+                }
+            });
+        return changed;
+    }
+
+    // ---- progress ----
+
+    public void SetHave(string name, int amount) => SetHave(playthrough, name, amount);
+
+    private void SetHave(string user, string name, int amount) => EditProgress(user, p =>
+    {
+        var count = Count(p, "have");
+        var found = -1;
+        for (var i = count - 1; i >= 0; i--)
+        {
+            if (p.Node(["have", i]) is not { } node || !Names.Same(node.Kind == YamlNodeKind.Scalar ? node.Value ?? "" : Value(p, "have", i, "name") ?? "", name)) continue;
+            // One line per name: a repeat, a plain name, or something no longer had comes out.
+            if (found >= 0 || amount <= 0 || node.Kind == YamlNodeKind.Scalar) p.Remove(["have", i]);
+            else found = i;
+        }
+        if (amount <= 0) return;
+        if (found < 0) p.Append(["have"], [new("name", name.Trim()), new("amount", amount == 1 ? null : amount)]);
+        else if (amount > 1) p.Set(["have", FindHave(p, name), "amount"], amount);
+        else p.Remove(["have", FindHave(p, name), "amount"]);
+    });
+
+    private static int FindHave(YamlPatcher p, string name) => Find(p, ["have"], "name", name);
+
+    /// <summary>Records where an entry stands. The first stage, not done, is what nothing recorded means.</summary>
+    public void SetState(GameList list, string title, string? stage, bool done) => SetState(playthrough, list.File, title, stage, done);
+
+    private void SetState(string user, string list, string title, string? stage, bool done) => EditProgress(user, p =>
+    {
+        for (var i = Count(p, "entries") - 1; i >= 0; i--) if (IsFor(p, i, list, title)) p.Remove(["entries", i]);
+        if (stage is not null || done) p.Append(["entries"], [new("list", list), new("title", title.Trim()), new("stage", stage), new("done", done ? true : null)]);
+    });
+
+    /// <summary>Drops progress that matches no entry.</summary>
+    public void ForgetEntry(GameList list, string title) => ForgetEntry(playthrough, list.File, title);
+
+    private void ForgetEntry(string user, string list, string title)
+    {
+        if (ListFiles.LoadProgress(game, user).Entries.Any(e => Matches(e, list, title))) SetState(user, list, title, null, false);
+    }
+
+    private static bool Matches(EntryProgress e, string list, string title) =>
+        string.Equals(e.List, list, StringComparison.OrdinalIgnoreCase) && Names.Same(e.Title, title);
+
+    // ---- playthroughs ----
+
+    /// <summary>Adds a playthrough and returns its folder. Shared lists are there already; copyOwn also brings over this one's own.</summary>
+    public string CreatePlaythrough(string name, bool copyOwn)
+    {
+        Require(name, "A playthrough needs a name.");
+        RequireGame();
+        // Once there's a second one, the first has to exist as a folder to still be listed.
+        if (!File.Exists(ListFiles.ProgressPath(game, playthrough)))
+            EditProgress(playthrough, p => p.Set(["name"], ListFiles.LoadProgress(game, playthrough).Name));
+        var folder = Slug.Unique(name, f => Directory.Exists(ListFiles.PlaythroughPath(game, f)));
+        EditProgress(folder, p => p.Set(["name"], name.Trim()));
+        var own = ListFiles.OwnLists(game, playthrough);
+        if (copyOwn && Directory.Exists(own))
+        {
+            Directory.CreateDirectory(ListFiles.OwnLists(game, folder));
+            foreach (var file in Directory.EnumerateFiles(own, "*" + ListFiles.Extension))
+                File.Copy(file, System.IO.Path.Combine(ListFiles.OwnLists(game, folder), System.IO.Path.GetFileName(file)));
+        }
+        return folder;
+    }
+
+    public void RenamePlaythrough(string folder, string name)
+    {
+        Require(name, "A playthrough needs a name.");
+        EditProgress(folder, p => p.Set(["name"], name.Trim()));
+    }
+
+    public void DeletePlaythrough(string folder)
+    {
+        if (ListFiles.Playthroughs(game).Count < 2) throw new ArgumentException("A game keeps at least one playthrough.");
+        recycleBin.DeleteFolder(ListFiles.PlaythroughPath(game, folder));
+    }
+
+    // ---- helpers ----
+
+    private static readonly Progress NoProgress = new("", new Dictionary<string, int>(), [], []);
+
+    /// <summary>The playthroughs a list counts in: all that don't have their own version of a shared one, or just this one.</summary>
+    private List<string> UsersOf(GameList list) => !list.Shared ? [playthrough]
+        : ListFiles.Playthroughs(game).Select(p => p.Folder)
+            .Where(f => !File.Exists(System.IO.Path.Combine(ListFiles.OwnLists(game, f), list.File + ListFiles.Extension))).ToList();
+
+    private static void Edit(GameList list, Action<YamlPatcher> edit)
+    {
+        if (!File.Exists(list.Path)) throw new GameChangedException();
+        YamlFile.Edit(list.Path, edit);
+    }
+
+    private void EditProgress(string user, Action<YamlPatcher> edit)
+    {
+        RequireGame();
+        YamlFile.Edit(ListFiles.ProgressPath(game, user), edit);
+    }
+
+    /// <summary>Writing into a folder that was renamed or deleted elsewhere would bring it back.</summary>
+    private void RequireGame()
+    {
+        if (!Directory.Exists(game)) throw new DirectoryNotFoundException("The game's folder no longer exists; nothing was changed.");
+    }
+
+    private static void Require(string text, string message)
+    {
+        if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException(message);
+    }
+
+    private static void RequireAmount(int? amount)
+    {
+        if (amount < 1) throw new ArgumentException("An amount has to be 1 or more.");
+    }
+
+    private static int CountAt(YamlPatcher p, IReadOnlyList<object> path) => p.Node(path) is { Kind: YamlNodeKind.Sequence } list ? list.Items.Count : 0;
+    private static int Count(YamlPatcher p, string key) => CountAt(p, [key]);
+
+    private static string? Value(YamlPatcher p, params object[] path) => p.Node(path) is { Kind: YamlNodeKind.Scalar } v ? v.Value : null;
+
+    private static int Find(YamlPatcher p, IReadOnlyList<object> list, string key, string value)
+    {
+        for (var i = 0; i < CountAt(p, list); i++)
+            if (Value(p, [.. list, i, key]) is { } v && Names.Same(v, value)) return i;
+        return -1;
+    }
+
+    private static bool IsFor(YamlPatcher p, int i, string list, string? title = null) =>
+        string.Equals(Value(p, "entries", i, "list"), list, StringComparison.OrdinalIgnoreCase)
+        && (title is null || Value(p, "entries", i, "title") is { } t && Names.Same(t, title));
+
+    private static int Entry(YamlPatcher p, string title) => Find(p, ["entries"], "title", title) is var i and >= 0 ? i : throw new GameChangedException();
+
+    /// <summary>A need is a mapping, or just a name.</summary>
+    private static string NeedName(YamlPatcher p, int entry, int need) =>
+        p.Node(["entries", entry, "needs", need]) is { Kind: YamlNodeKind.Scalar } plain ? plain.Value ?? "" : Value(p, "entries", entry, "needs", need, "name") ?? "";
+
+    private static int NeedIndex(YamlPatcher p, int entry, string name)
+    {
+        for (var i = 0; i < CountAt(p, ["entries", entry, "needs"]); i++)
+            if (Names.Same(NeedName(p, entry, i), name)) return i;
+        return -1;
+    }
+
+    private static object[] NeedPath(YamlPatcher p, string title, string need)
+    {
+        var entry = Entry(p, title);
+        return NeedIndex(p, entry, need) is var i and >= 0 ? MappingNeed(p, entry, i) : throw new GameChangedException();
+    }
+
+    /// <summary>The path to a need, first turning one that's just a name into a mapping that can hold more.</summary>
+    private static object[] MappingNeed(YamlPatcher p, int entry, int need)
+    {
+        object[] path = ["entries", entry, "needs", need];
+        if (p.Node(path) is { Kind: YamlNodeKind.Scalar }) p.NameItem(path, "name");
+        return path;
+    }
+
+    private static object[] Owner(YamlPatcher p, string title, string? need) => need is null ? ["entries", Entry(p, title)] : NeedPath(p, title, need);
+
+    private static int LinkIndex(YamlPatcher p, IReadOnlyList<object> links, string url)
+    {
+        for (var i = 0; i < CountAt(p, links); i++)
+            if ((Value(p, [.. links, i, "url"]) ?? Value(p, [.. links, i])) == url) return i;
+        return -1;
+    }
+
+    private static KeyValuePair<string, object?>[] LinkItem(ListLink link) =>
+        [new("title", string.IsNullOrWhiteSpace(link.Title) ? null : link.Title.Trim()), new("url", link.Url)];
+}
