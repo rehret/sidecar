@@ -22,8 +22,10 @@ public sealed partial class NeedRowViewModel(ListsViewModel owner, OpenNeed need
 
     public void Update(OpenNeed value)
     {
+        var counted = need.Have != value.Have;
         need = value;
-        OnPropertyChanged(string.Empty);
+        foreach (var name in new[] { nameof(Name), nameof(Met), nameof(Counted), nameof(TotalText), nameof(For), nameof(ShowFor), nameof(Links), nameof(HasLinks) }) OnPropertyChanged(name);
+        if (counted) OnPropertyChanged(nameof(CountText));   // only then: it would replace a number being typed
     }
 
     /// <summary>Ticking means having enough; unticking means having none.</summary>

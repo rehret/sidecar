@@ -108,6 +108,18 @@ public sealed class ListsViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Reading_again_leaves_a_count_being_typed_alone()
+    {
+        Open();
+        var raised = new List<string?>();
+        Lists.Needs[1].PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        Lists.Reload();
+        Assert.DoesNotContain(raised, n => string.IsNullOrEmpty(n) || n == nameof(NeedRowViewModel.CountText));
+        Lists.Needs[1].SetCount("2");
+        Assert.Contains(nameof(NeedRowViewModel.CountText), raised);
+    }
+
+    [Fact]
     public void Unticking_a_count_can_be_undone()
     {
         Open();
