@@ -36,7 +36,7 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GameList l
     {
         List = list;
         Rows.Sync(Entries, list.Entries, (r, e) => Names.Same(r.Title, e.Title), e => new EntryRowViewModel(this, e), (r, e) => r.Update(e));
-        var left = owner.Track.Leftovers(list).Select(p => new LeftoverViewModel(this, p.Title, p))
+        var left = owner.Track.Leftovers(list).Concat(owner.Track.Orphans()).Select(p => new LeftoverViewModel(this, p.Title, p))
             .Concat(owner.Track.UnneededHave().Select(n => new LeftoverViewModel(this, n, null))).ToList();
         Rows.Sync(Leftovers, left, (r, l) => r.IsSame(l), l => l, (_, _) => { });
         var disagreeing = owner.Track.Disagreements().Where(n => list.Entries.Any(e => e.Needs.Any(x => Names.Same(x.Name, n)))).ToList();

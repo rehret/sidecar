@@ -33,11 +33,12 @@ public sealed partial class NeedRowViewModel(ListsViewModel owner, OpenNeed need
     private void Toggle() => owner.SetHave(need, need.Met ? 0 : need.Total);
 
     [RelayCommand]
-    private void AddOne() => owner.SetHave(need, need.Have + 1);
+    private void AddOne() { if (need.Have < int.MaxValue) owner.SetHave(need, need.Have + 1); }
 
     /// <summary>Takes a typed number. Anything else is ignored.</summary>
     public void SetCount(string? text)
     {
+        if (!owner.Needs.Contains(this)) return;   // the row went away with its game or playthrough
         if (int.TryParse(text, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var amount) && amount != need.Have)
             owner.SetHave(need, amount);
     }

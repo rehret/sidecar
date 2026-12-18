@@ -14,12 +14,12 @@ public sealed partial class NeedFormViewModel : ObservableObject
     {
         this.owner = owner;
         this.close = close;
-        Entries = entries;
+        this.entries = entries;
         this.selected = selected ?? entries.FirstOrDefault();
         knownNames = owner.NeedNames();
     }
 
-    public IReadOnlyList<EntryChoice> Entries { get; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowEntries))] private IReadOnlyList<EntryChoice> entries;
     public bool ShowEntries => Entries.Count > 1;
     [ObservableProperty] private EntryChoice? selected;
     [ObservableProperty] private IReadOnlyList<string> knownNames;
@@ -28,9 +28,22 @@ public sealed partial class NeedFormViewModel : ObservableObject
     [ObservableProperty] private bool usedUp;
     [ObservableProperty] private string? error;
 
-    private bool? Known => string.IsNullOrWhiteSpace(Name) ? null : owner.Track.IsUsedUp(Name);
+    private bool? Known => string.IsNullOrWhiteSpace(Name) ? null : owner.Everywhere.IsUsedUp(Name);
     public bool AsksKind => Known is null;
     public string? KnownKind => Known switch { true => "Already in this game, as something that gets used up.", false => "Already in this game, as something you keep.", null => null };
+
+    /// <summary>
+    /// Takes the entries as they are now. When the one that was picked is gone or renamed, nothing is
+    /// picked, rather than another one quietly, unless there's only one left.
+    /// </summary>
+    public void Offer(IReadOnlyList<EntryChoice> now)
+    {
+        if (now.SequenceEqual(Entries)) return;
+        var picked = Selected;
+        Entries = now;
+        Selected = null;
+        Selected = now.FirstOrDefault(e => e.Id == picked?.Id) ?? (now.Count == 1 ? now[0] : null);
+    }
 
     /// <summary>Raised after a need was added, so the view can put the cursor back on the name.</summary>
     public event Action? Added;
@@ -39,7 +52,8 @@ public sealed partial class NeedFormViewModel : ObservableObject
     private void Add()
     {
         Error = null;
-        if (Selected is not { } entry || string.IsNullOrWhiteSpace(Name)) return;
+        if (string.IsNullOrWhiteSpace(Name)) return;
+        if (Selected is not { } entry) { Error = "Pick the entry that needs it."; return; }
         int? count = null;
         if (!string.IsNullOrWhiteSpace(Amount))
         {

@@ -17,7 +17,7 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, strin
     private async Task Rename()
     {
         if (screen.Dialogs is not { } dialogs || await dialogs.AskText("Rename need", "New name:", Name) is not { } name || name == Name) return;
-        var users = Owner.Track.Lists.SelectMany(l => l.Entries).Count(e => e.Needs.Any(n => Names.Same(n.Name, Name)));
+        var users = Owner.Everywhere.Lists.SelectMany(l => l.Entries).Count(e => e.Needs.Any(n => Names.Same(n.Name, Name)));
         var where = users < 2 || Names.Same(name, Name) ? 0
             : await dialogs.Choose("Rename need", $"{users} entries need \"{Name}\".", $"Rename in all {users}", "Only here");
         if (where == 0) Owner.Do(e => e.RenameNeed(Name, name));

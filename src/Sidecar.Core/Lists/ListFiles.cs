@@ -41,6 +41,11 @@ public static class ListFiles
         return own.Concat(shared).OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
+    /// <summary>Every list in the game: the shared ones, and each playthrough's own.</summary>
+    public static IReadOnlyList<GameList> AllLists(string game) =>
+        Files(SharedLists(game)).Select(p => LoadList(p, shared: true))
+            .Concat(Playthroughs(game).SelectMany(t => Files(OwnLists(game, t.Folder))).Select(p => LoadList(p, shared: false))).ToList();
+
     private static IEnumerable<string> Files(string folder) =>
         Directory.Exists(folder)
             ? Directory.EnumerateFiles(folder, "*" + Extension).Where(p => string.Equals(Path.GetExtension(p), Extension, StringComparison.OrdinalIgnoreCase))

@@ -20,6 +20,9 @@ public sealed class Tracker
 
     private IEnumerable<Need> AllNeeds() => Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs);
 
+    /// <summary>The amounts together, stopping at the largest number there is.</summary>
+    private static int Sum(IEnumerable<Need> needs) => (int)Math.Min(int.MaxValue, needs.Sum(n => (long)n.Count));
+
     public int Have(string name) => State.Have.GetValueOrDefault(Names.Key(name));
 
     /// <summary>True or false for a name some entry already needs, null for a new one.</summary>
@@ -45,7 +48,7 @@ public sealed class Tracker
 
     /// <summary>What one entry needs, with a name written twice counted together.</summary>
     public IReadOnlyList<(string Name, int Count)> OwnNeeds(ListEntry entry) =>
-        entry.Needs.GroupBy(n => Names.Key(n.Name)).Select(g => (g.First().Name, usedUp.Contains(g.Key) ? g.Sum(n => n.Count) : g.Max(n => n.Count))).ToList();
+        entry.Needs.GroupBy(n => Names.Key(n.Name)).Select(g => (g.First().Name, usedUp.Contains(g.Key) ? Sum(g) : g.Max(n => n.Count))).ToList();
 
     /// <summary>Has needs, and the player holds enough for all of them.</summary>
     public bool IsReady(ListEntry entry) => entry.Needs.Count > 0 && OwnNeeds(entry).All(n => Have(n.Name) >= n.Count);
@@ -58,7 +61,7 @@ public sealed class Tracker
         return needed.GroupBy(n => Names.Key(n.Need.Name)).Select(g =>
         {
             var spent = usedUp.Contains(g.Key);
-            var total = spent ? g.Sum(n => n.Need.Count) : g.Max(n => n.Need.Count);
+            var total = spent ? Sum(g.Select(n => n.Need)) : g.Max(n => n.Need.Count);
             return new OpenNeed(g.First().Need.Name, State.Have.GetValueOrDefault(g.Key), total,
                 total > 1 || g.Any(n => n.Need.Amount is not null), spent,
                 g.SelectMany(n => n.Need.Links).DistinctBy(l => l.Url).ToList(),
@@ -77,6 +80,10 @@ public sealed class Tracker
         var needed = AllNeeds().Select(n => Names.Key(n.Name)).ToHashSet();
         return State.Held.Where(n => !needed.Contains(Names.Key(n))).ToList();
     }
+
+    /// <summary>Progress for lists that aren't there anymore.</summary>
+    public IReadOnlyList<EntryProgress> Orphans() =>
+        State.Entries.Where(p => !Lists.Any(l => string.Equals(l.File, p.List, StringComparison.OrdinalIgnoreCase))).ToList();
 
     /// <summary>Progress recorded for a list's entries that aren't in it anymore, perhaps renamed outside Sidecar.</summary>
     public IReadOnlyList<EntryProgress> Leftovers(GameList list) => !list.Readable ? [] :

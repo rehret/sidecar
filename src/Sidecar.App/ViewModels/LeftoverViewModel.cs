@@ -7,11 +7,12 @@ namespace Sidecar.App.ViewModels;
 public sealed partial class LeftoverViewModel(ListScreenViewModel screen, string name, EntryProgress? entry)
 {
     public string Name => name;
-    public string Detail => entry is null ? "You have this, but nothing needs it" : $"{entry.Stage ?? "Done"}, but it isn't in this list";
+    public string Detail => entry is null ? "You have this, but nothing needs it" : $"{entry.Stage ?? "Done"}, but {(InThisList ? "it isn't in this list" : $"its list \"{entry.List}\" is gone")}";
+    private bool InThisList => string.Equals(entry?.List, screen.File, StringComparison.OrdinalIgnoreCase);
     public bool IsSame(LeftoverViewModel other) => name == other.Name && Detail == other.Detail;
 
     /// <summary>What it could belong to.</summary>
-    public IReadOnlyList<string> Candidates() => entry is null ? screen.Owner.NeedNames()
+    public IReadOnlyList<string> Candidates() => entry is null ? ListsViewModel.NamesIn(screen.Owner.Track)
         : screen.List.Entries.Where(e => screen.Owner.Track.ProgressOf(screen.List, e) is null).Select(e => e.Title).ToList();
 
     public void GiveTo(string target) => screen.Owner.Do(e =>
@@ -20,5 +21,5 @@ public sealed partial class LeftoverViewModel(ListScreenViewModel screen, string
     });
 
     [RelayCommand]
-    private void Remove() => screen.Owner.Do(e => { if (entry is null) e.SetHave(name, 0); else e.ForgetEntry(screen.List, name); });
+    private void Remove() => screen.Owner.Do(e => { if (entry is null) e.SetHave(name, 0); else e.Forget(entry); });
 }

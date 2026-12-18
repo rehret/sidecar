@@ -33,7 +33,15 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     private bool Taken(string file) =>
         File.Exists(System.IO.Path.Combine(ListFiles.SharedLists(game), file + ListFiles.Extension))
         || ListFiles.Playthroughs(game).Any(p => File.Exists(System.IO.Path.Combine(ListFiles.OwnLists(game, p.Folder), file + ListFiles.Extension))
-            || ListFiles.LoadProgress(game, p.Folder).Entries.Any(e => string.Equals(e.List, file, StringComparison.OrdinalIgnoreCase)));
+            || RefersTo(p.Folder, file));
+
+    private bool RefersTo(string user, string file)
+    {
+        var progress = ListFiles.LoadProgress(game, user);
+        // What can't be read may still mention it.
+        return progress.Readable ? progress.Entries.Any(e => string.Equals(e.List, file, StringComparison.OrdinalIgnoreCase))
+            : File.ReadAllText(ListFiles.ProgressPath(game, user)).Contains(file, StringComparison.OrdinalIgnoreCase);
+    }
 
     public void RenameList(GameList list, string name)
     {
@@ -74,6 +82,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         var renamed = wanted.Count != list.Stages.Count ? []
             : list.Stages.Zip(wanted).Where(z => !Names.Same(z.First, z.Second)
                 && !wanted.Any(w => Names.Same(w, z.First)) && !list.Stages.Any(s => Names.Same(s, z.Second))).ToList();
+        if (renamed.Count > 0 || wanted.Count == 0) RequireReadable(UsersOf(list));
         if (wanted.Count == 0 && list.Stages.Count > 0)
             foreach (var user in UsersOf(list))
                 foreach (var entry in ListFiles.LoadProgress(game, user).Entries.Where(e => string.Equals(e.List, list.File, StringComparison.OrdinalIgnoreCase) && e.Stage is not null && Names.Same(e.Stage, list.Stages[^1])).ToList())
@@ -94,10 +103,11 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     public string AddEntry(GameList list, string title, ListLink? link = null)
     {
         Require(title, "An entry needs a title.");
-        var unique = title.Trim();
+        title = Names.Clean(title);
+        var unique = title;
         Edit(list, p =>
         {
-            for (var n = 2; Find(p, ["entries"], "title", unique) >= 0; n++) unique = $"{title.Trim()} {n}";
+            for (var n = 2; Find(p, ["entries"], "title", unique) >= 0; n++) unique = $"{title} {n}";
             p.Append(["entries"], [new("title", unique)]);
             if (link is not null) p.Append(["entries", Count(p, "entries") - 1, "links"], LinkItem(link));
         });
@@ -109,6 +119,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         Require(newTitle, "An entry needs a title.");
         newTitle = newTitle.Trim();
         var users = Names.Same(title, newTitle) ? [] : UsersOf(list);
+        RequireReadable(users);
         if (users.Count > 0 && list.Entries.Any(e => Names.Same(e.Title, newTitle))) throw new ArgumentException($"There's already an entry called \"{newTitle}\".");
         foreach (var user in users)
             if (ListFiles.LoadProgress(game, user).Entries.FirstOrDefault(e => Matches(e, list.File, title)) is { } old)
@@ -120,8 +131,10 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     /// <summary>Takes the entry out, along with where it stood. What the player holds stays.</summary>
     public void RemoveEntry(GameList list, string title)
     {
+        var users = UsersOf(list);
+        RequireReadable(users);
         Edit(list, p => p.Remove(["entries", Entry(p, title)]));
-        foreach (var user in UsersOf(list)) ForgetEntry(user, list.File, title);
+        foreach (var user in users) ForgetEntry(user, list.File, title);
     }
 
     public void MoveEntry(GameList list, string title, int by) => Edit(list, p =>
@@ -162,7 +175,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     {
         Require(name, "A need has to have a name.");
         RequireAmount(amount);
-        usedUp = new Tracker(ListFiles.Lists(game, playthrough), NoProgress).IsUsedUp(name) ?? usedUp;
+        usedUp = KindOf(name) ?? usedUp;
         Edit(list, p =>
         {
             var entry = Entry(p, title);
@@ -170,6 +183,8 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
             p.Append(["entries", entry, "needs"], [new("name", name.Trim()), new("amount", amount), new("usedUp", usedUp ? true : null)]);
         });
     }
+
+    private bool? KindOf(string name) => new Tracker(ListFiles.AllLists(game), NoProgress).IsUsedUp(name);
 
     public void SetAmount(GameList list, string title, string need, int? amount)
     {
@@ -189,22 +204,26 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         if (usedUp) p.Set([.. path, "usedUp"], true); else p.Remove([.. path, "usedUp"]);
     });
 
-    /// <summary>Renames something everywhere it's needed, and in what's had. Returns how many entries changed.</summary>
+    /// <summary>Renames something in every list of the game, and in what each playthrough has. Returns how many entries changed.</summary>
     public int RenameNeed(string name, string newName)
     {
         Require(newName, "A need has to have a name.");
         newName = newName.Trim();
         var sameKey = Names.Same(name, newName);
-        var lists = ListFiles.Lists(game, playthrough);
-        if (!sameKey && new Tracker(lists, NoProgress).IsUsedUp(newName) is not null)
+        if (!sameKey && KindOf(newName) is not null)
             throw new ArgumentException($"Something called \"{newName}\" is already needed in this game. To use that one, add it and remove \"{name}\".");
-        // Renaming in a shared list reaches every playthrough that uses it.
-        var users = sameKey ? [] : lists.Where(l => Needs(l, name)).SelectMany(UsersOf).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var users = sameKey ? [] : ListFiles.Playthroughs(game).Select(p => p.Folder).ToList();
+        RequireReadable(users);
+        // A list that can't be read may need it too, and would be left with the old name.
+        if (ListFiles.AllLists(game).FirstOrDefault(l => !l.Readable) is { } broken) throw new IOException($"{broken.Problems[0]} Fix that first; nothing was changed.");
         foreach (var user in users)
-            if (ListFiles.LoadProgress(game, user).Have.TryGetValue(Names.Key(name), out var amount)) SetHave(user, newName, amount);
+        {
+            var have = ListFiles.LoadProgress(game, user).Have;
+            // The new name may be held already, left over from something nothing needs.
+            if (have.TryGetValue(Names.Key(name), out var amount)) SetHave(user, newName, Math.Max(amount, have.GetValueOrDefault(Names.Key(newName))));
+        }
         var changed = EveryNeed(name, (p, path) => p.Set([.. path, "name"], newName));
-        foreach (var user in users)
-            if (!ListFiles.Lists(game, user).Any(l => Needs(l, name))) SetHave(user, name, 0);
+        foreach (var user in users.Where(u => ListFiles.LoadProgress(game, u).Have.ContainsKey(Names.Key(name)))) SetHave(user, name, 0);
         return changed;
     }
 
@@ -213,7 +232,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     {
         Require(newName, "A need has to have a name.");
         newName = newName.Trim();
-        var kind = new Tracker(ListFiles.Lists(game, playthrough), NoProgress).IsUsedUp(newName);
+        var kind = KindOf(newName);
         Edit(list, p =>
         {
             if (!Names.Same(name, newName) && NeedIndex(p, Entry(p, title), newName) >= 0) throw new ArgumentException($"\"{title}\" already needs \"{newName}\".");
@@ -229,7 +248,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     private int EveryNeed(string name, Action<YamlPatcher, object[]> change)
     {
         var changed = 0;
-        foreach (var list in ListFiles.Lists(game, playthrough).Where(l => Needs(l, name)))
+        foreach (var list in ListFiles.AllLists(game).Where(l => Needs(l, name)))
             Edit(list, p =>
             {
                 for (var e = 0; e < Count(p, "entries"); e++)
@@ -280,8 +299,22 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
 
     private static void PutState(YamlPatcher p, string list, string title, string? stage, bool done)
     {
-        for (var i = Count(p, "entries") - 1; i >= 0; i--) if (IsFor(p, i, list, title)) p.Remove(["entries", i]);
-        if (stage is not null || done) p.Append(["entries"], [new("list", list), new("title", title.Trim()), new("stage", stage), new("done", done ? true : null)]);
+        var keep = stage is not null || done;
+        var found = -1;
+        for (var i = Count(p, "entries") - 1; i >= 0; i--)
+        {
+            if (!IsFor(p, i, list, title)) continue;
+            if (found >= 0) p.Remove(["entries", found]);   // the later of two, which is the one that counted
+            found = i;
+        }
+        if (found >= 0 && !keep) p.Remove(["entries", found]);
+        else if (found >= 0)
+        {
+            // In place, so a comment on it stays.
+            if (stage is null) p.Remove(["entries", found, "stage"]); else p.Set(["entries", found, "stage"], stage);
+            if (done) p.Set(["entries", found, "done"], true); else p.Remove(["entries", found, "done"]);
+        }
+        else if (keep) p.Append(["entries"], [new("list", list), new("title", title.Trim()), new("stage", stage), new("done", done ? true : null)]);
     }
 
     /// <summary>Puts an entry in the last stage, or ticks it, and takes what it uses up off what's had. One write, so it's all or nothing.</summary>
@@ -308,7 +341,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         var have = ListFiles.LoadProgress(game, playthrough).Have;
         EditProgress(playthrough, p =>
         {
-            foreach (var (name, amount) in finished.Spent) PutHave(p, name, have.GetValueOrDefault(Names.Key(name)) + amount);
+            foreach (var (name, amount) in finished.Spent) PutHave(p, name, (int)Math.Min(int.MaxValue, (long)have.GetValueOrDefault(Names.Key(name)) + amount));
             PutState(p, finished.List.File, finished.Title, finished.Before?.Stage, finished.Before?.Done ?? false);
         });
     }
@@ -316,7 +349,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     /// <summary>Gives progress that matched no entry to one that's in the list.</summary>
     public void Reattach(GameList list, EntryProgress leftover, string title) => EditProgress(playthrough, p =>
     {
-        PutState(p, list.File, leftover.Title, null, false);
+        PutState(p, leftover.List, leftover.Title, null, false);
         PutState(p, list.File, title, leftover.Stage, leftover.Done);
     });
 
@@ -332,7 +365,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     }
 
     /// <summary>Drops progress that matches no entry.</summary>
-    public void ForgetEntry(GameList list, string title) => ForgetEntry(playthrough, list.File, title);
+    public void Forget(EntryProgress leftover) => ForgetEntry(playthrough, leftover.List, leftover.Title);
 
     private void ForgetEntry(string user, string list, string title)
     {
@@ -395,6 +428,14 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     {
         RequireGame();
         YamlFile.Edit(ListFiles.ProgressPath(game, user), edit);
+    }
+
+    /// <summary>Checked before a change that spans files, so it doesn't stop halfway or leave out what it couldn't read.</summary>
+    private void RequireReadable(IEnumerable<string> users)
+    {
+        foreach (var user in users)
+            if (ListFiles.LoadProgress(game, user) is { Readable: false } progress)
+                throw new IOException($"Playthrough \"{progress.Name}\": {progress.Problems[0]} Fix that first; nothing was changed.");
     }
 
     /// <summary>Writing into a folder that was renamed or deleted elsewhere would bring it back.</summary>
@@ -466,5 +507,5 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     }
 
     private static KeyValuePair<string, object?>[] LinkItem(ListLink link) =>
-        [new("title", string.IsNullOrWhiteSpace(link.Title) ? null : link.Title.Trim()), new("url", link.Url)];
+        [new("title", string.IsNullOrWhiteSpace(link.Title) ? null : Names.Clean(link.Title)), new("url", link.Url)];
 }

@@ -159,6 +159,92 @@ public sealed class ListTests : IDisposable
         Assert.Empty(Track().Unfinished());
     }
 
+    private string TwoPlaythroughs()
+    {
+        Write("lists/builds.yaml", Builds);
+        return Editor().CreatePlaythrough("Second", copyOwn: false);
+    }
+
+    [Fact]
+    public void Renaming_a_need_reaches_every_list_in_the_game_and_never_replaces_another_count()
+    {
+        var second = TwoPlaythroughs();
+        var own = Editor(second).CreateList("Own", shared: false);
+        GameList Own() => ListFiles.Lists(dir.Path, second).Single(l => l.File == own);
+        Editor(second).AddEntry(Own(), "X");
+        Editor(second).AddNeed(Own(), "X", "Level", 9, false);
+        Editor(second).SetHave("Level", 7);
+        Editor(second).SetHave("Rank", 1);
+        Assert.Throws<ArgumentException>(() => Editor().RenameNeed("Rank", "Level"));
+        Assert.Equal((7, 1), (Track(second).Have("Level"), Track(second).Have("Rank")));
+        Assert.Equal(1, Editor().RenameNeed("Level", "Standing"));
+        Assert.Equal("Standing", Own().Entries[0].Needs[0].Name);
+        Assert.Equal(7, Track(second).Have("Standing"));
+    }
+
+    [Fact]
+    public void A_change_across_files_does_nothing_when_one_of_them_cant_be_read()
+    {
+        var second = TwoPlaythroughs();
+        Editor().SetState(List(), "Long", "Done", false);
+        Editor().SetHave("Rank", 8);
+        Write($"playthroughs/{second}/progress.yaml", "entries: [ {list: old-list");
+        var (list, progress) = (Read("lists/builds.yaml"), Read("playthroughs/main/progress.yaml"));
+        Assert.Throws<IOException>(() => Editor().RenameEntry(List(), "Long", "Longer"));
+        Assert.Throws<IOException>(() => Editor().RemoveEntry(List(), "Long"));
+        Assert.Throws<IOException>(() => Editor().RenameNeed("Rank", "Level"));
+        Assert.Throws<IOException>(() => Editor().SetStages(List(), ["Want", "Farming", "Complete"]));
+        Assert.Throws<IOException>(() => Editor().SetStages(List(), []));
+        Assert.Equal((list, progress), (Read("lists/builds.yaml"), Read("playthroughs/main/progress.yaml")));
+        Assert.Equal("old-list-2", Editor().CreateList("Old list", shared: true));
+    }
+
+    [Fact]
+    public void Huge_amounts_stop_at_the_largest_number()
+    {
+        Write("lists/a.yaml", "entries:\n  - title: A\n    needs: &n\n".Replace(" &n", "") + "      - {name: Ore, amount: 2000000000, usedUp: true}\n  - title: B\n    needs:\n      - {name: Ore, amount: 2000000000, usedUp: true}\n");
+        Assert.Equal(int.MaxValue, Track().Needs().Single().Total);
+    }
+
+    [Fact]
+    public void Changing_a_stage_keeps_what_the_user_wrote_beside_it()
+    {
+        Write("lists/builds.yaml", Builds);
+        Write("playthroughs/main/progress.yaml", "entries:\n  # started in spring\n  - list: builds   # mine\n    title: Long\n    stage: Farming\n");
+        Editor().SetState(List(), "Long", "Want", false);
+        Assert.Equal("entries:\n  # started in spring\n  - list: builds   # mine\n    title: Long\n    stage: Want\n", Read("playthroughs/main/progress.yaml"));
+    }
+
+    [Fact]
+    public void Moving_an_entry_takes_the_comment_above_it_along()
+    {
+        Write("lists/a.yaml", "entries:\n  - title: A\n    notes: |\n      text\n      # not a comment\n  # about B\n  # more\n  - title: B\n  # about C\n  - title: C\n");
+        Editor().MoveEntry(List(), "C", -1);
+        Assert.Equal("entries:\n  - title: A\n    notes: |\n      text\n      # not a comment\n  # about C\n  - title: C\n  # about B\n  # more\n  - title: B\n", Read("lists/a.yaml"));
+        Editor().MoveEntry(List(), "C", -1);
+        Assert.StartsWith("entries:\n  # about C\n  - title: C\n  - title: A\n", Read("lists/a.yaml"));
+        Assert.EndsWith("      # not a comment\n  # about B\n  # more\n  - title: B\n", Read("lists/a.yaml"));
+    }
+
+    [Fact]
+    public void A_page_title_with_odd_line_breaks_becomes_one_line()
+    {
+        Write("lists/builds.yaml", Builds);
+        Assert.Equal("One two three", Editor().AddEntry(List(), "One\u2028two\r\nthree", new("One\u2028two", "https://p.example")));
+        Assert.Equal("One two", List().Entries[2].Links[0].Title);
+    }
+
+    [Fact]
+    public void Progress_for_a_deleted_list_can_be_found()
+    {
+        Write("lists/builds.yaml", Builds);
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: gone\n    title: Old\n    stage: Farming\n");
+        var orphan = Assert.Single(Track().Orphans());
+        Editor().Reattach(List(), orphan, "Long");
+        Assert.Empty(Track().Orphans());
+        Assert.Equal(1, Track().StageOf(List(), List().Entries[0]));
+    }
+
     [Fact]
     public void A_stage_that_is_gone_is_kept_and_shown_as_unknown()
     {

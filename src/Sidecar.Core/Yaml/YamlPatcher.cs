@@ -128,7 +128,7 @@ public sealed partial class YamlPatcher(string text)
         Insert(item.Start, key + ": ");
     }
 
-    /// <summary>Moves a list item, with its lines, to a new position in the same list.</summary>
+    /// <summary>Moves a list item, with its lines and any comment right above it, to a new position in the same list.</summary>
     public void Move(IReadOnlyList<object> listPath, int from, int to)
     {
         if (from == to) return;
@@ -138,14 +138,15 @@ public sealed partial class YamlPatcher(string text)
 
         var itemPath = listPath.Append(from).ToList();
         var (parent, _) = ResolveParent(itemPath);
-        var (start, end) = ItemLines(parent!, from, itemPath);
+        var (_, end) = ItemLines(parent!, from, itemPath);
+        var start = WithComments(list, from);
         var block = Text[start..end];
         if (!block.EndsWith('\n')) block += Newline;
         RemoveRange(start, end);
 
         list = Resolve(listPath)!;
         if (to < list.Items.Count)
-            Insert(LineStart(list.Items[to].Start), block);
+            Insert(WithComments(list, to), block);
         else
             InsertAfterContent(list.End, block.TrimEnd('\r', '\n'));
     }
@@ -220,6 +221,15 @@ public sealed partial class YamlPatcher(string text)
     {
         if (node.Kind != YamlNodeKind.Mapping) throw new YamlPatchException($"Expected a mapping holding {path[^1]}.");
         if (node.IsFlow) throw new YamlPatchException("Sidecar can't edit inline {...} mappings.");
+    }
+
+    /// <summary>Where an item starts, counting comment lines directly above it. A "#" inside the item before isn't a comment.</summary>
+    private int WithComments(YamlNodeInfo list, int index)
+    {
+        var start = LineStart(list.Items[index].Start);
+        var floor = index == 0 ? 0 : list.Items[index - 1].End;
+        while (start > 0 && LineStart(start - 1) is var above && above >= floor && Text[above..start].TrimStart(' ', '\t').StartsWith('#')) start = above;
+        return start;
     }
 
     private (int Start, int End) ItemLines(YamlNodeInfo list, int index, IReadOnlyList<object> path)

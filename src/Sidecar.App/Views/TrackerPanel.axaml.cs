@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Sidecar.App.ViewModels;
 
 namespace Sidecar.App.Views;
@@ -51,16 +52,31 @@ public partial class TrackerPanel : UserControl
     {
         if (sender is not TextBox box || RowOf<NeedRowViewModel>(sender) is not { } row) return;
         if (e.Key == Key.Escape) box.SetCurrentValue(TextBox.TextProperty, row.CountText);
-        else if (e.Key == Key.Enter) TakeCount(sender);
+        else if (e.Key == Key.Enter)
+        {
+            TakeCount(sender);
+            // A new count can move the row, which drops the focus; give it back so typing can go on.
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (this.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(b => b.Classes.Contains("count") && b.DataContext == row) is not { } again) return;
+                again.Focus();
+                again.SelectAll();
+            }, DispatcherPriority.Background);
+        }
         else return;
         box.SelectAll();
         e.Handled = true;
     }
 
-    private static void TakeCount(object? sender)
+    private bool taking;
+
+    private void TakeCount(object? sender)
     {
-        if (sender is not TextBox box || RowOf<NeedRowViewModel>(sender) is not { } row) return;
-        row.SetCount(box.Text);
+        // Moving the row takes the focus off its box, which ends up here again.
+        if (taking || sender is not TextBox box || RowOf<NeedRowViewModel>(sender) is not { } row) return;
+        taking = true;
+        try { row.SetCount(box.Text); }
+        finally { taking = false; }
         box.SetCurrentValue(TextBox.TextProperty, row.CountText);   // what wasn't a number goes back to what it was
     }
 }

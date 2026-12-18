@@ -114,6 +114,14 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Lists the game's pages. When the same game is re-read, pages that didn't change stay loaded, where they were.</summary>
     private void ShowPages(GameEntry? game)
     {
+        // The list box picks a page itself when the selected one leaves; that isn't the user picking it.
+        showingPages = true;
+        try { UpdatePages(game); }
+        finally { showingPages = false; }
+    }
+
+    private void UpdatePages(GameEntry? game)
+    {
         if (game is null || !string.Equals(game.FolderPath, shownFolder, StringComparison.OrdinalIgnoreCase))
         {
             Pages.Clear();
@@ -143,13 +151,8 @@ public sealed partial class MainViewModel : ObservableObject
             if (at < 0) Pages.Insert(i, wanted[i]);
             else if (at != i) Pages.Move(at, i);
         }
-        showingPages = true;
-        try
-        {
-            SelectedPage = selected is not null && Pages.Contains(selected) ? selected
-                : Pages.ElementAtOrDefault(Math.Clamp(place, 0, Math.Max(0, Pages.Count - 1)));
-        }
-        finally { showingPages = false; }
+        SelectedPage = selected is not null && Pages.Contains(selected) ? selected
+            : Pages.ElementAtOrDefault(Math.Clamp(place, 0, Math.Max(0, Pages.Count - 1)));
     }
 
     private bool showingPages;

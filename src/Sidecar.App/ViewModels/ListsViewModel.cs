@@ -21,11 +21,15 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
     private GameEntry? game;
     private bool loading;
     private Action<ListEditor>? undo;
+    private string? shownFor;   // the playthrough the rows, the strip and the form belong to
 
     public IDialogs? Dialogs { get; set; }
 
     /// <summary>What was read last.</summary>
     public Tracker Track { get; private set; } = Empty;
+
+    /// <summary>Every list in the game, for what holds in all playthroughs: which needs there are, and their kind.</summary>
+    public Tracker Everywhere { get; private set; } = Empty;
     private static Tracker Empty => new([], new Progress("", new Dictionary<string, int>(), [], []));
 
     public ObservableCollection<PlaythroughInfo> Playthroughs { get; } = [];
@@ -70,11 +74,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
         var same = entry is not null && string.Equals(entry.FolderPath, game?.FolderPath, StringComparison.OrdinalIgnoreCase);
         game = entry;
         if (!same)
-        {
             OpenList = null;
-            Form = null;
-            ClearNotice();
-        }
         if (!same || watcher is null)
         {
             watcher?.Dispose();
@@ -105,6 +105,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
             var wanted = game is null ? null : chosen.GetValueOrDefault(game.FolderName);
             Playthrough = Playthroughs.FirstOrDefault(p => string.Equals(p.Folder, wanted, StringComparison.OrdinalIgnoreCase))
                 ?? Playthroughs.FirstOrDefault(p => string.Equals(p.Folder, ListFiles.MainPlaythrough, StringComparison.OrdinalIgnoreCase)) ?? Playthroughs.FirstOrDefault();
+            Everywhere = game is null ? Empty : new Tracker(ListFiles.AllLists(game.FolderPath), Empty.State);
             Track = game is null || Playthrough is null ? Empty
                 : new Tracker(ListFiles.Lists(game.FolderPath, Playthrough.Folder), ListFiles.LoadProgress(game.FolderPath, Playthrough.Folder));
         }
@@ -118,9 +119,19 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
 
     private void ShowAll()
     {
+        if (shownFor != FocusKey)
+        {
+            // Another playthrough, whatever led here: nothing said or half-typed for the last one may reach it.
+            shownFor = FocusKey;
+            ClearNotice();
+            Form = null;
+            ClearRows();
+        }
         Problem = string.Join("\n", Track.State.Problems.Concat(Track.Lists.Where(l => !l.Readable).SelectMany(l => l.Problems))) is { Length: > 0 } text ? text : null;
         var open = Track.Unfinished().ToList();
         Rows.Sync(Lists, Track.Lists, (r, l) => r.List.Path == l.Path, l => new ListItemViewModel(this, l), (r, l) => r.Update(l, open.Count(o => ReferenceEquals(o.List, l))));
+        MarkOpen();
+        Form?.Offer(OpenChoices());
 
         var choices = open.Select(o => new FocusChoice(new EntryId(o.List.File, o.Entry.Title), "Only: " + o.Entry.Title)).Prepend(new FocusChoice(null, "Everything")).ToList();
         loading = true;
@@ -168,19 +179,26 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
     {
         if (loading || value is null || game is null) return;
         chosen[game.FolderName] = value.Folder;
-        Form = null;
-        ClearNotice();
         Reload();
     }
 
-    partial void OnOpenListChanged(ListScreenViewModel? value)
+    partial void OnOpenListChanged(ListScreenViewModel? value) => MarkOpen();
+
+    private void MarkOpen()
     {
-        foreach (var item in Lists) item.IsOpen = value is not null && string.Equals(item.List.File, value.File, StringComparison.OrdinalIgnoreCase);
+        foreach (var item in Lists) item.IsOpen = OpenList is { } open && string.Equals(item.List.File, open.File, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void ClearRows()
+    {
+        Ready.Clear();
+        Needs.Clear();
+        Plain.Clear();
     }
 
     // ---- changing ----
 
-    /// <summary>Makes a change and reads everything again. Returns what went wrong, or null.</summary>
+    /// <summary>Makes a change and reads everything again. Returns what went wrong, or null. An earlier Undo is over.</summary>
     public string? Attempt(Action<ListEditor> change)
     {
         if (game is null || Playthrough is null) return "No game is open.";
@@ -188,13 +206,8 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
         try { change(new ListEditor(game.FolderPath, Playthrough.Folder, recycleBin)); }
         catch (GameChangedException) { failed = "That changed outside Sidecar, so nothing was done. It's been read again; try again."; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or YamlPatchException or OperationCanceledException) { failed = e.Message; }
-        if (failed is not null)
-        {
-            // A tick that didn't take has to come off again, so draw the rows afresh.
-            Ready.Clear();
-            Needs.Clear();
-            Plain.Clear();
-        }
+        if (failed is not null) ClearRows();   // a tick that didn't take has to come off again, so draw the rows afresh
+        else ClearNotice();   // its Undo was for the state before this change
         Reload();
         return failed;
     }
@@ -211,7 +224,6 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
         if (!Do(e => e.SetHave(need.Name, amount))) return;
         // One stray click shouldn't cost a count.
         if (amount == 0 && need.Have > 1) Say($"{need.Name}: {need.Have} down to none", e => e.SetHave(need.Name, need.Have));
-        else ClearNotice();
     }
 
     public void Finish(GameList list, string title)
@@ -225,7 +237,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
     public void SetStage(GameList list, string title, string stage)
     {
         if (list.Stages.Count > 0 && Names.Same(stage, list.Stages[^1])) Finish(list, title);
-        else if (Do(e => e.SetState(list, title, stage, false))) ClearNotice();
+        else Do(e => e.SetState(list, title, stage, false));
     }
 
     /// <summary>The stage worth showing: none while it's still the first, and one the list no longer has by its own name.</summary>
@@ -236,16 +248,19 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
         return at == 0 ? null : at > 0 ? list.Stages[at] : $"{Track.ProgressOf(list, entry)?.Stage} (not a stage anymore)";
     }
 
-    public IReadOnlyList<string> NeedNames() => Track.Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs)
+    public IReadOnlyList<string> NeedNames() => NamesIn(Everywhere);
+    public static IReadOnlyList<string> NamesIn(Tracker track) => track.Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs)
         .Select(n => n.Name).DistinctBy(Names.Key).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
 
     public string? AddNeed(EntryChoice entry, string name, int? amount, bool usedUp) =>
         Attempt(e => e.AddNeed(Find(entry.ListFile) ?? throw new GameChangedException(), entry.Title, name, amount, usedUp));
 
+    private List<EntryChoice> OpenChoices() => Track.Unfinished().Select(u => new EntryChoice(u.List.File, u.Entry.Title)).ToList();
+
     [RelayCommand]
     private void StartNeed()
     {
-        var entries = Track.Unfinished().Select(u => new EntryChoice(u.List.File, u.Entry.Title)).ToList();
+        var entries = OpenChoices();
         Form = new NeedFormViewModel(this, entries, entries.FirstOrDefault(e => e.Id == Focus?.Id), () => Form = null);
     }
 
@@ -256,7 +271,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
     [RelayCommand]
     private void Undo()
     {
-        if (undo is { } back && Do(back)) ClearNotice();
+        if (undo is { } back) Do(back);
     }
 
     [RelayCommand]

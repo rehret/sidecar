@@ -120,6 +120,67 @@ public sealed class ListsViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Undo_never_reaches_another_playthrough_or_a_changed_list()
+    {
+        Open();
+        var settings = new SettingsViewModel(main.SettingsStore, "one") { Dialogs = dialogs };
+        dialogs.Answers.Enqueue("Two");
+        await settings.AddPlaythroughCommand.ExecuteAsync(null);
+        main.Reload();
+        Lists.Playthrough = Lists.Playthroughs[1];
+        Lists.Needs[1].SetCount("3");
+        Lists.Finish(Lists.Track.Lists[0], "Long");
+        Assert.True(Lists.CanUndo);
+        Directory.Delete(Path.Combine(Game, "playthroughs", "two"), true);
+        Lists.Reload();
+        Assert.Equal("Main", Lists.Playthrough!.Name);
+        Assert.False(Lists.CanUndo);
+        Assert.Null(Lists.Notice);
+
+        Lists.Finish(Lists.Track.Lists[0], "Long");
+        Lists.Do(e => e.RenameEntry(Lists.Track.Lists[0], "Long", "Longer"));
+        Assert.False(Lists.CanUndo);
+    }
+
+    [Fact]
+    public void A_form_whose_entry_was_renamed_asks_which_one_it_is_for()
+    {
+        Open();
+        Lists.StartNeedCommand.Execute(null);
+        var form = Lists.Form!;
+        form.Name = "Core";
+        Lists.Do(e => e.RenameEntry(Lists.Track.Lists[0], "Long", "Longer"));
+        Assert.Equal(["Longer", "Boss"], form.Entries.Select(e => e.Title));
+        form.AddCommand.Execute(null);
+        Assert.Contains("Pick the entry", form.Error);
+        form.Selected = form.Entries[0];
+        form.AddCommand.Execute(null);
+        Assert.Null(form.Error);
+    }
+
+    [Fact]
+    public void A_count_still_in_its_box_never_lands_in_another_game()
+    {
+        Open();
+        var alloy = Lists.Needs[1];
+        Write("two", "lists/a.yaml", "entries:\n  - title: A\n    needs:\n      - name: Alloy\n        amount: 4\n");
+        main.SelectedGame = main.Games[1];
+        alloy.SetCount("9");
+        Assert.Equal("Alloy 0 4", Shown);
+    }
+
+    [Fact]
+    public void A_list_made_separate_stays_marked_as_open()
+    {
+        Open();
+        new ListEditor(Game, "main").CreatePlaythrough("Two", copyOwn: false);
+        Lists.Reload();
+        Lists.ShowList("builds");
+        Lists.OpenList!.MakeOwnCommand.Execute(null);
+        Assert.True(Assert.Single(Lists.Lists).IsOpen);
+    }
+
+    [Fact]
     public void Unticking_a_count_can_be_undone()
     {
         Open();
