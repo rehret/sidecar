@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sidecar.App.Services;
@@ -11,7 +12,7 @@ namespace Sidecar.App.ViewModels;
 
 /// <summary>
 /// Where a game opens: what happened last time, what's next, the goals closest to done, and tiles to get
-/// going. Everything is worked out again on each refresh; only what's being typed is kept.
+/// going. Everything is worked out again on each refresh; what's being typed stays, and so do rows that still hold.
 /// </summary>
 public sealed partial class HomeViewModel : ObservableObject
 {
@@ -52,14 +53,14 @@ public sealed partial class HomeViewModel : ObservableObject
     public JournalBoxViewModel LastBox { get; }
     public JournalBoxViewModel NowBox { get; }
 
-    public IReadOnlyList<GoalViewModel> Goals { get; private set; } = [];
-    public IReadOnlyList<TileViewModel> Tiles { get; private set; } = [];
-    public IReadOnlyList<JournalRowViewModel> Earlier { get; private set; } = [];
+    public ObservableCollection<GoalViewModel> Goals { get; } = [];
+    public ObservableCollection<TileViewModel> Tiles { get; } = [];
+    public ObservableCollection<JournalRowViewModel> Earlier { get; } = [];
     public string EarlierHeading { get; private set; } = "";
     public bool HasMoreEarlier { get; private set; }
-    public IReadOnlyList<PersonViewModel> People { get; private set; } = [];
-    public IReadOnlyList<JournalRowViewModel> PersonLines { get; private set; } = [];
-    public IReadOnlyList<LatelyRow> Lately { get; private set; } = [];
+    public ObservableCollection<PersonViewModel> People { get; } = [];
+    public ObservableCollection<JournalRowViewModel> PersonLines { get; } = [];
+    public ObservableCollection<LatelyRow> Lately { get; } = [];
     public string? Problems { get; private set; }
     public bool HasGoals => Goals.Count > 0;
     public bool HasTiles => Tiles.Count > 0;
@@ -92,7 +93,8 @@ public sealed partial class HomeViewModel : ObservableObject
 
         Title = game.DisplayName;
         Played = string.Join(" · ", new[] { last is null ? null : $"Last played {When.Ago(last.Day, Today)}", Lists.HasSeveral ? Lists.Playthrough?.Name : null }.Where(s => s is not null));
-        Latest = covered && latest is not null ? Row(latest) : null;
+        var row = covered && latest is not null ? Row(latest) : null;
+        if (row is null || Latest?.Shows.Equals(row.Shows) != true) Latest = row;
         Recap = covered || !journal.Readable ? null : Told(last!);
         LastPage = last?.PageUrl is null ? null : "Open " + (string.IsNullOrWhiteSpace(last.PageTitle) ? "the last page" : last.PageTitle);
         ShowsLastBox = journal.Readable && !covered;
@@ -108,12 +110,13 @@ public sealed partial class HomeViewModel : ObservableObject
         ShowGoalsAndTiles();
         var away = last is not null && Today.DayNumber - last.Day.DayNumber >= LongAwayDays;
         var earlier = journal.Entries.Skip(Latest is null ? 0 : 1).ToList();
-        Earlier = earlier.Take(showAll ? int.MaxValue : away ? ManyEntries : FewEntries).Select(Row).ToList();
+        Rows.Keep(Earlier, earlier.Take(showAll ? int.MaxValue : away ? ManyEntries : FewEntries).Select(Row).ToList(), r => r.Shows);
         EarlierHeading = away ? "The story so far" : "Earlier";
         HasMoreEarlier = Earlier.Count < earlier.Count;
-        People = Person.In(journal.Entries).Select(p => new PersonViewModel(this, p.Name, Same(p.Name, person), p.Entries.Select(Row).ToList())).ToList();
-        PersonLines = People.FirstOrDefault(p => p.IsShown)?.Entries ?? [];
-        Lately = (last?.Day ?? latest?.Date) is { } since ? Reached(since, DateOnly.MaxValue).Select(r => r.Row).Take(MostLately).ToList() : [];
+        var people = Person.In(journal.Entries);
+        Rows.Keep(People, people.Select(p => new PersonViewModel(this, p.Name, Same(p.Name, person))).ToList(), p => p.Shows);
+        Rows.Keep(PersonLines, people.FirstOrDefault(p => Same(p.Name, person))?.Entries.Select(Row).ToList() ?? [], r => r.Shows);
+        Rows.Keep(Lately, (last?.Day ?? latest?.Date) is { } since ? Reached(since, DateOnly.MaxValue).Select(r => r.Row).Take(MostLately).ToList() : [], r => r);
         Problems = string.Join("\n", new[] { Lists.Problem }.Concat(journal.Problems).Where(p => p is not null)) is { Length: > 0 } text ? text : null;
         OnPropertyChanged(string.Empty);
     }
@@ -163,19 +166,19 @@ public sealed partial class HomeViewModel : ObservableObject
     {
         var track = Lists.Track;
         var goals = track.Unfinished().Select(u => (u.List, u.Entry, Share: track.Share(u.Entry))).OrderByDescending(g => g.Share ?? -1).Take(MostGoals).ToList();
-        Goals = goals.Select(g => new GoalViewModel(g.Entry.Title, Detail(g.List, g.Entry), g.Share ?? 0, () => Lists.ShowList(g.List.File, g.Entry.Title))).ToList();
+        Rows.Keep(Goals, goals.Select(g => new GoalViewModel(g.List.File, g.Entry.Title, Detail(g.List, g.Entry), g.Share ?? 0, () => Lists.ShowList(g.List.File, g.Entry.Title))).ToList(), g => g.Shows);
 
         var tiles = new List<TileViewModel>();
         var pages = main.Pages.Where(p => !p.IsLinked).ToList();
         foreach (var page in pages)
-            tiles.Add(new TileViewModel(TileKind.Page, page.Title, last?.PageTitle == page.Title ? "Opened last time" : page.Url.Host.StartsWith("www.") ? page.Url.Host[4..] : page.Url.Host, () => main.OpenPage(page), page.Url.Host));
+            tiles.Add(new TileViewModel(TileKind.Page, page.Title, last?.PageTitle == page.Title ? "Opened last time" : page.Url.Host.StartsWith("www.") ? page.Url.Host[4..] : page.Url.Host, page, () => main.OpenPage(page), page.Url.Host));
         tiles.AddRange(goals.SelectMany(g => g.Entry.Links.Concat(g.Entry.Needs.Where(n => track.Have(n.Name) < n.Count).SelectMany(n => n.Links)).Select(l => (Link: l, g.Entry.Title)))
             .Where(l => pages.All(p => p.Url.AbsoluteUri != l.Link.Url)).DistinctBy(l => l.Link.Url).Take(MostLinks)
-            .Select(l => new TileViewModel(TileKind.Page, l.Link.Label, "From " + l.Title, () => Lists.Open(l.Link), Uri.TryCreate(l.Link.Url, UriKind.Absolute, out var url) ? url.Host : null)));
+            .Select(l => new TileViewModel(TileKind.Page, l.Link.Label, "From " + l.Title, l.Link.Url, () => Lists.Open(l.Link), Uri.TryCreate(l.Link.Url, UriKind.Absolute, out var url) ? url.Host : null)));
         if (main.Notes.Notes.Select(n => (Note: n, Edited: Edited(n.Path))).OrderByDescending(n => n.Edited).FirstOrDefault() is { Note: { } note, Edited: var edited })
-            tiles.Add(new TileViewModel(TileKind.Note, note.Title, $"Note, edited {When.Day(DateOnly.FromDateTime(edited), Today)}", () => main.OpenNote(note)));
-        if (main.HasApps) tiles.Add(new TileViewModel(TileKind.Apps, "Start my apps", string.Join(", ", main.Apps.Select(a => a.Name)), () => _ = main.LaunchAllAsync()));
-        Tiles = tiles;
+            tiles.Add(new TileViewModel(TileKind.Note, note.Title, $"Note, edited {When.Day(DateOnly.FromDateTime(edited), Today)}", note, () => main.OpenNote(note)));
+        if (main.HasApps) tiles.Add(new TileViewModel(TileKind.Apps, "Start my apps", string.Join(", ", main.Apps.Select(a => a.Name)), "apps", () => _ = main.LaunchAllAsync()));
+        Rows.Keep(Tiles, tiles, t => t.Shows);
     }
 
     private static DateTime Edited(string path) => File.GetLastWriteTime(path);   // a file that's gone gives a date long ago

@@ -4,8 +4,11 @@ using CommunityToolkit.Mvvm.Input;
 namespace Sidecar.App.ViewModels;
 
 /// <summary>A tile on home that opens or starts something.</summary>
-public sealed partial class TileViewModel(TileKind kind, string title, string detail, Action open, string? site = null)
+public sealed partial class TileViewModel(TileKind kind, string title, string detail, object target, Action open, string? site = null)
 {
+    /// <summary>Everything that makes this tile differ from another.</summary>
+    public object Shows => (kind, title, detail, target);
+
     private static readonly IBrush[] Colors = new[] { "#3F7D6E", "#8A5A3C", "#4C6A9B", "#6A5C99", "#8C4A5E", "#5E7340" }.Select(Brush.Parse).ToArray();
 
     public string Title => title;

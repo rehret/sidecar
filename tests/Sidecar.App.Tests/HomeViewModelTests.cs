@@ -219,6 +219,20 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Reading_again_keeps_the_rows_so_a_click_is_not_lost()
+    {
+        SaveBox(Home.NowBox, "One with @Mira");
+        SaveBox(Home.NowBox, "Two");
+        Home.People[0].ToggleCommand.Execute(null);
+        object[] Rows() => [Home.Latest!, .. Home.Goals, .. Home.Tiles, .. Home.Earlier, .. Home.People, .. Home.PersonLines];
+        var before = Rows();
+        Lists.Reload();
+        Assert.True(before.SequenceEqual(Rows(), ReferenceEqualityComparer.Instance));
+        Lists.SetHave(Lists.Track.Needs().Single(n => n.Name == "Ore"), 1);
+        Assert.Contains("7 Ore", Home.Goals.Single(g => g.Title == "Armor").Detail);
+    }
+
+    [Fact]
     public async Task Start_my_apps_skips_what_is_running()
     {
         await main.LaunchAllAsync();

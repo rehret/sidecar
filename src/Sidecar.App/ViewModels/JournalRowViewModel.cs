@@ -8,6 +8,8 @@ public sealed partial class JournalRowViewModel(HomeViewModel home, JournalEntry
 {
     public JournalEntry Entry => entry;
     public string Day => day;
+    /// <summary>Everything that makes this row differ from another.</summary>
+    public object Shows => (entry, day);
     public string Happened => entry.Happened;
     public string Next => entry.Next;
     public bool HasHappened => Happened.Length > 0;
