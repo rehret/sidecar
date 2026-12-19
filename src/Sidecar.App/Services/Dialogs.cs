@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
@@ -210,14 +211,26 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         kind.SelectionChanged += (_, _) => source.IsEnabled = form.Choices[kind.SelectedIndex].Kind != ReferenceKind.Page;
         source.IsEnabled = form.Choices.Count == 0 || form.Choices[0].Kind != ReferenceKind.Page;
 
+        var problem = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, IsVisible = false };
+        problem[!TextBlock.ForegroundProperty] = problem.GetResourceObservable("DangerTextBrush").ToBinding();
+        bool IsFilledIn()
+        {
+            var isFile = form.HasSource && source.IsEnabled;
+            var wrong = string.IsNullOrWhiteSpace(title.Text) ? "Give it a title first."
+                : isFile && !string.IsNullOrWhiteSpace(source.Text) && source.Text.Trim() != form.Source && !GameLibrary.IsWebUrl(source.Text.Trim()) ? "Where it came from has to be a web address, or empty." : null;
+            problem.Text = wrong;
+            problem.IsVisible = wrong is not null;
+            return wrong is null;
+        }
+
         ReferenceAnswer? result = null;
         var message = form.Note ?? (form.Choices.Count == 1 ? Describe(form.Choices[0]) : form.Choices.Count == 0 ? "Its title, group and where it came from." : "What you copied can be added in more than one way.");
-        var window = Build(form.Heading, message, Form([.. rows]), [(form.Choices.Count > 0 ? "Add" : "OK", true), ("Cancel", false)], ok =>
+        var window = Build(form.Heading, message, new StackPanel { Spacing = 10, Children = { Form([.. rows]), problem } }, [(form.Choices.Count > 0 ? "Add" : "OK", true), ("Cancel", false)], ok =>
         {
             if (!ok) return;
             string? Filled(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
             result = new ReferenceAnswer(Math.Max(0, kind.SelectedIndex), title.Text ?? "", form.CanGroup ? Filled(group.Text) : null, form.HasSource && source.IsEnabled ? Filled(source.Text) : null);
-        });
+        }, IsFilledIn);
         window.Opened += (_, _) => { title.Focus(); title.SelectAll(); };
         await window.ShowDialog(owner);
         return result;
@@ -257,7 +270,7 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
     public Task Inform(string title, string message) =>
         Build(title, message, null, [("OK", true)], _ => { }).ShowDialog(owner);
 
-    private static Window Build(string title, string message, Control? body, (string Text, bool Value)[] buttons, Action<bool> done)
+    private static Window Build(string title, string message, Control? body, (string Text, bool Value)[] buttons, Action<bool> done, Func<bool>? isFilledIn = null)
     {
         var window = NewWindow(title);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
@@ -265,7 +278,12 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         {
             var b = new Button { Content = text, IsDefault = value, IsCancel = !value };
             if (value) b.Classes.Add("accent");
-            b.Click += (_, _) => { done(value); window.Close(); };
+            b.Click += (_, _) =>
+            {
+                if (value && isFilledIn?.Invoke() == false) return;   // the form says what's missing
+                done(value);
+                window.Close();
+            };
             row.Children.Add(b);
         }
         window.Content = Layout(message, body, row);

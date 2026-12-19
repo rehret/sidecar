@@ -32,7 +32,11 @@ public sealed class ReadingView : StackPanel
     public event Action<string>? LinkOpened;
 
     /// <summary>The words alone, for a small preview.</summary>
-    public static string PlainText(string markdown) => Markdown.ToPlainText(markdown, Pipeline);
+    public static string PlainText(string markdown)
+    {
+        try { return Markdown.ToPlainText(markdown, Pipeline); }
+        catch (ArgumentException) { return markdown; }   // nested deeper than the parser goes
+    }
 
     private readonly List<(int Line, TextBlock Block)> lines = [];
 
@@ -51,8 +55,11 @@ public sealed class ReadingView : StackPanel
         lines.Clear();
         if (Text is { Length: > 0 } text)
         {
-            if (IsMarkdown) foreach (var block in Markdown.Parse(text, Pipeline)) Children.Add(Draw(block));
-            else DrawPlain(text);
+            MarkdownDocument? parsed = null;
+            try { if (IsMarkdown) parsed = Markdown.Parse(text, Pipeline); }
+            catch (ArgumentException) { }   // nested deeper than the parser goes
+            if (parsed is null) DrawPlain(text);
+            else foreach (var block in parsed) Children.Add(Draw(block));
         }
         ShowLine();
     }

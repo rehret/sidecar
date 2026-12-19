@@ -49,6 +49,16 @@ public sealed class SearchIndexTests : IDisposable
     }
 
     [Fact]
+    public void A_group_or_site_alone_finds_its_items_but_a_list_name_only_the_list()
+    {
+        Put("reference.yaml", "items:\n  - title: Marsh\n    group: Maps\n    url: https://tauceti.example/marsh\n");
+        Put("lists/goals.yaml", "name: Goals\nentries:\n  - title: Open the vault\n");
+        Assert.Equal("Marsh", Assert.Single(Find("maps")).Text);
+        Assert.Equal("Marsh", Assert.Single(Find("tauceti")).Text);
+        Assert.Equal(SearchKind.List, Assert.Single(Find("goals")).Kind);
+    }
+
+    [Fact]
     public void The_closest_match_comes_first_and_accents_are_optional()
     {
         foreach (var note in new[] { "Overzoë", "The Zoë", "Zoë" }) Put($"notes/{note}.md", "");

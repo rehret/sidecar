@@ -29,7 +29,8 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
         this.path = path;
         Item = item;
         saveTimer.Tick += (_, _) => SaveText();
-        if (item.Kind == ReferenceKind.Table) Table = new TableViewModel((before, after) => owner.Save(item.File!, before, after));
+        if (item.Kind == ReferenceKind.Table) Table = new TableViewModel((before, after) => owner.Save(item.File!, before, after),
+            typed => owner.Report($"{Name} changed outside Sidecar, so what you typed wasn't saved: {typed}"));
         Refresh(item);
     }
 
@@ -42,16 +43,17 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     public bool IsMarkdown => Item.IsMarkdown;
     private bool IsText => Item.Kind == ReferenceKind.Text && Problem is null;
     public bool ShowsTable => Table is not null && Problem is null;
+    public bool ShowsPicture => Picture is not null && Problem is null;
     public bool ShowsReading => IsText && !IsEditing;
 
-    [ObservableProperty] private Bitmap? picture;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsPicture))] private Bitmap? picture;
     /// <summary>The text as it's read.</summary>
     [ObservableProperty] private string? text;
     /// <summary>The text as it's typed.</summary>
     [ObservableProperty] private string? typedText;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsReading))] private bool isEditing;
     /// <summary>Why it can't be shown.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsTable)), NotifyPropertyChangedFor(nameof(ShowsReading))] private string? problem;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsPicture)), NotifyPropertyChangedFor(nameof(ShowsTable)), NotifyPropertyChangedFor(nameof(ShowsReading))] private string? problem;
     /// <summary>The line that was searched for, to bring into view.</summary>
     [ObservableProperty] private int? line;
 
@@ -172,8 +174,27 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     /// <summary>Saves whatever is still being typed.</summary>
     public void Flush()
     {
-        Table?.Flush();
+        if (Table?.Flush() == false && Table.Unsaved is { } table) KeepTable(table);
         if (!SaveText() && session is { HasUnsavedEdits: true }) KeepAsCopy("it couldn't be saved");
+    }
+
+    /// <summary>Puts a table that can't be written, such as one that's open in Excel, beside it.</summary>
+    private void KeepTable(byte[] data)
+    {
+        foreach (var folder in new[] { Path.GetDirectoryName(path)!, AppSettings.RescuedNotesFolder }.Where(f => f == AppSettings.RescuedNotesFolder || Directory.Exists(f)))
+        {
+            try
+            {
+                Directory.CreateDirectory(folder);
+                var copy = FileNames.Unused($"{Path.GetFileNameWithoutExtension(path)} (Sidecar copy)", Path.GetExtension(path), f => File.Exists(Path.Combine(folder, f)));
+                WholeFile.Write(Path.Combine(folder, copy), data);
+                Table!.Pending?.Cancel();
+                Table.Pending = null;
+                owner.Report($"Saved your version of {Name} as {copy}; it couldn't be written to its own file.");
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { owner.Report($"Couldn't save a copy: {e.Message}"); }
+        }
     }
 
     public void Close()

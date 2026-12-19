@@ -9,11 +9,13 @@ namespace Sidecar.App.ViewModels;
 
 /// <summary>An opened table. Narrowing and sorting are only on screen; changes to cells and rows are written right away.</summary>
 /// <param name="save">Writes the table, given the bytes it had; false when that didn't work.</param>
-public sealed partial class TableViewModel(Func<byte[], byte[], bool> save) : ObservableObject
+/// <param name="dropped">Told what was typed in a cell that's no longer there, because the file changed outside Sidecar.</param>
+public sealed partial class TableViewModel(Func<byte[], byte[], bool> save, Action<string> dropped) : ObservableObject
 {
     private const double LetterWidth = 7.4, CellPadding = 26, Narrowest = 72, Widest = 400;
 
-    private byte[]? data;
+    private byte[]? data, replaced;
+    private int version;
     private CsvTable table = CsvTable.Parse([]);
     private (int Column, bool Descending)? sort;
 
@@ -34,11 +36,13 @@ public sealed partial class TableViewModel(Func<byte[], byte[], bool> save) : Ob
     /// <summary>Shows the file's contents, unless they're what's shown already.</summary>
     public void Load(byte[] bytes)
     {
-        if (bytes.SameAs(data)) return;
+        if (bytes.SameAs(data) || bytes.SameAs(replaced)) return;
         var read = CsvTable.Parse(bytes);
         if (!read.Headings.SequenceEqual(table.Headings)) sort = null;
         (data, table) = (bytes, read);
+        var typed = Pending;
         Pending = null;
+        version++;
         Rows.Clear();   // their cells take their width from the columns
         Columns.Clear();
         for (var i = 0; i < table.Headings.Count; i++)
@@ -47,54 +51,60 @@ public sealed partial class TableViewModel(Func<byte[], byte[], bool> save) : Ob
             Columns.Add(new TableColumnViewModel(this, i, table.Headings[i], Math.Clamp(longest * LetterWidth + CellPadding, Narrowest, Widest)));
         }
         ShowRows();
+        if (typed is { IsChanged: true }) dropped(typed.Typed ?? "");
     }
 
-    partial void OnFilterChanged(string? value)
-    {
-        Flush();
-        ShowRows();
-    }
+    partial void OnFilterChanged(string? value) { if (Flush()) ShowRows(); }
 
     private void ShowRows()
     {
         var words = SearchIndex.WordsIn(Filter ?? "");
         var shown = table.Rows.Select((cells, at) => (cells, at)).Where(r => words.All(w => r.cells.Any(c => SearchIndex.PlaceOf(w, c) >= 0)));
         if (sort is { } by) shown = CellOrder.Sort(shown, r => r.cells[by.Column], by.Descending);
+        version++;
         Rows.Clear();
-        foreach (var (cells, at) in shown) Rows.Add(new TableRowViewModel(this, at, cells));
+        foreach (var (cells, at) in shown) Rows.Add(new TableRowViewModel(this, version, at, cells));
         for (var i = 0; i < Columns.Count; i++) Columns[i].Mark = sort?.Column != i ? "" : sort.Value.Descending ? "▾" : "▴";
         OnPropertyChanged(nameof(CountText));
         OnPropertyChanged(nameof(IsEmpty));
+        AddRowCommand.NotifyCanExecuteChanged();
     }
 
     public void SortBy(int column)
     {
-        Flush();
+        if (!Flush()) return;
         sort = sort is { } now && now.Column == column ? now.Descending ? null : (column, true) : (column, false);
         ShowRows();
     }
 
-    /// <summary>Takes over what's still being typed.</summary>
-    public void Flush()
+    /// <summary>Takes over what's still being typed. False when it couldn't be written; it's still there then.</summary>
+    public bool Flush() => Pending is not { } cell || cell.Commit();
+
+    /// <summary>The whole table with what's still being typed in it, or null when everything was written.</summary>
+    public byte[]? Unsaved => Pending is { IsChanged: true } cell ? table.WithCell(cell.Row, cell.Column, cell.Typed ?? "").ToBytes() : null;
+
+    internal bool Has(TableRowViewModel row) => row.Version == version;
+
+    internal bool Change(TableRowViewModel row, int column, string text)
     {
-        var cell = Pending;
+        var typed = Pending;
         Pending = null;
-        cell?.Commit();
+        if (Write(table.WithCell(row.At, column, text))) return true;
+        if (Has(row)) Pending = typed; else dropped(text);
+        return false;
     }
 
-    internal bool Change(int row, int column, string text) => Write(table.WithCell(row, column, text));
-
-    internal void DeleteRow(int row)
+    internal void DeleteRow(TableRowViewModel row)
     {
-        Flush();
-        if (Write(table.WithoutRow(row))) ShowRows();
+        if (Flush() && Has(row) && Write(table.WithoutRow(row.At))) ShowRows();
     }
 
-    [RelayCommand]
+    private bool CanAddRow => !IsEmpty;
+
+    [RelayCommand(CanExecute = nameof(CanAddRow))]
     private void AddRow()
     {
-        Flush();
-        if (!Write(table.WithNewRow())) return;
+        if (!Flush() || !Write(table.WithNewRow())) return;
         ShowRows();
         Show(table.Rows.Count - 1, type: true);
     }
@@ -115,8 +125,9 @@ public sealed partial class TableViewModel(Func<byte[], byte[], bool> save) : Ob
     private bool Write(CsvTable changed)
     {
         var (oldData, oldTable, bytes) = (data, table, changed.ToBytes());
-        (data, table) = (bytes, changed);
-        if (save(oldData!, bytes)) return true;
+        (data, table, replaced) = (bytes, changed, oldData);   // when it can't be written, the old contents are read back
+        try { if (save(oldData!, bytes)) return true; }
+        finally { replaced = null; }
         if (ReferenceEquals(data, bytes)) (data, table) = (oldData, oldTable);   // else the file was read again, and that's what's shown
         return false;
     }

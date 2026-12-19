@@ -39,9 +39,11 @@ public sealed class SearchIndex(IReadOnlyList<SearchItem> items)
     private static int? Rank(SearchItem item, IReadOnlyList<string> words)
     {
         var inText = words.Where(w => PlaceOf(w, item.Text) >= 0).ToList();
-        if (inText.Count == 0 || words.Except(inText).Any(w => PlaceOf(w, item.Context) < 0)) return null;
+        // Its group or site alone is enough for an item, but a list's name shouldn't bring up everything in it.
+        if (inText.Count == 0 && (!item.IsWhole || item.Kind is SearchKind.Entry or SearchKind.Need)) return null;
+        if (words.Except(inText).Any(w => PlaceOf(w, item.Context) < 0)) return null;
         if (!item.IsWhole && words.All(w => PlaceOf(w, item.Context) >= 0)) return null;
-        var rank = inText.Count < words.Count ? 4 : PlaceOf(string.Join(' ', words), item.Text) == 0 ? 0 : words.All(w => StartsAWord(w, item.Text)) ? 1 : 2;
+        var rank = inText.Count == 0 ? 5 : inText.Count < words.Count ? 4 : PlaceOf(string.Join(' ', words), item.Text) == 0 ? 0 : words.All(w => StartsAWord(w, item.Text)) ? 1 : 2;
         return item.IsWhole ? rank : rank + 1;
     }
 

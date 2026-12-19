@@ -10,15 +10,20 @@ public sealed partial class TableCellViewModel(TableViewModel table, TableRowVie
 
     public double Width => table.Columns[column].Width;
     public string Heading => table.Columns[column].Title;
-    private bool IsChanged => (Typed ?? "") != saved;
+    public int Row => row.At;
+    public int Column => column;
+    public bool IsChanged => (Typed ?? "") != saved;
 
     partial void OnTypedChanged(string? value) { if (IsChanged) table.Pending = this; }
 
-    public void Commit()
+    /// <summary>False when it couldn't be written. Then what was typed stays, to try again.</summary>
+    public bool Commit()
     {
-        if (!IsChanged) return;
+        if (!IsChanged || !table.Has(row)) return true;   // a row that was taken off the screen still loses the focus
         var text = Typed ?? "";
-        if (table.Change(row.At, column, text)) saved = text; else Typed = saved;
+        if (table.Change(row, column, text)) saved = text;
+        else if (table.Has(row)) return false;
+        return true;
     }
 
     public void Cancel() => Typed = saved;

@@ -85,6 +85,7 @@ public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
     public (string File, IReadOnlyList<FileChange> Done) AddFile(string title, string? group, string extension, byte[] data, string? source, DateOnly day)
     {
         title = RequireTitle(title);
+        RequireSource(source);
         RequireFolder();
         var file = FileNames.Unused(FileNames.FromTitle(title), extension, f => File.Exists(PathOf(f)) || Load().Items.Any(i => string.Equals(i.File, f, StringComparison.OrdinalIgnoreCase)));
         var done = Change([new FileChange(PathOf(file), null, data)],
@@ -109,7 +110,7 @@ public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
             if (!groups.SequenceEqual(item.Groups) && group is not null) throw new ArgumentException($"\"{item.Name}\" is in several groups. Sidecar can't change that yet; {IndexName} can be edited by hand.");
             groups = [.. item.Groups];
         }
-        if (source is not null && !GameLibrary.IsWebUrl(source)) throw new ArgumentException("Where it came from has to be an address that starts with http:// or https://.");
+        if (source != item.Source) RequireSource(source);
         return Change([], p =>
         {
             if (!item.IsListed) { RequireUnlisted(p, item); p.Append(["items"], Entry(item with { Title = title, Groups = groups, Source = source })); return; }
@@ -127,9 +128,8 @@ public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
         if (to.Length == 0) throw new ArgumentException("A group needs a name.");
         return Change([], p =>
         {
-            for (var i = 0; i < Count(p); i++)
+            foreach (var (item, i) in Entries(p).Select((item, i) => (item, i)))
             {
-                var item = ItemOf(p.Node(["items", i])!);
                 if (!item.Groups.Any(g => Names.Same(g, from))) continue;
                 var groups = item.Groups.Select(g => Names.Same(g, from) ? to : g).DistinctBy(Names.Key).ToList();
                 p.Set(["items", i, "group"], groups.Count == 1 ? groups[0] : groups);
@@ -142,7 +142,7 @@ public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
     {
         if (item.File is not { } old) throw new ArgumentException("A web page has no file to replace.");
         var before = File.Exists(PathOf(old)) ? Read(PathOf(old)) : null;
-        if (before is not null && Path.GetExtension(old).Equals(extension, StringComparison.OrdinalIgnoreCase)) return Change([new FileChange(PathOf(old), before, data)], null);
+        if (before is not null && Path.GetExtension(old).Equals(extension, StringComparison.OrdinalIgnoreCase)) return Change([new FileChange(PathOf(old), before, data)], null, recycleOld: true);
         var file = FileNames.Unused(Path.GetFileNameWithoutExtension(old), extension, f => File.Exists(PathOf(f)) || Load().Items.Any(i => i.File != old && string.Equals(i.File, f, StringComparison.OrdinalIgnoreCase)));
         List<FileChange> files = [new(PathOf(file), null, data)];
         if (before is not null) files.Add(new(PathOf(old), before, null));
@@ -179,7 +179,7 @@ public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
     }
 
     /// <summary>Changes the files, then the index. Files only go to the Recycle Bin once the index no longer has them.</summary>
-    private List<FileChange> Change(IReadOnlyList<FileChange> files, Action<YamlPatcher>? edit)
+    private List<FileChange> Change(IReadOnlyList<FileChange> files, Action<YamlPatcher>? edit, bool recycleOld = false)
     {
         RequireFolder();
         if (Load() is { Readable: false } broken) throw new IOException($"{broken.Problems[^1]} Fix that first; nothing was changed.");
@@ -190,18 +190,26 @@ public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
             if (!before.SameAs(after)) changes.Add(new FileChange(IndexPath, before, after));
         }
         changes.AddRange(files.Where(f => f.After is null));
-        Apply(changes);
+        Apply(changes, recycleOld);
         return changes;
     }
 
     /// <summary>All of it, or none: what was done before something fails is put back.</summary>
-    private void Apply(IReadOnlyList<FileChange> changes)
+    /// <param name="recycleOld">What a file held goes to the Recycle Bin. For other contents, not for a change in them.</param>
+    private void Apply(IReadOnlyList<FileChange> changes, bool recycleOld = false)
     {
         var done = new Stack<FileChange>();
         try
         {
             foreach (var change in changes)
             {
+                if (recycleOld && change is { Before: not null, After: not null } && File.Exists(change.Path))
+                {
+                    recycleBin.Delete(change.Path);
+                    done.Push(change);   // gone already, so it has to be put back when the new one can't be written
+                    Put(change.Path, change.After);
+                    continue;
+                }
                 Put(change.Path, change.After);
                 done.Push(change);
             }
@@ -231,20 +239,25 @@ public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
 
     private static string RequireTitle(string title) => Names.Clean(title) is { Length: > 0 } clean ? clean : throw new ArgumentException("Give it a title first.");
 
+    private static void RequireSource(string? source)
+    {
+        if (source is not null && !GameLibrary.IsWebUrl(source)) throw new ArgumentException("Where it came from has to be an address that starts with http:// or https://.");
+    }
+
     private static List<string> GroupsOf(string? group) => Names.Clean(group ?? "") is { Length: > 0 } name ? [name] : [];
 
     private static void RequireUnlisted(YamlPatcher p, ReferenceItem item)
     {
-        for (var i = 0; i < Count(p); i++)
-            if (string.Equals(ItemOf(p.Node(["items", i])!).File, item.File, StringComparison.OrdinalIgnoreCase)) throw new GameChangedException();
+        if (Entries(p).Any(i => string.Equals(i.File, item.File, StringComparison.OrdinalIgnoreCase))) throw new GameChangedException();
     }
 
-    private static int Count(YamlPatcher p) => p.Node(["items"]) is { Kind: YamlNodeKind.Sequence } list ? list.Items.Count : 0;
+    /// <summary>Asking the patcher for a node reads all of the text, so this asks once.</summary>
+    private static List<ReferenceItem> Entries(YamlPatcher p) => p.Node(["items"]) is { Kind: YamlNodeKind.Sequence } list ? list.Items.Select(ItemOf).ToList() : [];
 
     private static int Find(YamlPatcher p, ReferenceItem item)
     {
-        for (var i = Count(p) - 1; i >= 0; i--) if (ItemOf(p.Node(["items", i])!).IsSameEntry(item)) return i;
-        throw new GameChangedException();
+        var at = Entries(p).FindLastIndex(i => i.IsSameEntry(item));
+        return at >= 0 ? at : throw new GameChangedException();
     }
 
     private static void SetOrClear(YamlPatcher p, int at, string key, string? value)

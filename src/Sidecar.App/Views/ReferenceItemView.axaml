@@ -54,7 +54,7 @@
         </StackPanel>
       </StackPanel>
 
-      <c:PictureView Source="{Binding Picture}" />
+      <c:PictureView Source="{Binding Picture}" IsVisible="{Binding ShowsPicture}" />
 
       <DockPanel IsVisible="{Binding ShowsTable}">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">

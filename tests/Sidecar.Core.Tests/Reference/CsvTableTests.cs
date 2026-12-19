@@ -59,6 +59,24 @@ public sealed class CsvTableTests
     }
 
     [Theory]
+    [InlineData("a,1\n\nb,2\n\n\n# mine\n\n")]
+    [InlineData("sep=;\r\na;1,5\r\nb;2\r\n")]
+    [InlineData("\nlist\n\"\"\nx\n")]
+    public void Writing_keeps_empty_lines_short_rows_and_the_separator_line(string text) => Assert.Equal(text, Written(Parse(text)));
+
+    [Fact]
+    public void A_separator_line_is_not_the_headings()
+    {
+        var table = Parse("sep=;\r\nName;Cost\r\nBo;1,5\r\n");
+        Assert.Equal(["Name", "Cost"], table.Headings);
+        Assert.Equal("sep=;\r\nName;Cost\r\nBo;2\r\n;\r\n", Written(table.WithCell(0, 1, "2").WithNewRow()));
+    }
+
+    [Fact]
+    public void Amounts_sort_by_what_they_stand_for() =>
+        Assert.Equal(["-$5", "900", "1 200", "1.5k", "10k", "2M"], CellOrder.Sort(["2M", "10k", "900", "-$5", "1.5k", "1 200"], c => c, false));
+
+    [Theory]
     [InlineData("2.5%", 2.5)]
     [InlineData("2,5%", 2.5)]
     [InlineData("1,200 gold", 1200.0)]

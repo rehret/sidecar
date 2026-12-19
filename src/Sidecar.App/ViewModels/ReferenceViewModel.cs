@@ -270,14 +270,15 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     public async Task<bool> Add(IReadOnlyList<PasteChoice> choices, string? title = null, bool fromHere = true)
     {
         if (game is not { } to || Dialogs is null || choices.Count == 0) return false;
+        if (choices.Count == 1 && !CanKeep(choices[0])) return false;
         var page = fromHere ? here() : null;
-        var known = choices[0].Url is { } url ? all.FirstOrDefault(c => c.Item.File is null && c.Item.Url == url) : null;
+        var known = choices[0].Url is { } url ? all.FirstOrDefault(c => c.Item.File is null && SameAddress(c.Item.Url, url)) : null;
         var form = new ReferenceForm("Add to reference", choices, title ?? choices[0].Suggestion ?? page?.Label ?? "", GroupToOffer(), page?.Url, Groups,
             known is null ? null : $"This page is already here, as \"{known.Name}\". You can add it again.") { HasSource = choices.Any(c => c.Url is null) };
         if (await Dialogs.EditReference(form) is not { } answer || game?.FolderPath != to.FolderPath) return false;
 
         var choice = choices[answer.Choice];
-        if (choice.Kind == ReferenceKind.Picture && ImageSize.Of(choice.Data) is null) { report("That isn't a picture Sidecar can show."); return false; }
+        if (!CanKeep(choice)) return false;
         var today = DateOnly.FromDateTime(clock());
         if (!Do(f => choice.Url is { } address ? f.AddPage(answer.Title, answer.Group, address, today) : f.AddFile(answer.Title, answer.Group, choice.Extension, choice.Data, answer.Source, today).Done,
             $"Added \"{Names.Clean(answer.Title)}\"")) return false;
@@ -288,6 +289,19 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         Filter = "";
         ShowCards();
         return true;
+    }
+
+    private static bool SameAddress(string? one, string? other) =>
+        Uri.TryCreate(one, UriKind.Absolute, out var a) && Uri.TryCreate(other, UriKind.Absolute, out var b) && a.AbsoluteUri == b.AbsoluteUri;
+
+    /// <summary>Says so when it's a picture that couldn't be shown afterwards.</summary>
+    private bool CanKeep(PasteChoice choice)
+    {
+        if (choice.Kind != ReferenceKind.Picture) return true;
+        if (ImageSize.Of(choice.Data) is not { } size) report("That isn't a picture Sidecar can show.");
+        else if (size.Width * size.Height > ImageSize.MostPixels) report($"That picture is too large ({size.Width} by {size.Height}).");
+        else return true;
+        return false;
     }
 
     /// <summary>The group that's in view, else the one last used: things tend to be added a few at a time.</summary>
@@ -352,6 +366,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     public void Replace(ReferenceItem item, PasteChoice choice)
     {
         if (choice.Url is not null) { report("A web address can't take the place of a file. Add it as an item of its own."); return; }
+        if (!CanKeep(choice)) return;
         Flush();
         IReadOnlyList<FileChange> done = [];
         if (!Do(f => done = f.Replace(item, choice.Extension, choice.Data), $"Replaced \"{item.Name}\"")) return;

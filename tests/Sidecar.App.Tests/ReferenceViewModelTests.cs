@@ -16,7 +16,8 @@ public sealed class ReferenceViewModelTests : IDisposable
 {
     private sealed class Bin : IRecycleBin
     {
-        public void Delete(string path) => File.Delete(path);
+        public List<string> Deleted { get; } = [];
+        public void Delete(string path) { Deleted.Add(File.ReadAllText(path)); File.Delete(path); }
         public void DeleteFolder(string path) => Directory.Delete(path, true);
     }
 
@@ -45,6 +46,7 @@ public sealed class ReferenceViewModelTests : IDisposable
         """;
 
     private readonly string folder = Directory.CreateTempSubdirectory("sidecar-reference").FullName;
+    private readonly Bin bin = new();
     private readonly FakeDialogs dialogs = new();
     private readonly List<string> reports = [];
     private readonly List<ListLink> opened = [];
@@ -66,7 +68,7 @@ public sealed class ReferenceViewModelTests : IDisposable
 
     private async Task<ReferenceViewModel> Open()
     {
-        var reference = new ReferenceViewModel(reports.Add, opened.Add, () => here, new Bin(), () => new DateTime(2026, 12, 18)) { Dialogs = dialogs };
+        var reference = new ReferenceViewModel(reports.Add, opened.Add, () => here, bin, () => new DateTime(2026, 12, 18)) { Dialogs = dialogs };
         reference.Show(GameLibrary.LoadGame(Game("one")));
         await reference.Reading;
         return reference;
@@ -135,7 +137,7 @@ public sealed class ReferenceViewModelTests : IDisposable
         Write();
         var reference = await Open();
         dialogs.Answers.Enqueue(new ReferenceAnswer(0, "Ranks, part two", null, null));
-        await reference.Add([new PasteChoice(ReferenceKind.Page, "", [], "https://x.example/ranks")], "Ranks");
+        await reference.Add([new PasteChoice(ReferenceKind.Page, "", [], "https://X.example/ranks")], "Ranks");
         Assert.Contains("already here, as \"Ranks\"", dialogs.Reference!.Note);
         Assert.Equal("Ranks, part two", reference.Cards[0].Name);
     }
@@ -203,8 +205,57 @@ public sealed class ReferenceViewModelTests : IDisposable
         cell.Typed = "Docks";
         cell.Commit();
         Assert.Equal("Key,Chance\nOther,1%\n", File.ReadAllText(FileOf("keys.csv")));
-        Assert.Contains("changed outside Sidecar", Assert.Single(reports));
+        Assert.Contains("what you typed wasn't saved: Docks", reports[^1]);
         Assert.Equal("Other", Assert.Single(reference.Opened.Table.Rows).Cells[0].Typed);
+    }
+
+    [Fact]
+    public async Task What_is_typed_never_lands_in_another_row_when_the_file_changes_meanwhile()
+    {
+        Write();
+        var reference = await Open();
+        reference.OpenFile("keys.csv", null);
+        var table = reference.Opened!.Table!;
+        var cell = table.Rows[1].Cells[1];
+        table.Rows.CollectionChanged += (_, e) => { if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset) cell.Commit(); };   // its box loses the focus
+        cell.Typed = "typed for Lab";
+        const string theirs = "Key,Chance\nNew,0%\nDock,10%\nLab,9%\n";
+        File.WriteAllText(FileOf("keys.csv"), theirs);
+        reference.Reload();
+        Assert.Equal(theirs, File.ReadAllText(FileOf("keys.csv")));
+        Assert.Contains("typed for Lab", Assert.Single(reports));
+        Assert.Equal(["New", "Dock", "Lab"], table.Rows.Select(r => r.Cells[0].Typed));
+    }
+
+    [Fact]
+    public async Task A_table_that_cannot_be_written_keeps_what_was_typed_and_closing_saves_a_copy()
+    {
+        Write();
+        var reference = await Open();
+        reference.OpenFile("keys.csv", null);
+        var cell = reference.Opened!.Table!.Rows[0].Cells[0];
+        using (new FileStream(FileOf("keys.csv"), FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
+        {
+            cell.Typed = "Docks";
+            Assert.False(cell.Commit());
+            Assert.Equal("Docks", cell.Typed);
+            Assert.Same(cell, reference.Opened.Table.Rows[0].Cells[0]);
+            reference.CloseItem();
+        }
+        Assert.Contains("Dock,10%", File.ReadAllText(FileOf("keys.csv")));
+        Assert.Contains("Docks,10%", File.ReadAllText(FileOf("keys (Sidecar copy).csv")));
+    }
+
+    [Fact]
+    public async Task Replaced_contents_go_to_the_recycle_bin_and_undo_brings_them_back()
+    {
+        Write();
+        var reference = await Open();
+        var before = File.ReadAllText(FileOf("keys.csv"));
+        reference.Replace(reference.Cards[0].Item, Table("A,B\n1,2\n"));
+        Assert.Equal(before, Assert.Single(bin.Deleted));
+        reference.UndoCommand.Execute(null);
+        Assert.Equal(before, File.ReadAllText(FileOf("keys.csv")));
     }
 
     [Fact]
