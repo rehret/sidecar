@@ -117,6 +117,11 @@ window.sidecar = {
     else view.scrollDOM.scrollTop = 0;
     if (focus && !readOnly) view.focus();
   },
+  /** Brings a line into view with the cursor on it, counted from 0. */
+  goToLine(line) {
+    const { from } = view.state.doc.line(Math.max(1, Math.min(line + 1, view.state.doc.lines)));
+    view.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: "center" }) });
+  },
 };
 
 send({ type: "ready" });

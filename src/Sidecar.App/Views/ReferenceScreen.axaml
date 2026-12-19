@@ -1,0 +1,117 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Sidecar.App.ViewModels"
+             xmlns:v="using:Sidecar.App.Views"
+             xmlns:c="using:Sidecar.App.Controls"
+             x:Class="Sidecar.App.Views.ReferenceScreen"
+             x:DataType="vm:ReferenceViewModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="Chip" x:DataType="vm:FilterChipViewModel">
+      <Button Classes="chip" Classes.on="{Binding IsOn}" Command="{Binding PickCommand}" Margin="0,0,8,8" AutomationProperties.Name="{Binding Name}">
+        <StackPanel Orientation="Horizontal" Spacing="7">
+          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxWidth="180" />
+          <TextBlock Classes="hint" Text="{Binding Count}" VerticalAlignment="Center" IsVisible="{Binding Count, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+      </Button>
+    </DataTemplate>
+  </UserControl.Resources>
+  <DockPanel Background="{DynamicResource FrameBrush}">
+    <!-- What just happened, with a way back -->
+    <Border DockPanel.Dock="Bottom" Margin="24,0,24,16" Padding="14,4,4,4" CornerRadius="8" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Center"
+            IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding ClearNoticeCommand}" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss notice">
+          <Path Classes="icon" Data="{StaticResource IconClose}" />
+        </Button>
+        <Button DockPanel.Dock="Right" Classes="quiet" Content="Undo" Command="{Binding UndoCommand}" IsVisible="{Binding CanUndo}" Margin="10,0,0,0" />
+        <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
+
+    <Panel>
+      <!-- The collection -->
+      <ScrollViewer x:Name="Scroll" IsVisible="{Binding ShowsCards}">
+        <StackPanel x:Name="Body" Margin="48,28,48,32" Spacing="16">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="12">
+              <TextBlock x:Name="PasteHint" Classes="hint" Text="Ctrl+V adds whatever you copied" VerticalAlignment="Center" />
+              <Button Classes="accent" Content="Add" Padding="18,8" IsEnabled="{Binding IsReadable}">
+                <Button.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedRight">
+                    <MenuItem Header="What you copied" InputGesture="Ctrl+V" Click="OnPaste" />
+                    <MenuItem Header="Files..." Command="{Binding AddFilesCommand}" />
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
+            </StackPanel>
+            <TextBlock Text="Reference" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </DockPanel>
+          <Border Classes="warning" CornerRadius="8" Padding="14,10" IsVisible="{Binding Problems, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <SelectableTextBlock Text="{Binding Problems}" TextWrapping="Wrap" />
+          </Border>
+
+          <StackPanel IsVisible="{Binding IsEmpty}" Spacing="10" MaxWidth="560" Margin="0,48,0,0" HorizontalAlignment="Left">
+            <TextBlock Text="For what you keep looking up" FontSize="18" FontWeight="SemiBold" />
+            <TextBlock Classes="hint" FontSize="13" Text="Maps, charts, drop tables, guides and web pages, found by name or by what's in them." />
+            <TextBlock Classes="hint" FontSize="13" Text="Copy a picture, a table, some text or a web address, then press Ctrl+V here. With a page open, the bookmark in its bar adds the page." />
+          </StackPanel>
+
+          <TextBox x:Name="FilterBox" Text="{Binding Filter}" PlaceholderText="{Binding FilterHint}" IsVisible="{Binding HasItems}" MinHeight="42" FontSize="15" Padding="14,9" CornerRadius="10" AutomationProperties.Name="Find in reference" />
+          <WrapPanel IsVisible="{Binding HasChips}" Margin="0,0,0,-8">
+            <ItemsControl x:Name="GroupList" ItemsSource="{Binding GroupChips}" ItemTemplate="{StaticResource Chip}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
+            <Button Classes="quiet small" Margin="-4,0,8,8" Command="{Binding RenameGroupCommand}" IsVisible="{Binding CanRenameGroup}" ToolTip.Tip="Rename this group" AutomationProperties.Name="Rename group">
+              <Path Classes="icon" Data="{StaticResource IconEdit}" />
+            </Button>
+            <Rectangle x:Name="ChipLine" Width="1" Height="20" Fill="{DynamicResource StrongLineBrush}" Margin="4,0,12,8" />
+            <ItemsControl x:Name="KindList" ItemsSource="{Binding KindChips}" ItemTemplate="{StaticResource Chip}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
+          </WrapPanel>
+          <TextBlock Classes="hint" FontSize="13" Text="Nothing here matches." IsVisible="{Binding NoMatches}" />
+
+          <ItemsControl ItemsSource="{Binding Cards}" Margin="-8,0">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding $parent[v:ReferenceScreen].CardColumns}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ReferenceCardViewModel">
+                <Button Classes="tile" Margin="8" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+                  <Button.ContextFlyout>
+                    <MenuFlyout>
+                      <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
+                      <MenuItem Header="Delete" Command="{Binding DeleteCommand}" />
+                    </MenuFlyout>
+                  </Button.ContextFlyout>
+                  <DockPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="16,11,16,13" Spacing="2">
+                      <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="hint" Text="{Binding Detail}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Border Height="150" ClipToBounds="True" CornerRadius="11,11,0,0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
+                      <Panel>
+                        <Image Source="{Binding Picture}" Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        <c:TablePreview Rows="{Binding Rows}" VerticalAlignment="Top" />
+                        <TextBlock Text="{Binding Text}" FontSize="12" LineHeight="18" Margin="16,12" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
+                        <TextBlock Classes="hint" Text="{Binding Instead}" Margin="16,14" IsVisible="{Binding Instead, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <StackPanel Margin="16,14" Spacing="6" IsVisible="{Binding IsPage}">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Path Classes="icon" Data="{StaticResource IconGlobe}" />
+                            <TextBlock Text="{Binding Site}" FontWeight="SemiBold" />
+                          </StackPanel>
+                          <TextBlock Classes="hint" Text="{Binding Address}" MaxLines="3" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                      </Panel>
+                    </Border>
+                  </DockPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- One item -->
+      <ContentControl Content="{Binding Opened}" IsVisible="{Binding !ShowsCards}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+        <ContentControl.ContentTemplate>
+          <DataTemplate x:DataType="vm:ReferenceItemViewModel"><v:ReferenceItemView /></DataTemplate>
+        </ContentControl.ContentTemplate>
+      </ContentControl>
+    </Panel>
+  </DockPanel>
+</UserControl>

@@ -1,0 +1,42 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Sidecar.App.ViewModels"
+        xmlns:c="using:Sidecar.App.Controls"
+        x:Class="Sidecar.App.Views.SearchWindow"
+        x:DataType="vm:SearchViewModel"
+        Title="Search Sidecar" Width="720" SizeToContent="Height" CanResize="False" ShowInTaskbar="False" WindowDecorations="BorderOnly"
+        ExtendClientAreaToDecorationsHint="True" Background="{DynamicResource PanelBrush}">
+  <Window.Styles>
+    <!-- It's the only box here, so it needs no frame to show where typing goes -->
+    <Style Selector="TextBox#QueryBox:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+  </Window.Styles>
+  <Border BorderThickness="1" BorderBrush="{DynamicResource StrongLineBrush}">
+    <DockPanel>
+      <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}" Padding="10,6">
+        <DockPanel>
+          <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconSearch}" Margin="10,0,4,0" />
+          <TextBox x:Name="QueryBox" Classes="cell" Text="{Binding Query}" FontSize="17" PlaceholderText="Search everything" AutomationProperties.Name="What to look for" />
+        </DockPanel>
+      </Border>
+      <TextBlock DockPanel.Dock="Bottom" Classes="hint" Margin="20,8" Text="Enter opens it. Up and down move. Escape closes." IsVisible="{Binding HasRows}" />
+      <TextBlock DockPanel.Dock="Top" Classes="hint" Margin="20,14" Text="{Binding Hint}" IsVisible="{Binding Hint, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      <ListBox x:Name="Found" MaxHeight="520" Margin="8,4" ItemsSource="{Binding Rows}" SelectedItem="{Binding Highlighted}" IsVisible="{Binding HasRows}" Tapped="OnTapped" Focusable="False" AutomationProperties.Name="Found">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:SearchRowViewModel">
+            <DockPanel Background="Transparent">
+              <TextBlock DockPanel.Dock="Top" Classes="hint" FontWeight="SemiBold" Text="{Binding Heading}" Margin="0,2,0,6" IsVisible="{Binding Heading, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding Kind}" VerticalAlignment="Top" Margin="14,1,0,0" />
+              <StackPanel Spacing="2">
+                <c:MatchText Line="{Binding Text}" Query="{Binding Query}" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap" />
+                <TextBlock Classes="hint" Text="{Binding Where}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasWhere}" />
+              </StackPanel>
+            </DockPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
+  </Border>
+</Window>

@@ -29,5 +29,9 @@ internal sealed class FakeDialogs : IDialogs
     public Task<PageConfig?> EditPage(PageConfig? page, bool adding = false) { Offered = page; return Task.FromResult((PageConfig?)Answers.Dequeue()); }
     public Task<AppConfig?> EditApp(AppConfig? app) => Task.FromResult((AppConfig?)Answers.Dequeue());
     public Task<string?> PickPicture(string title, bool orProgram = false) => Task.FromResult((string?)Answers.Dequeue());
+    /// <summary>What the last reference form opened with.</summary>
+    public ReferenceForm? Reference { get; private set; }
+    public Task<ReferenceAnswer?> EditReference(ReferenceForm form) { Reference = form; return Task.FromResult((ReferenceAnswer?)Answers.Dequeue()); }
+    public Task<IReadOnlyList<string>> PickReferenceFiles(string title, bool several) => Task.FromResult((IReadOnlyList<string>)Answers.Dequeue()!);
     public Task<string?> PickFolder(string title) => Task.FromResult((string?)Answers.Dequeue());
 }

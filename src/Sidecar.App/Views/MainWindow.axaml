@@ -44,11 +44,25 @@
         </Button>
         <ScrollViewer>
           <StackPanel Margin="8,0" IsVisible="{Binding HasGame}">
-            <Button Classes="quiet row" Classes.current="{Binding ShowsHome}" Margin="0,6,0,0" Command="{Binding GoHomeCommand}" AutomationProperties.Name="Game home">
+            <Button Classes="quiet row" Margin="0,6,0,0" Click="OnSearch" AutomationProperties.Name="Search everything">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Classes="hint" Text="Ctrl+K" VerticalAlignment="Center" />
+                <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconSearch}" Margin="0,0,10,0" />
+                <TextBlock Text="Search" />
+              </DockPanel>
+            </Button>
+            <Button Classes="quiet row" Classes.current="{Binding ShowsHome}" Command="{Binding GoHomeCommand}" AutomationProperties.Name="Game home">
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <Path Classes="icon" Data="{StaticResource IconHome}" />
                 <TextBlock Text="Home" />
               </StackPanel>
+            </Button>
+            <Button Classes="quiet row" Classes.current="{Binding Reference.IsOpen}" Command="{Binding GoReferenceCommand}" AutomationProperties.Name="Reference">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding Reference.CountText}" VerticalAlignment="Center" />
+                <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconBook}" Margin="0,0,10,0" />
+                <TextBlock Text="Reference" />
+              </DockPanel>
             </Button>
             <DockPanel Classes="section">
               <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding AddPageCommand}" ToolTip.Tip="Add page" AutomationProperties.Name="Add page">
@@ -150,6 +164,10 @@
                   ToolTip.Tip="Add this page to a list" AutomationProperties.Name="Add to list">
             <Path Classes="icon" Data="{StaticResource IconAddToList}" />
           </Button>
+          <Button DockPanel.Dock="Right" Classes="quiet" Click="OnAddToReference" IsVisible="{Binding ShowsPageBar}"
+                  ToolTip.Tip="Add this page to reference" AutomationProperties.Name="Add to reference">
+            <Path Classes="icon" Data="{StaticResource IconKeep}" />
+          </Button>
           <Button DockPanel.Dock="Right" Classes="quiet" Click="OnOpenInBrowser" IsVisible="{Binding ShowsPageBar}"
                   ToolTip.Tip="Open in your browser" AutomationProperties.Name="Open in your browser">
             <Path Classes="icon" Data="{StaticResource IconExternal}" />
@@ -201,6 +219,7 @@
         <TextBlock Classes="hint" FontSize="13" Text="{Binding PagesHint}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         <c:PageHost x:Name="Host" Pages="{Binding Pages}" SelectedPage="{Binding SelectedPage}" IsVisible="{Binding ShowsPage}" />
         <v:HomeView x:Name="HomePart" IsVisible="{Binding ShowsHome}" />
+        <v:ReferenceScreen x:Name="ReferencePart" DataContext="{Binding Reference}" IsVisible="{Binding IsOpen}" />
         <v:ListScreen DataContext="{Binding Lists.OpenList}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </Panel>
     </DockPanel>

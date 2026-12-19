@@ -10,6 +10,7 @@ using Sidecar.App.Services;
 using Sidecar.App.ViewModels;
 using Sidecar.Core.Config;
 using Sidecar.Core.Lists;
+using Sidecar.Core.Reference;
 
 namespace Sidecar.App.Views;
 
@@ -41,6 +42,8 @@ public partial class MainWindow : Window
         layout = layoutPath is null ? new WindowLayout() : WindowLayout.Load(layoutPath);
         InitializeComponent();
         PageList.AddHandler(KeyDownEvent, OnPageKey, RoutingStrategies.Tunnel);   // the list itself swallows Enter
+        AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
+        Host.SearchWanted += OpenSearch;
         Width = layout.Width;
         Height = layout.Height;
         if (layout.PlaceOn(Screens.All.Select(s => (s.WorkingArea.X, s.WorkingArea.Y, s.WorkingArea.Width, s.WorkingArea.Height))) is { } place)
@@ -59,6 +62,7 @@ public partial class MainWindow : Window
         {
             ViewModel.Notes.Dispose();
             ViewModel.Lists.Dispose();
+            ViewModel.Reference.Flush();
             saveTimer.Stop();
             SaveLayout();
         };
@@ -201,12 +205,46 @@ public partial class MainWindow : Window
         // Let go of the open note and its folder watcher, so the game can be renamed or deleted.
         ViewModel.Notes.Detach();
         ViewModel.Lists.Detach();
+        ViewModel.Reference.Flush();
         var configBefore = ViewModel.ConfigFolder;
         var settings = new SettingsViewModel(ViewModel.SettingsStore, current);
         await new SettingsWindow { DataContext = settings }.ShowDialog(this);
         ViewModel.FollowSettings(settings, configBefore);
         ViewModel.Reload(selectFolder: settings.FinalFolder(current ?? settings.AddedFolder), launchAutostart: false);
         SaveLayout();
+    }
+
+    /// <summary>Keys that work wherever the focus is in this window. Web pages and the notes keep theirs; pages pass Ctrl+K on.</summary>
+    private void OnKey(object? sender, KeyEventArgs e)
+    {
+        var typing = FocusManager?.GetFocusedElement() is TextBox;
+        if (e is { Key: Key.K, KeyModifiers: KeyModifiers.Control }) OpenSearch();
+        else if (e is { Key: Key.V, KeyModifiers: KeyModifiers.Control } && ViewModel.Reference is { IsOpen: true, ShowsCards: true } && !typing) _ = ReferencePart.Paste();
+        else if (e is { Key: Key.Escape, KeyModifiers: KeyModifiers.None } && ViewModel.Reference is { IsOpen: true, ShowsCards: false } && !typing) ViewModel.Reference.CloseItem();
+        else return;
+        e.Handled = true;
+    }
+
+    private SearchWindow? search;
+
+    private void OnSearch(object? sender, RoutedEventArgs e) => OpenSearch();
+
+    private void OpenSearch()
+    {
+        if (search is not null || !ViewModel.HasGames || OwnedWindows.Count > 0) return;
+        search = new SearchWindow { DataContext = ViewModel.NewSearch() };
+        search.Closed += (_, _) => search = null;
+        search.ShowOver(this);
+    }
+
+    private async void OnAddToReference(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedPage is not { } page) return;
+        await Host.RefreshState();
+        var title = await Host.PageTitle() ?? page.Title;
+        if (ViewModel.SelectedPage != page) return;
+        var added = await ViewModel.Reference.Add([new PasteChoice(ReferenceKind.Page, "", [], page.Current.AbsoluteUri)], LinkLabel.Short(title, ViewModel.SelectedGame?.DisplayName ?? ""));
+        if (added && ViewModel.Reference.Notice is { } said) ViewModel.StatusMessage = said + ".";   // its own notice is on a screen that isn't shown
     }
 
     private static T? ItemOf<T>(object? sender) where T : class => (sender as Control)?.DataContext as T;

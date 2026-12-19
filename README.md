@@ -1,6 +1,6 @@
 # Sidecar
 
-A desktop companion for games: each game's web pages, notes and apps in one window, set up with YAML config instead of code.
+A desktop companion for games: each game's web pages, notes, lists, reference material and apps in one window, with one search over all of them, set up with YAML config instead of code.
 
 ## Build
 

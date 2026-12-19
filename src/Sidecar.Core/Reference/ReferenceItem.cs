@@ -19,6 +19,9 @@ public sealed record ReferenceItem(string Title, string? File, string? Url = nul
     /// <summary>The index has it, but its file is gone.</summary>
     public bool IsMissing { get; init; }
 
+    /// <summary>A text with formatting to draw, unlike a plain one.</summary>
+    public bool IsMarkdown => string.Equals(Path.GetExtension(File), ".md", StringComparison.OrdinalIgnoreCase);
+
     public DateOnly? Added => Day.Parse(AddedText);
     public ReferenceKind Kind => File is null ? ReferenceKind.Page : KindOf(File);
     public string Name => Title.Length > 0 ? Title : File is not null ? Path.GetFileNameWithoutExtension(File) : Uri.TryCreate(Url, UriKind.Absolute, out var url) ? url.Host : Url ?? "";

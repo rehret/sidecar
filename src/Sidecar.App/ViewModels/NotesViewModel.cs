@@ -42,6 +42,11 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
     /// <summary>Raised to put text in the editor, with a number the editor sends back with each change.</summary>
     public event Action<string, EditorLoad, int>? EditorLoadRequested;
 
+    /// <summary>Raised when a line of the open note should come into view, counted from 0.</summary>
+    public event Action<int>? LineWanted;
+
+    public void GoToLine(int line) => LineWanted?.Invoke(line);
+
     private int loadId;
 
     private void LoadEditor(string text, EditorLoad how) => EditorLoadRequested?.Invoke(text, how, ++loadId);

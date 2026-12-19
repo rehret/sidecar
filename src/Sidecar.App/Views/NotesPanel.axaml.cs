@@ -20,6 +20,7 @@ public partial class NotesPanel : UserControl
     private NotesViewModel? viewModel;
     private bool editorReady;
     private (string Text, EditorLoad How, int Id)? pending;
+    private int? pendingLine;
 
     public NotesPanel()
     {
@@ -74,11 +75,16 @@ public partial class NotesPanel : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (viewModel is not null) viewModel.EditorLoadRequested -= Load;
+        if (viewModel is not null)
+        {
+            viewModel.EditorLoadRequested -= Load;
+            viewModel.LineWanted -= GoToLine;
+        }
         viewModel = DataContext as NotesViewModel;
         if (viewModel is not null)
         {
             viewModel.EditorLoadRequested += Load;
+            viewModel.LineWanted += GoToLine;
             viewModel.ResendToEditor();
         }
     }
@@ -96,6 +102,13 @@ public partial class NotesPanel : UserControl
         catch (Exception) { }   // the web view is closing or restarting; "ready" resends the text if it comes back
     }
 
+    private async void GoToLine(int line)
+    {
+        if (!editorReady) { pendingLine = line; return; }
+        try { await editor.InvokeScript($"window.sidecar.goToLine({line})"); }
+        catch (Exception) { }   // closing
+    }
+
     private void OnMessage(object? sender, WebMessageReceivedEventArgs e)
     {
         EditorMessage? message;
@@ -109,6 +122,7 @@ public partial class NotesPanel : UserControl
                 // The page reloaded under an open note. Put the text back, or the next
                 // keystroke would save over the note with an empty page.
                 else viewModel?.ResendToEditor();
+                if (pendingLine is { } line) { pendingLine = null; GoToLine(line); }
                 break;
             case "changed" when message.Text is not null:
                 viewModel?.OnEditorChanged(message.Text, message.Id);

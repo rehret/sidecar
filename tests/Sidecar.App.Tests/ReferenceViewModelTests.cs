@@ -1,0 +1,340 @@
+using System.Diagnostics;
+using System.Text;
+using Sidecar.App.Services;
+using Sidecar.App.ViewModels;
+using Sidecar.Core.Apps;
+using Sidecar.Core.Config;
+using Sidecar.Core.IO;
+using Sidecar.Core.Lists;
+using Sidecar.Core.Notes;
+using Sidecar.Core.Reference;
+using Sidecar.Core.Search;
+
+namespace Sidecar.App.Tests;
+
+public sealed class ReferenceViewModelTests : IDisposable
+{
+    private sealed class Bin : IRecycleBin
+    {
+        public void Delete(string path) => File.Delete(path);
+        public void DeleteFolder(string path) => Directory.Delete(path, true);
+    }
+
+    private sealed class Host : IProcessHost
+    {
+        public int Starts;
+        public IEnumerable<RunningProcess> Running() => [];
+        public void Start(ProcessStartInfo info) => Starts++;
+    }
+
+    private const string Index = """
+        # mine
+        items:
+          - title: Ranks
+            url: https://x.example/ranks
+            added: 2026-12-01
+          - title: Keys
+            group: Loot
+            file: keys.csv
+            added: 2026-12-03
+          - title: Tips
+            group: Tactics
+            file: tips.md
+            source: https://x.example/tips
+            added: 2026-12-02
+        """;
+
+    private readonly string folder = Directory.CreateTempSubdirectory("sidecar-reference").FullName;
+    private readonly FakeDialogs dialogs = new();
+    private readonly List<string> reports = [];
+    private readonly List<ListLink> opened = [];
+    private ListLink? here;
+
+    public void Dispose() => Directory.Delete(folder, true);
+
+    private string Game(string name) => Path.Combine(folder, "games", name);
+    private string FileOf(string name) => Path.Combine(Game("one"), "reference", name);
+
+    private void Write(string index = Index)
+    {
+        Directory.CreateDirectory(Path.Combine(Game("one"), "reference"));
+        File.WriteAllText(Path.Combine(Game("one"), "game.yaml"), "name: One\npages:\n  - title: Wiki\n    url: https://x.example/wiki\n");
+        File.WriteAllText(Path.Combine(Game("one"), "reference.yaml"), index);
+        File.WriteAllText(FileOf("keys.csv"), "Key,Chance\nDock,10%\nLab,9%\nDire Marsh,2%\n");
+        File.WriteAllText(FileOf("tips.md"), "# Tips\n\nWait for the flare.\n");
+    }
+
+    private async Task<ReferenceViewModel> Open()
+    {
+        var reference = new ReferenceViewModel(reports.Add, opened.Add, () => here, new Bin(), () => new DateTime(2026, 12, 18)) { Dialogs = dialogs };
+        reference.Show(GameLibrary.LoadGame(Game("one")));
+        await reference.Reading;
+        return reference;
+    }
+
+    private static List<string> NamesOf(ReferenceViewModel reference) => reference.Cards.Select(c => c.Name).ToList();
+    private static PasteChoice Table(string text) => new(ReferenceKind.Table, ".csv", Encoding.UTF8.GetBytes(text));
+
+    [Fact]
+    public async Task The_newest_come_first_and_the_search_box_looks_inside_them()
+    {
+        Write();
+        var reference = await Open();
+        Assert.Equal(["Keys", "Tips", "Ranks"], NamesOf(reference));
+
+        reference.Filter = "marsh dire";
+        Assert.Equal(["Keys"], NamesOf(reference));
+        reference.Filter = "flare";
+        Assert.Equal(["Tips"], NamesOf(reference));
+        reference.Filter = "nothing like it";
+        Assert.True(reference.NoMatches);
+    }
+
+    [Fact]
+    public async Task Filters_show_only_when_there_is_something_to_tell_apart()
+    {
+        Write();
+        var reference = await Open();
+        Assert.Equal(["All", "Loot", "Tactics", "No group"], reference.GroupChips.Select(c => c.Name));
+        reference.GroupChips[1].PickCommand.Execute(null);
+        Assert.Equal(["Keys"], NamesOf(reference));
+
+        Write("items:\n  - title: Keys\n    file: keys.csv\n");
+        File.Delete(FileOf("tips.md"));
+        reference.Reload();
+        Assert.False(reference.HasChips);
+        Assert.Equal(["Keys"], NamesOf(reference));   // the group that was picked is gone
+    }
+
+    [Fact]
+    public async Task What_is_added_offers_the_page_it_likely_came_from_and_the_last_group()
+    {
+        Write();
+        var reference = await Open();
+        here = new ListLink("Wiki", "https://x.example/wiki");
+        dialogs.Answers.Enqueue(new ReferenceAnswer(0, "Drops", "Bosses", "https://x.example/wiki"));
+        await reference.Add([Table("A,B\n1,2\n")]);
+        Assert.Equal("https://x.example/wiki", dialogs.Reference!.Source);
+        Assert.Equal("Loot", dialogs.Reference.Group);
+        Assert.Equal("Drops", reference.Cards[0].Name);
+        Assert.True(File.Exists(FileOf("Drops.csv")));
+        Assert.StartsWith("# mine", File.ReadAllText(Path.Combine(Game("one"), "reference.yaml")));
+
+        dialogs.Answers.Enqueue(null);
+        await reference.Add([Table("A,B\n1,2\n")]);
+        Assert.Equal("Bosses", dialogs.Reference.Group);
+
+        reference.UndoCommand.Execute(null);
+        Assert.False(File.Exists(FileOf("Drops.csv")));
+        Assert.Equal(["Keys", "Tips", "Ranks"], NamesOf(reference));
+    }
+
+    [Fact]
+    public async Task A_page_that_is_there_already_says_so_but_can_be_added_again()
+    {
+        Write();
+        var reference = await Open();
+        dialogs.Answers.Enqueue(new ReferenceAnswer(0, "Ranks, part two", null, null));
+        await reference.Add([new PasteChoice(ReferenceKind.Page, "", [], "https://x.example/ranks")], "Ranks");
+        Assert.Contains("already here, as \"Ranks\"", dialogs.Reference!.Note);
+        Assert.Equal("Ranks, part two", reference.Cards[0].Name);
+    }
+
+    [Fact]
+    public async Task Deleting_what_is_open_goes_back_to_the_cards_and_undo_brings_it_back()
+    {
+        Write();
+        var reference = await Open();
+        reference.OpenFile("keys.csv", null);
+        Assert.NotNull(reference.Opened!.Table);
+        reference.Opened.DeleteCommand.Execute(null);
+        Assert.Null(reference.Opened);
+        Assert.True(reference.IsOpen);
+        Assert.False(File.Exists(FileOf("keys.csv")));
+
+        reference.UndoCommand.Execute(null);
+        Assert.Equal(3, reference.Cards.Count);
+        Assert.Equal(Index, File.ReadAllText(Path.Combine(Game("one"), "reference.yaml")));
+    }
+
+    [Fact]
+    public async Task A_cell_is_written_when_it_is_left_and_the_table_stays_as_it_was_on_screen()
+    {
+        Write();
+        var reference = await Open();
+        reference.OpenFile("keys.csv", null);
+        var table = reference.Opened!.Table!;
+        table.SortBy(1);
+        Assert.Equal(["Dire Marsh", "Lab", "Dock"], table.Rows.Select(r => r.Cells[0].Typed));
+        var row = table.Rows[0];
+        row.Cells[1].Typed = "50%";
+        Assert.Contains("Dire Marsh,2%", File.ReadAllText(FileOf("keys.csv")));
+        row.Cells[1].Commit();
+        Assert.Equal("Key,Chance\nDock,10%\nLab,9%\nDire Marsh,50%\n", File.ReadAllText(FileOf("keys.csv")));
+        Assert.Same(row, table.Rows[0]);   // it doesn't jump away while it's typed in
+
+        table.SortBy(1);   // the other way
+        Assert.Equal("Dire Marsh", table.Rows[0].Cells[0].Typed);
+        reference.UndoCommand.Execute(null);
+        Assert.Contains("Dire Marsh,2%", File.ReadAllText(FileOf("keys.csv")));
+        Assert.Equal("Dock", table.Rows[0].Cells[0].Typed);
+    }
+
+    [Fact]
+    public async Task A_cell_still_being_typed_in_is_kept_when_the_window_closes_or_another_game_opens()
+    {
+        Write();
+        var reference = await Open();
+        reference.OpenFile("keys.csv", null);
+        reference.Opened!.Table!.Rows[0].Cells[0].Typed = "Docks";
+        reference.Show(null);
+        Assert.Contains("Docks,10%", File.ReadAllText(FileOf("keys.csv")));
+        Assert.False(reference.IsOpen);
+    }
+
+    [Fact]
+    public async Task A_table_changed_elsewhere_is_not_overwritten()
+    {
+        Write();
+        var reference = await Open();
+        reference.OpenFile("keys.csv", null);
+        File.WriteAllText(FileOf("keys.csv"), "Key,Chance\nOther,1%\n");
+        var cell = reference.Opened!.Table!.Rows[0].Cells[0];
+        cell.Typed = "Docks";
+        cell.Commit();
+        Assert.Equal("Key,Chance\nOther,1%\n", File.ReadAllText(FileOf("keys.csv")));
+        Assert.Contains("changed outside Sidecar", Assert.Single(reports));
+        Assert.Equal("Other", Assert.Single(reference.Opened.Table.Rows).Cells[0].Typed);
+    }
+
+    [Fact]
+    public async Task Typed_text_is_saved_and_neither_version_is_lost_when_the_file_changed_too()
+    {
+        Write();
+        var reference = await Open();
+        reference.OpenFile("tips.md", null);
+        var item = reference.Opened!;
+        item.EditTextCommand.Execute(null);
+        item.TypedText = "# Tips\n\nMine\n";
+        item.FinishTextCommand.Execute(null);
+        Assert.Equal("# Tips\n\nMine\n", File.ReadAllText(FileOf("tips.md")));
+        Assert.True(item.ShowsReading);
+
+        item.EditTextCommand.Execute(null);
+        item.TypedText = "Mine again\n";
+        File.WriteAllText(FileOf("tips.md"), "Theirs\n");
+        reference.Reload();
+        Assert.Equal("Theirs\n", item.TypedText);
+        Assert.Contains(Directory.GetFiles(Path.Combine(Game("one"), "reference")), f => File.ReadAllText(f) == "Mine again\n");
+    }
+
+    [Fact]
+    public async Task With_an_index_that_cannot_be_read_nothing_shows_and_nothing_changes()
+    {
+        Write("items: [\n");
+        var reference = await Open();
+        Assert.False(reference.IsReadable);
+        Assert.Empty(reference.Cards);
+        Assert.False(reference.IsEmpty);   // nothing was lost, so it doesn't say there's nothing
+        Assert.NotNull(reference.Problems);
+        dialogs.Answers.Enqueue(new ReferenceAnswer(0, "Drops", null, null));
+        await reference.Add([Table("A,B\n1,2\n")]);
+        Assert.Equal("items: [\n", File.ReadAllText(Path.Combine(Game("one"), "reference.yaml")));
+        Assert.False(File.Exists(FileOf("Drops.csv")));
+        Assert.NotEmpty(reports);
+    }
+
+    [Fact]
+    public async Task A_missing_file_can_be_pointed_at_the_one_it_is_now()
+    {
+        Write();
+        File.Move(FileOf("keys.csv"), FileOf("all keys.csv"));
+        var reference = await Open();
+        reference.OpenItem(reference.Cards.First(c => c.Name == "Keys").Item);
+        Assert.True(reference.Opened!.IsMissing);
+        Assert.Equal(["all keys.csv"], reference.Opened.Candidates);
+        reference.Opened.Reattach("all keys.csv");
+        Assert.Equal("Keys", reference.Opened!.Name);
+        Assert.Equal(3, reference.Opened.Table!.Rows.Count);
+        Assert.Equal(3, reference.Cards.Count);
+    }
+
+    [Fact]
+    public async Task A_group_is_renamed_for_everything_in_it_and_stays_picked()
+    {
+        Write();
+        var reference = await Open();
+        reference.GroupChips[1].PickCommand.Execute(null);
+        dialogs.Answers.Enqueue("Treasure");
+        await reference.RenameGroupCommand.ExecuteAsync(null);
+        Assert.Equal(["Keys"], NamesOf(reference));
+        Assert.True(reference.GroupChips.Single(c => c.Name == "Treasure").IsOn);
+    }
+
+    [Fact]
+    public async Task Search_goes_to_a_row_in_another_game_without_starting_its_apps()
+    {
+        Write();
+        Directory.CreateDirectory(Path.Combine(Game("two"), "notes"));
+        File.WriteAllText(Path.Combine(Game("two"), "game.yaml"), "name: Two\n");
+        File.WriteAllText(Path.Combine(Game("two"), "notes", "Runs.md"), "a\nb\nthe dire one\n");
+        File.AppendAllText(Path.Combine(Game("one"), "game.yaml"), "apps:\n  - name: Map\n    path: C:\\map.exe\n    autostart: true\n");
+        var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
+        store.SaveConfigFolder(folder);
+        var host = new Host();
+        var main = new MainViewModel(store, new AppLauncher(host), recycleBin: new Bin()) { Dialogs = dialogs };
+        main.Reload(launchAutostart: false, selectFolder: "two");
+
+        var search = main.NewSearch();
+        await search.Reading;
+        search.Query = "dire";
+        Assert.Equal(["Two", "One"], search.Rows.Select(r => r.Heading));
+        Assert.Equal(SearchKind.Note, search.Highlighted!.Item.Kind);
+        search.MoveHighlight(1);
+        Assert.True(search.Open());
+
+        Assert.Equal("One", main.SelectedGame!.DisplayName);
+        Assert.Equal(0, host.Starts);
+        Assert.True(main.Reference.IsOpen);
+        Assert.False(main.ShowsHome || main.ShowsPage);
+        Assert.Equal("Dire Marsh", main.Reference.Opened!.Table!.Selected!.Cells[0].Typed);
+
+        var line = -1;
+        main.Notes.LineWanted += l => line = l;
+        main.OpenFound(search.Rows[0].Item);
+        Assert.Equal("Runs", main.Notes.SelectedNote!.Title);
+        Assert.Equal(2, line);
+
+        main.SelectedGame = main.Games.First(g => g.DisplayName == "One");   // picking the game does start them
+        for (var tries = 0; host.Starts == 0 && tries < 100; tries++) await Task.Delay(50);   // they start in the background
+        Assert.Equal(1, host.Starts);
+        main.Notes.Dispose();
+        main.Lists.Dispose();
+    }
+
+    [Fact]
+    public void The_center_shows_one_thing_at_a_time()
+    {
+        Write();
+        var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
+        store.SaveConfigFolder(folder);
+        var main = new MainViewModel(store, new AppLauncher(new Host()), recycleBin: new Bin()) { Dialogs = dialogs };
+        main.Reload(launchAutostart: false, selectFolder: "one");
+        (bool Home, bool Page, bool Reference) Shown() => (main.ShowsHome, main.ShowsPage, main.Reference.IsOpen);
+
+        Assert.Equal((true, false, false), Shown());
+        main.GoReferenceCommand.Execute(null);
+        Assert.Equal((false, false, true), Shown());
+        main.OpenPage(main.Pages[0]);
+        Assert.Equal((false, true, false), Shown());
+        main.GoReferenceCommand.Execute(null);
+        main.GoHomeCommand.Execute(null);
+        Assert.Equal((true, false, false), Shown());
+
+        main.GoReferenceCommand.Execute(null);
+        main.Reference.OpenItem(main.Reference.Cards.First(c => c.Name == "Ranks").Item);   // a page leaves for the center
+        Assert.Equal((false, true, false), Shown());
+        main.Notes.Dispose();
+        main.Lists.Dispose();
+    }
+}

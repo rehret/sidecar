@@ -24,6 +24,31 @@ public sealed class PageHost : Panel
     public static readonly StyledProperty<PageViewModel?> SelectedPageProperty =
         AvaloniaProperty.Register<PageHost, PageViewModel?>(nameof(SelectedPage));
 
+    private const string SearchMessage = "sidecar:search";
+
+    /// <summary>
+    /// Says where the page is. Keys typed in a page go to the page, so it's also asked to pass Ctrl+K on.
+    /// Frames inside a page, such as an embedded map, keep theirs.
+    /// </summary>
+    private const string StateScript = $$"""
+        (() => {
+          if (!window.__sidecarKeys) {
+            window.__sidecarKeys = true;
+            window.addEventListener("keydown", e => {
+              if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || e.key.toLowerCase() !== "k") return;
+              e.preventDefault();
+              e.stopImmediatePropagation();
+              if (typeof window.invokeCSharpAction === "function") window.invokeCSharpAction("{{SearchMessage}}");
+              else window.chrome?.webview?.postMessage("{{SearchMessage}}");
+            }, true);
+          }
+          return location.href;
+        })()
+        """;
+
+    /// <summary>Ctrl+K was typed in the page that's shown.</summary>
+    public event Action? SearchWanted;
+
     private readonly Dictionary<PageViewModel, NativeWebView> views = [];
     private readonly DispatcherTimer addressTimer = new() { Interval = TimeSpan.FromSeconds(1) };
 
@@ -68,6 +93,7 @@ public sealed class PageHost : Panel
             page.Going += uri => { if (views.TryGetValue(page, out var open) && open == view) open.Navigate(uri); };
             view.NavigationStarted += (_, _) => Track(page, view);
             view.NavigationCompleted += (_, e) => { Track(page, view); if (e.IsSuccess) _ = TakeIcon(page, view); };
+            view.WebMessageReceived += (_, e) => { if (e.Body == SearchMessage && IsVisible && SelectedPage == page) SearchWanted?.Invoke(); };
             views[page] = view;
             Children.Add(view);
         }
@@ -149,7 +175,7 @@ public sealed class PageHost : Panel
         if (SelectedPage is not { } page || Current is not { } view) return;
         try
         {
-            var address = (await view.InvokeScript("location.href"))?.Trim('"');
+            var address = (await view.InvokeScript(StateScript))?.Trim('"');
             if (!views.TryGetValue(page, out var still) || still != view) return;   // removed meanwhile
             if (address is not null && GameLibrary.IsWebUrl(address)) page.Current = new Uri(address);
             page.CanGoBack = view.CanGoBack;

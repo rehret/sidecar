@@ -7,6 +7,7 @@ using Sidecar.App.Services;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
 using Sidecar.Core.Lists;
+using Sidecar.Core.Search;
 
 namespace Sidecar.App.ViewModels;
 
@@ -24,10 +25,13 @@ public sealed partial class MainViewModel : ObservableObject
         this.launcher = launcher;
         Notes = new NotesViewModel(msg => StatusMessage = msg);
         Lists = new ListsViewModel(msg => StatusMessage = msg, OpenLink, clock: clock);
+        Reference = new ReferenceViewModel(msg => StatusMessage = msg, OpenLink, () => SelectedPage is { } page ? new ListLink(page.Title, page.Current.AbsoluteUri) : null, this.recycleBin, clock);
         Plays = new PlaySessions(clock);
         Home = new HomeViewModel(this, Plays, clock);
         Notes.Used += () => Used();
         Lists.Changed += () => Used();
+        Reference.Used += () => Used();
+        Lists.Reloaded += Reference.Reload;   // it watches the whole game folder
         Lists.Reloaded += () => { if (ShowsHome) Home.Refresh(); };
         Lists.Reloaded += () => { if (SelectedGame is { } game) GameIcons.Tell(game.FolderPath); };   // its icon file may be what changed
         Lists.PropertyChanged += (_, e) =>
@@ -36,9 +40,21 @@ public sealed partial class MainViewModel : ObservableObject
             if (Lists.IsListOpen)
             {
                 atHome = false;
+                Reference.Close();
                 Used();
             }
             else if (SelectedPage is null) atHome = true;   // there's no page behind the list to come back to
+            CenterChanged();
+        };
+        Reference.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(ReferenceViewModel.IsOpen)) return;
+            if (Reference.IsOpen)
+            {
+                Lists.OpenList = null;
+                atHome = false;
+            }
+            else if (SelectedPage is null && !Lists.IsListOpen) atHome = true;
             CenterChanged();
         };
         Reload();
@@ -49,11 +65,12 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<AppButtonViewModel> Apps { get; } = [];
     public NotesViewModel Notes { get; }
     public ListsViewModel Lists { get; }
+    public ReferenceViewModel Reference { get; }
     public HomeViewModel Home { get; }
     public PlaySessions Plays { get; }
 
     private IDialogs? dialogs;
-    public IDialogs? Dialogs { get => dialogs; set => dialogs = Notes.Dialogs = Lists.Dialogs = value; }
+    public IDialogs? Dialogs { get => dialogs; set => dialogs = Notes.Dialogs = Lists.Dialogs = Reference.Dialogs = value; }
 
     [ObservableProperty] private GameEntry? selectedGame;
     [ObservableProperty] private PageViewModel? selectedPage;
@@ -96,9 +113,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     private bool atHome = true;
 
-    /// <summary>The center shows the game's home, a list, or a page.</summary>
-    public bool ShowsHome => atHome && HasGame && !Lists.IsListOpen;
-    public bool ShowsPage => !ShowsHome && !Lists.IsListOpen;
+    /// <summary>The center shows the game's home, a list, its reference material, or a page.</summary>
+    public bool ShowsHome => atHome && HasGame && !Lists.IsListOpen && !Reference.IsOpen;
+    public bool ShowsPage => !ShowsHome && !Lists.IsListOpen && !Reference.IsOpen;
     public bool ShowsPageBar => ShowsPage && SelectedPage is not null;
 
     private void CenterChanged()
@@ -112,6 +129,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         atHome = true;
         Lists.OpenList = null;
+        Reference.Close();
         Home.Arrive();
         CenterChanged();
     }
@@ -122,9 +140,61 @@ public sealed partial class MainViewModel : ObservableObject
         if (SelectedPage is not { } page) return;
         atHome = false;
         Lists.OpenList = null;
+        Reference.Close();
         CenterChanged();
         Used(page);
     }
+
+    /// <summary>Goes to the game's reference material, all of it, also from one of its items.</summary>
+    [RelayCommand]
+    private void GoReference()
+    {
+        Reference.CloseItem();
+        Reference.Open();
+    }
+
+    // ---- searching everything ----
+
+    public SearchViewModel NewSearch() => new(Games.OrderByDescending(g => g == SelectedGame).Select(g => new SearchGame(g, Lists.PlaythroughIn(g))).ToList(), SelectedGame?.FolderName, OpenFound);
+
+    /// <summary>Goes to what was found. Its game's apps don't start: looking something up isn't picking a game to play.</summary>
+    public void OpenFound(SearchItem item)
+    {
+        if (!string.Equals(SelectedGame?.FolderName, item.Game, StringComparison.OrdinalIgnoreCase))
+        {
+            if (Games.FirstOrDefault(g => string.Equals(g.FolderName, item.Game, StringComparison.OrdinalIgnoreCase)) is not { } game) return;
+            lookingUp = true;
+            try { SelectedGame = game; }
+            finally { lookingUp = false; }
+        }
+        switch (item.Kind)
+        {
+            case SearchKind.Picture or SearchKind.Table or SearchKind.Text or SearchKind.File:
+                Reference.OpenFile(item.File!, item.At);
+                break;
+            case SearchKind.WebPage:
+                OpenLink(new ListLink(item.Text, item.Url!));
+                break;
+            case SearchKind.Page:
+                if (Pages.FirstOrDefault(p => !p.IsLinked && p.Url.AbsoluteUri == new Uri(item.Url!).AbsoluteUri) is { } page) OpenPage(page);
+                else OpenLink(new ListLink(item.Text, item.Url!));
+                break;
+            case SearchKind.Note:
+                if (Notes.Notes.FirstOrDefault(n => string.Equals(n.Path, item.File, StringComparison.OrdinalIgnoreCase)) is not { } note) break;
+                OpenNote(note);
+                if (item.At is { } line) Notes.GoToLine(line);
+                break;
+            case SearchKind.List or SearchKind.Entry or SearchKind.Need:
+                Lists.ShowList(item.File!, item.Entry);
+                break;
+            case SearchKind.Journal:
+                GoHome();
+                Home.ShowAllEarlierCommand.Execute(null);
+                break;
+        }
+    }
+
+    private bool lookingUp;
 
     public void OpenPage(PageViewModel page)
     {
@@ -207,13 +277,14 @@ public sealed partial class MainViewModel : ObservableObject
     private bool reloading;
     private string? shownFolder;
 
-    partial void OnSelectedGameChanged(GameEntry? value) { if (!reloading) ShowGame(value, launchAutostart: true); }
+    partial void OnSelectedGameChanged(GameEntry? value) { if (!reloading) ShowGame(value, launchAutostart: !lookingUp); }
 
     private void ShowGame(GameEntry? game, bool launchAutostart)
     {
         if (!string.Equals(game?.FolderPath, shownFolder, StringComparison.OrdinalIgnoreCase)) atHome = true;
         GameProblems = game is { Problems.Count: > 0 } ? string.Join("\n", game.Problems) : null;
         Notes.Show(game);
+        Reference.Show(game);   // before the lists, which tell it to read again
         Lists.Show(game);
         ShowPages(game);
         var oldApps = Apps.ToList();
@@ -226,7 +297,7 @@ public sealed partial class MainViewModel : ObservableObject
             else if (StatusMessage == failed.StartError) StatusMessage = null;
         }
         foreach (var name in new[] { nameof(HasPages), nameof(ShowsPageBar), nameof(PagesHint), nameof(HasGame), nameof(HasApps), nameof(WindowTitle) }) OnPropertyChanged(name);
-        if (SelectedPage is null && !Lists.IsListOpen) atHome = true;
+        if (SelectedPage is null && !Lists.IsListOpen && !Reference.IsOpen) atHome = true;
         CenterChanged();
         if (ShowsHome) Home.Refresh();
         if (launchAutostart && game?.Config is { } config) _ = LaunchAutostartAsync(config);
@@ -332,7 +403,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (wasSelected) SelectedPage = null;
         }
         finally { showingPages = false; }
-        if (wasSelected && !Lists.IsListOpen) GoHome();
+        if (wasSelected && !Lists.IsListOpen && !Reference.IsOpen) GoHome();
         PagesChanged();
     }
 

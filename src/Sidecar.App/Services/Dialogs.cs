@@ -3,6 +3,7 @@ using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 using Sidecar.Core.Config;
 using Sidecar.Core.Lists;
+using Sidecar.Core.Reference;
 
 namespace Sidecar.App.Services;
 
@@ -26,6 +27,10 @@ public interface IDialogs
     Task<(string Happened, string Next)?> EditJournal(string happened, string next, string? problem = null);
     Task<string?> PickFolder(string title);
     Task<string?> PickPicture(string title, bool orProgram = false);
+    /// <summary>Asks for a reference item's title, group and source, and what it becomes when there's a choice.</summary>
+    Task<ReferenceAnswer?> EditReference(ReferenceForm form);
+    /// <summary>Asks for pictures, tables or texts.</summary>
+    Task<IReadOnlyList<string>> PickReferenceFiles(string title, bool several);
 }
 
 /// <summary>Small modal windows built in code; Avalonia has no built-in message box.</summary>
@@ -190,6 +195,47 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         var kind = orProgram ? new FilePickerFileType("Pictures and programs") { Patterns = [.. FilePickerFileTypes.ImageAll.Patterns ?? [], "*.ico", "*.exe"] } : FilePickerFileTypes.ImageAll;
         var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = false, FileTypeFilter = [kind] });
         return files.FirstOrDefault()?.TryGetLocalPath();
+    }
+
+    public async Task<ReferenceAnswer?> EditReference(ReferenceForm form)
+    {
+        var title = new TextBox { Text = form.Title, PlaceholderText = "What you'd look for" };
+        var group = new AutoCompleteBox { Text = form.Group, ItemsSource = form.Groups, FilterMode = AutoCompleteFilterMode.Contains, MinimumPrefixLength = 0, PlaceholderText = "Optional, such as Maps or Builds", IsEnabled = form.CanGroup };
+        var source = new TextBox { Text = form.Source ?? "", PlaceholderText = "Optional, a web address" };
+        var kind = new ComboBox { ItemsSource = form.Choices.Select(Describe).ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var rows = new List<(string, Control)> { ("Title", title), ("Group", group) };
+        // There's only something to choose when more than one thing was copied.
+        if (form.Choices.Count > 1) rows.Insert(0, ("Add it as", kind));
+        if (form.HasSource) rows.Add(("Came from", source));
+        kind.SelectionChanged += (_, _) => source.IsEnabled = form.Choices[kind.SelectedIndex].Kind != ReferenceKind.Page;
+        source.IsEnabled = form.Choices.Count == 0 || form.Choices[0].Kind != ReferenceKind.Page;
+
+        ReferenceAnswer? result = null;
+        var message = form.Note ?? (form.Choices.Count == 1 ? Describe(form.Choices[0]) : form.Choices.Count == 0 ? "Its title, group and where it came from." : "What you copied can be added in more than one way.");
+        var window = Build(form.Heading, message, Form([.. rows]), [(form.Choices.Count > 0 ? "Add" : "OK", true), ("Cancel", false)], ok =>
+        {
+            if (!ok) return;
+            string? Filled(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+            result = new ReferenceAnswer(Math.Max(0, kind.SelectedIndex), title.Text ?? "", form.CanGroup ? Filled(group.Text) : null, form.HasSource && source.IsEnabled ? Filled(source.Text) : null);
+        });
+        window.Opened += (_, _) => { title.Focus(); title.SelectAll(); };
+        await window.ShowDialog(owner);
+        return result;
+    }
+
+    private static string Describe(PasteChoice choice) => choice.Kind switch
+    {
+        ReferenceKind.Page => $"A web page: {choice.Url}",
+        ReferenceKind.Table when CsvTable.Parse(choice.Data) is var table => $"A table with {table.Rows.Count} {(table.Rows.Count == 1 ? "row" : "rows")}, headed {string.Join(", ", table.Headings.Take(4))}",
+        ReferenceKind.Picture => ImageSize.Of(choice.Data) is { } size ? $"A picture, {size.Width} by {size.Height}" : "A picture",
+        _ => "Text",
+    };
+
+    public async Task<IReadOnlyList<string>> PickReferenceFiles(string title, bool several)
+    {
+        var kind = new FilePickerFileType("Pictures, tables and text") { Patterns = [.. FilePickerFileTypes.ImageAll.Patterns ?? [], "*.csv", "*.md", "*.txt"] };
+        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = several, FileTypeFilter = [kind] });
+        return files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
     }
 
     private static Control Form(params (string Label, Control Field)[] rows)

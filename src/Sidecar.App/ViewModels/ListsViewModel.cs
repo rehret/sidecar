@@ -116,9 +116,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
                 Playthroughs.Clear();
                 foreach (var p in found) Playthroughs.Add(p);
             }
-            var wanted = game is null ? null : chosen.GetValueOrDefault(game.FolderName);
-            Playthrough = Playthroughs.FirstOrDefault(p => string.Equals(p.Folder, wanted, StringComparison.OrdinalIgnoreCase))
-                ?? Playthroughs.FirstOrDefault(p => string.Equals(p.Folder, ListFiles.MainPlaythrough, StringComparison.OrdinalIgnoreCase)) ?? Playthroughs.FirstOrDefault();
+            Playthrough = game is null ? null : InUse(game, Playthroughs);
             Everywhere = game is null ? Empty : new Tracker(ListFiles.AllLists(game.FolderPath), Empty.State);
             Track = game is null || Playthrough is null ? Empty
                 : new Tracker(ListFiles.Lists(game.FolderPath, Playthrough.Folder), ListFiles.LoadProgress(game.FolderPath, Playthrough.Folder));
@@ -130,6 +128,20 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
         finally { loading = false; }
         ShowAll();
         Reloaded?.Invoke();
+    }
+
+    private PlaythroughInfo? InUse(GameEntry of, IReadOnlyCollection<PlaythroughInfo> among)
+    {
+        var wanted = chosen.GetValueOrDefault(of.FolderName);
+        return among.FirstOrDefault(p => string.Equals(p.Folder, wanted, StringComparison.OrdinalIgnoreCase))
+            ?? among.FirstOrDefault(p => string.Equals(p.Folder, ListFiles.MainPlaythrough, StringComparison.OrdinalIgnoreCase)) ?? among.FirstOrDefault();
+    }
+
+    /// <summary>The folder of the playthrough last used in a game, whichever game is open.</summary>
+    public string PlaythroughIn(GameEntry of)
+    {
+        try { return InUse(of, ListFiles.Playthroughs(of.FolderPath).ToList())?.Folder ?? ListFiles.MainPlaythrough; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ListFiles.MainPlaythrough; }
     }
 
     private void ShowAll()
