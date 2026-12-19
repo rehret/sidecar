@@ -101,10 +101,11 @@ public sealed class GameEditor(string configFolder, IRecycleBin? recycleBin = nu
 
     /// <summary>Sets the sites names are looked up at, the main one first. Each keeps its own lines and comments.</summary>
     /// <param name="shown">The ones this is a change to. Others in the file, such as one with a mistake in it, stay.</param>
-    /// <param name="was">For each site, its place in <paramref name="shown"/>, as <see cref="LookupMatch"/> tells. Null for a new one.</param>
+    /// <param name="was">For each site, its place in <paramref name="shown"/>. Null for a new one.</param>
     public void SetLookups(string folder, IReadOnlyList<LookupConfig> sites, IReadOnlyList<LookupConfig> shown, IReadOnlyList<int?> was)
     {
-        if (sites.Any(s => !LookupConfig.IsUsable(s.Url))) throw new ArgumentException(LookupConfig.Wanted);
+        // One that had a mistake in it already doesn't stand in the way of changing another.
+        if (sites.Where((s, i) => was[i] is not { } at || shown[at].Url.Trim() != s.Url.Trim()).Any(s => !LookupConfig.IsUsable(s.Url))) throw new ArgumentException(LookupConfig.Wanted);
         Edit(folder, p =>
         {
             string? Written(int at, string key) => p.Node(["lookup", at, key])?.Value?.Trim();

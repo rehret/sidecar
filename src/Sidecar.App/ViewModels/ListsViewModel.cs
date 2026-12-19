@@ -75,7 +75,8 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     /// <summary>What's known about finding pages by name.</summary>
     public LookUps Look { get; private set; } = new([], []);
-    private IReadOnlyList<LookupConfig> lookups = [];
+    private IReadOnlyList<LookupConfig> sites = [];     // as the file has them
+    private IReadOnlyList<LookupConfig> lookups = [];   // the ones that work, by the names of their links
 
     /// <summary>Games, by folder, whose offer to look names up was turned down.</summary>
     public HashSet<string> NoLookup { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -143,7 +144,8 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
             }
             Playthrough = game is null ? null : InUse(game, Playthroughs);
             Cards = game is null ? [] : new ReferenceFiles(game.FolderPath, recycleBin).Load().Items;
-            lookups = game is null ? [] : Named(GameLibrary.LoadGame(game.FolderPath).Config?.Lookup ?? []);
+            sites = game is null ? [] : GameLibrary.LoadGame(game.FolderPath).Config?.Lookup ?? [];
+            lookups = LookupSites.Usable(sites).Where(s => LookupConfig.IsUsable(s.Url)).ToList();
             Look = new LookUps(lookups, game is null ? [] : new TermFile(game.FolderPath).Load().Terms);
             Everywhere = game is null ? Empty : new Tracker(ListFiles.AllLists(game.FolderPath), Empty.State);
             Track = game is null || Playthrough is null ? Empty
@@ -257,71 +259,17 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         return Look.Choose(need.Name, own, Track.Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs).Where(n => !n.Part && Names.Same(n.Name, need.Name)).SelectMany(n => n.Links));
     }
 
-    /// <summary>Sets the addresses that names are looked up at, the main one first.</summary>
-    public bool SetLookups(IEnumerable<string> lines) => Change(() => SetLookups(new GameEditor(ConfigFolderOf(game!), recycleBin), game!, lookups, lines)) is not { } failed || Told(failed);
+    // ---- the sites names are looked up at ----
 
-    /// <summary>The same from anywhere.</summary>
-    /// <param name="lines">An address each, with "Name: " before it or not. Without one, a site that's there keeps its name.</param>
-    public static void SetLookups(GameEditor editor, GameEntry game, IReadOnlyList<LookupConfig> now, IEnumerable<string> lines)
-    {
-        var typed = lines.Select(LookupLine).Where(l => l.Url.Length > 0).DistinctBy(l => l.Url).Select(l => new LookupConfig { Name = l.Name ?? "", Url = l.Url }).ToList();
-        // The names links have now, which kept pages go by. One that can't be used has no links.
-        var names = new Queue<string>(Named(now).Select(n => n.Name));
-        var known = now.Select(n => new LookupConfig { Url = n.Url, Name = LookupConfig.IsUsable(n.Url) ? names.Dequeue() : n.Name }).ToList();
-        var was = LookupMatch.Of(typed, known);
-        var sites = typed.Select((t, i) => new LookupConfig { Url = t.Url, Name = t.Name.Length > 0 ? t.Name : was[i] is { } at ? known[at].Name : "" }).ToList();
-        if (sites.Where(l => l.Name.Length > 0).GroupBy(l => Names.Key(l.Name)).FirstOrDefault(g => g.Count() > 1) is { } twice)
-            throw new ArgumentException($"Two sites are called \"{twice.First().Name}\". Give each a name of its own.");
-        sites = Named(sites, keepAll: true);
+    private SitesViewModel? sitesScreen;
+    public SitesViewModel Sites => sitesScreen ??= new SitesViewModel(() => sites, SetSites, () => SampleName(Track.Lists), () => OfferedLookup, () => Dialogs);
 
-        var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < sites.Count; i++)
-            if (was[i] is { } at && LookupConfig.IsUsable(known[at].Url) && known[at].Name != sites[i].Name) renamed.TryAdd(known[at].Name, sites[i].Name);
-        // A site that's gone leaves its pages behind. They mustn't count for one that has its name now.
-        foreach (var gone in known.Where((k, at) => !was.Contains(at) && sites.Any(s => Names.Same(s.Name, k.Name)) && !renamed.ContainsKey(k.Name)))
-            renamed[gone.Name] = Free(HostOf(gone.Url), name => sites.Concat(known).Any(s => Names.Same(s.Name, name)));
-        // Both files change or neither does.
-        GameFiles.Change(game.FolderPath, () =>
-        {
-            editor.SetLookups(game.FolderName, sites, now, was);
-            new TermFile(game.FolderPath).RenameSites(renamed);
-        });
-    }
+    private bool SetSites(IReadOnlyList<LookupConfig> wanted, IReadOnlyList<int?> was) =>
+        Change(() => LookupSites.Change(new GameEditor(ConfigFolderOf(game!), recycleBin), game!, sites, wanted, was)) is not { } failed || Told(failed);
 
-    private static string Free(string name, Func<string, bool> isTaken)
-    {
-        var free = name;
-        for (var i = 2; isTaken(free); i++) free = $"{name} {i}";
-        return free;
-    }
-
-    /// <summary>"Wiki: https://..." or only the address.</summary>
-    private static (string? Name, string Url) LookupLine(string line) =>
-        LookupName().Match(line.Trim()) is { Success: true } m ? (m.Groups[1].Value, m.Groups[2].Value) : (null, line.Trim());
-
-    [GeneratedRegex(@"^(.*\S)\s*:\s+(\S+)$")]
-    private static partial Regex LookupName();
-
-    /// <summary>The sites the way they're typed, with the names their links have.</summary>
-    public static string LookupLines(IEnumerable<LookupConfig> sites) => string.Join("\n", Named(sites, keepAll: true).Select(s => s.Name.Length > 0 ? $"{s.Name}: {s.Url}" : s.Url));
-
-    /// <summary>The sites that can be used, each with a name that no other has: kept pages go by it.</summary>
-    private static List<LookupConfig> Named(IEnumerable<LookupConfig> sites, bool keepAll = false)
-    {
-        var all = sites.Where(s => keepAll || LookupConfig.IsUsable(s.Url)).ToList();
-        var named = new List<LookupConfig>();
-        foreach (var site in all)
-        {
-            // A name that was given goes before one that's made up here.
-            var isGiven = !string.IsNullOrWhiteSpace(site.Name);
-            bool IsTaken(string name) => named.Any(n => Names.Same(n.Name, name)) || !isGiven && all.Any(s => Names.Same(s.Name, name));
-            var name = isGiven ? site.Name : SiteName(site.Url);
-            named.Add(new LookupConfig { Name = IsTaken(name) ? Free(HostOf(site.Url), IsTaken) : name, Url = site.Url });
-        }
-        return named;
-    }
-
-    private static string HostOf(string url) => Uri.TryCreate(LookupConfig.Sample(url), UriKind.Absolute, out var site) ? LinkLabel.Short(site.GetLeftPart(UriPartial.Authority), "") : "";
+    /// <summary>A name in the lists that shows best how a site writes names.</summary>
+    public static string SampleName(IEnumerable<GameList> lists) =>
+        lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs.Select(n => n.Name).Prepend(e.LookupName)).FirstOrDefault(n => n.Contains(' ')) ?? "Some Name";
 
     /// <summary>Looks names up with a search box that was picked on a page, next to the sites that are there.</summary>
     /// <param name="answered">What <see cref="SearchBox.Script"/> answered.</param>
@@ -331,11 +279,13 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         if (await FormFrom(SearchBox.Read(answered)) is not { } url || game?.FolderPath != of.FolderPath) return;
         var made = new LookupConfig { Url = url };
         // With several at one host it can't be told which this would replace, so it's added.
-        var here = lookups.Select((l, i) => (l.Url, At: i)).Where(l => made.IsAt(LookupConfig.Sample(l.Url))).ToList();
+        var here = sites.Select((l, i) => (l.Url, At: i)).Where(l => LookupConfig.IsUsable(l.Url) && made.IsAt(LookupConfig.Sample(l.Url))).ToList();
         var there = here.FindIndex(l => l.Url == url) is >= 0 and var same ? here[same].At : here.Count == 1 ? here[0].At : -1;
         var first = lookups.Count == 0;
-        if (SetLookups(there < 0 ? lookups.Select(l => l.Url).Append(url) : lookups.Select((l, i) => i == there ? url : l.Url)))
-            report($"Goals and needs {(first ? "now have a link" : there < 0 ? "now also have a link" : "now have their link")} to {HostOf(url)}, found by name. The game's settings have its name and address.");
+        var wanted = sites.Select((l, i) => (Site: i == there ? new LookupConfig { Name = l.Name, Url = url } : l, Was: (int?)i)).ToList();
+        if (there < 0) wanted.Add((made, null));
+        if (SetSites(wanted.Select(w => w.Site).ToList(), wanted.Select(w => w.Was).ToList()))
+            report($"Goals and needs {(first ? "now have a link" : there < 0 ? "now also have a link" : "now have their link")} to {LookupSites.HostOf(url)}, found by name. Its name and address are under \"Look-up sites\" in the game's settings.");
     }
 
     /// <summary>The address to look names up at, as a page shows it. Asks what the page is about when its address doesn't show that by itself.</summary>
@@ -365,7 +315,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     /// <summary>Shows where the address leads for something in the lists, since only the player can tell whether the site works that way.</summary>
     private async Task<bool> IsRight(string form)
     {
-        var name = Track.Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs.Select(n => n.Name).Prepend(e.LookupName)).FirstOrDefault(n => n.Contains(' ')) ?? "Some Name";
+        var name = SampleName(Track.Lists);
         return Dialogs is not null && await Dialogs.Confirm("Is this how the site's addresses look?",
             $"For \"{name}\", Sidecar would open:\n{LookupConfig.For(form, name)}"
             + (LookUps.HasNumber(form) ? "\n\nThe number in it may belong only to the page you're on. If so, this doesn't work for this site." : ""), "Use it");
@@ -373,10 +323,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     private static string ConfigFolderOf(GameEntry game) => Path.GetDirectoryName(Path.GetDirectoryName(game.FolderPath)!)!;
 
-    /// <summary>What to call links to the site.</summary>
-    private static string SiteName(string url) => !Uri.TryCreate(LookupConfig.Sample(url), UriKind.Absolute, out var site) ? "" : site.Host.Contains("wiki", StringComparison.OrdinalIgnoreCase) ? "Wiki" : LinkLabel.Short(site.GetLeftPart(UriPartial.Authority), "");
-
-    [RelayCommand] private void UseLookup() { if (OfferedLookup is { } url && SetLookups([url])) Say("Goals and needs have a link there now, found by name", null); }
+    [RelayCommand] private void UseLookup() { if (OfferedLookup is { } url && SetSites([.. sites, new LookupConfig { Url = url }], [.. sites.Select((_, i) => (int?)i), null])) Say("Goals and needs have a link there now, found by name", null); }
 
     [RelayCommand]
     private void DeclineLookup()
@@ -746,14 +693,13 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         }
     }
 
-    /// <summary>What the dialog for changing the addresses by hand says.</summary>
-    public const string LookupHelp = $"Sites that find a page by name, one per line, like \"Wiki: https://wiki.example/{LookupConfig.Place}\". The first part is what its links are called, and {LookupConfig.Place} is where the name goes. For a site that writes names its own way, type one of {LookupConfig.Others} instead. Every goal and need gets a link to each. The easy way to add one is to open the site in Sidecar, right-click its search box and pick \"{SearchBox.MenuText}\".";
-
-    /// <summary>Lets the addresses names are looked up at be changed by hand.</summary>
+    /// <summary>Lets the sites names are looked up at be changed.</summary>
     [RelayCommand]
     private async Task EditLookup()
     {
-        if (Dialogs is not null && await Dialogs.EditText("Links by name", LookupHelp, lookups.Count > 0 ? LookupLines(lookups) : OfferedLookup ?? "", lines: 4) is { } text) SetLookups(text.Split('\n'));
+        if (Dialogs is null || game is null) return;
+        Sites.Refresh();
+        await Dialogs.ShowSites(Sites);
     }
 
     [RelayCommand] private Task NewList() => NewListWith(null);

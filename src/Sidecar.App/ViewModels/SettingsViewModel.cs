@@ -106,7 +106,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         foreach (var app in value?.Config?.Apps ?? []) Apps.Add(app);
         if (value?.Config is not null) foreach (var p in ListFiles.Playthroughs(value.FolderPath)) Playthroughs.Add(p);
         if (value is not null) GeneralOpen = false;
-        foreach (var name in new[] { nameof(HasSelection), nameof(SelectedProblems), nameof(Heading), nameof(LookupText), nameof(NoPages), nameof(NoApps), nameof(CanRemovePlaythrough), nameof(NameChanged), nameof(ProcessChanged) })
+        Sites.Refresh();
+        foreach (var name in new[] { nameof(HasSelection), nameof(SelectedProblems), nameof(Heading), nameof(NoPages), nameof(NoApps), nameof(CanRemovePlaythrough), nameof(NameChanged), nameof(ProcessChanged) })
             OnPropertyChanged(name);
     }
 
@@ -131,18 +132,23 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (selectApp is { } a && a >= 0 && a < Apps.Count) SelectedApp = Apps[a];
     }
 
-    // ---- links by name ----
+    // ---- look-up sites ----
 
+    private SitesViewModel? sites;
     /// <summary>Where goals and needs get their links by name.</summary>
-    public string LookupText => SelectedGame?.Config?.Lookup is { Count: > 0 } sites ? ListsViewModel.LookupLines(sites)
-        : $"None yet. Open a wiki in Sidecar, right-click its search box and pick \"{SearchBox.MenuText}\".";
+    public SitesViewModel Sites => sites ??= new SitesViewModel(() => SelectedGame?.Config?.Lookup ?? [], SetSites, () => ListsViewModel.SampleName(ListsOfGame()), () => LookUps.Detect(ListsOfGame()), () => Dialogs);
 
-    [RelayCommand]
-    private async Task EditLookup()
+    private IReadOnlyList<GameList> ListsOfGame()
     {
-        if (SelectedGame is not { Config: { } config } game || Dialogs is null) return;
-        if (await Dialogs.EditText("Links by name", ListsViewModel.LookupHelp, ListsViewModel.LookupLines(config.Lookup), lines: 4) is { } text)
-            Apply(() => ListsViewModel.SetLookups(Editor, game, config.Lookup, text.Split('\n')));
+        try { return SelectedGame is { } game ? ListFiles.AllLists(game.FolderPath) : []; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }   // only for a suggestion
+    }
+
+    private bool SetSites(IReadOnlyList<LookupConfig> wanted, IReadOnlyList<int?> was)
+    {
+        if (SelectedGame is not { Config: { } config } game) return false;
+        Apply(() => LookupSites.Change(Editor, game, config.Lookup, wanted, was));
+        return Error is null;
     }
 
     // ---- config folder ----

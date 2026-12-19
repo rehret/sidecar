@@ -458,9 +458,11 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Write("game.yaml", "name: One\nlookup:\n" + Broken + Wiki + Fans);
         Open("entries:\n  - title: Long\n");
         string Sites() => Read("game.yaml").Replace("\r\n", "\n").Split("lookup:\n")[1];
-        Lists.SetLookups(["https://fans.example/?q={name}", "https://wiki.example/?s={name}"]);
+        Screen().ReorderCommand.Execute(new Reorder(Screen().Rows[2], 2, 1));
         Assert.Equal(Broken + Fans + Wiki, Sites());
-        Lists.SetLookups(["https://fans.example/find/{name}"]);
+        dialogs.Answers.Enqueue(true);
+        await Screen().RemoveCommand.ExecuteAsync(Site("Wiki"));
+        await EditSite("Fans", "Fans", "https://fans.example/find/{name}");
         Assert.Equal(Broken + Fans.Replace("?q=", "find/"), Sites());
         await Lists.UseSearch("""{"Form":"https://new.example/?s={name}","Text":"","At":"https://new.example/"}""");
         Assert.StartsWith(Broken + Fans.Replace("?q=", "find/") + "  - name: new.example\n", Sites());
@@ -472,42 +474,66 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Write("game.yaml", "name: One\nlookup:\n  - name: Wiki # main\n    url: https://wiki.example/?s={name}\n  - url: https://shop.example/items/{some_name}\n");
         Write("terms.yaml", "terms:\n  - name: Long Bow\n    url: https://else.example/bow\n    site: Wiki\n  - name: Long Bow\n    url: https://else.example/buy\n    site: shop.example\n");
         Open("entries:\n  - title: Long Bow\n");
-        dialogs.Answers.Enqueue("Market: https://wiki.example/?s={name}\nWiki: https://shop.example/items/{some_name}");
-        await Lists.EditLookupCommand.ExecuteAsync(null);
+        await EditSite("Wiki", "Market", "https://wiki.example/?s={name}");
+        await EditSite("shop.example", "Wiki", "https://shop.example/items/{some_name}");
         Assert.Equal([("Market", "https://else.example/bow"), ("Wiki", "https://else.example/buy")], Row("Long Bow").Found.Select(f => (f.Name, f.Url)));
         Assert.Contains("# main", Read("game.yaml"));
         var settings = new SettingsViewModel(main.SettingsStore, "one") { Dialogs = dialogs };
-        Assert.Equal("Market: https://wiki.example/?s={name}\nWiki: https://shop.example/items/{some_name}", settings.LookupText);
-        var before = Read("game.yaml");
-        dialogs.Answers.Enqueue("Same: https://wiki.example/?s={name}\nsame: https://shop.example/items/{some_name}");
-        await settings.EditLookupCommand.ExecuteAsync(null);
-        Assert.Contains("Two sites are called", settings.Error);
-        Assert.Equal(before, Read("game.yaml"));
-        dialogs.Answers.Enqueue("https://wiki.example/find/{name}\nhttps://shop.example/items/{some_name}");   // no names: they stay
-        await settings.EditLookupCommand.ExecuteAsync(null);
-        Assert.Equal("Market: https://wiki.example/find/{name}\nWiki: https://shop.example/items/{some_name}", settings.LookupText);
+        Assert.Equal(["Market", "Wiki"], settings.Sites.Rows.Select(r => r.Name));
+        dialogs.Answers.Enqueue(("", "https://wiki.example/find/{name}", ""));   // no name: it keeps the one it has
+        await settings.Sites.EditCommand.ExecuteAsync(settings.Sites.Rows[0]);
+        Assert.Null(settings.Error);
+        Assert.Equal([("Market", "https://wiki.example/find/{name}"), ("Wiki", "https://shop.example/items/{some_name}")], settings.Sites.Rows.Select(r => (r.Name, r.Address)));
     }
 
     private const string WikiSite = "https://w.example/?s={name}", BuildsSite = "https://w.example/builds?q={name}", ShopSite = "https://shop.example/{name}";
 
-    [Theory]
-    // Another site at the same host takes nothing from the first.
-    [InlineData("Wiki", WikiSite, null, null, "Wiki: " + WikiSite + "\nBuilds: " + BuildsSite, "Wiki=https://kept.example/Wiki|Builds=https://w.example/builds?q=Bow")]
-    [InlineData("Wiki", WikiSite, "Builds", BuildsSite, "Wiki: " + WikiSite + "\nBuilds: https://w.example/b2?q={name}", "Wiki=https://kept.example/Wiki|Builds=https://kept.example/Builds")]
-    [InlineData("Wiki", WikiSite, "Builds", BuildsSite, WikiSite + "\nhttps://w.example/b2?q={name}", "Wiki=https://kept.example/Wiki|Builds=https://kept.example/Builds")]
-    // A site that takes the name of one that's gone doesn't get its pages.
-    [InlineData("Wiki", WikiSite, "Shop", ShopSite, "Wiki: " + ShopSite, "Wiki=https://kept.example/Shop")]
-    // The same name somewhere else is the same site, moved.
-    [InlineData("Wiki", WikiSite, "Shop", ShopSite, "Wiki: https://moved.example/{name}\nShop: " + ShopSite, "Wiki=https://kept.example/Wiki|Shop=https://kept.example/Shop")]
-    public void Kept_pages_stay_with_their_site_when_the_sites_change(string one, string at, string? two, string? alsoAt, string typed, string links)
+    private SitesViewModel Screen() { Lists.Sites.Refresh(); return Lists.Sites; }
+    private SiteRowViewModel Site(string name) => Lists.Sites.Rows.Single(r => r.Name == name);
+
+    private async Task EditSite(string which, string name, string address)
     {
-        var sites = new[] { (Name: one, Url: at), (Name: two, Url: alsoAt) }.Where(s => s.Name is not null).ToList();
+        dialogs.Answers.Enqueue((name, address, ""));
+        var screen = Screen();
+        await screen.EditCommand.ExecuteAsync(Site(which));
+    }
+
+    private void WriteSites(params (string Name, string Url)[] sites)
+    {
         Write("game.yaml", "name: One\nlookup:\n" + string.Concat(sites.Select(s => $"  # about {s.Name}\n  - name: {s.Name}\n    url: {s.Url}\n    mine: 1\n")));
         Write("terms.yaml", "terms:\n" + string.Concat(sites.Select(s => $"  - name: Bow\n    url: https://kept.example/{s.Name}\n    site: {s.Name}\n")));
         Open("entries:\n  - title: Bow\n");
-        Assert.True(Lists.SetLookups(typed.Split('\n')));
-        Assert.Equal(links, string.Join("|", Row("Bow").Found.Select(f => $"{f.Name}={f.Url}")));
-        if (typed.Contains("moved")) Assert.Contains("# about Wiki\n  - name: Wiki\n    url: https://moved.example/{name}\n    mine: 1", Read("game.yaml").Replace("\r\n", "\n"));
+    }
+
+    private string BowLinks() => string.Join("|", Row("Bow").Found.Select(f => $"{f.Name}={f.Url}"));
+
+    [Fact]
+    public async Task Kept_pages_stay_with_their_site_when_the_sites_change()
+    {
+        WriteSites(("Wiki", WikiSite));
+        dialogs.Answers.Enqueue(("Builds", BuildsSite, ""));
+        await Screen().AddCommand.ExecuteAsync(null);   // at the same host, and it takes nothing from the first
+        Assert.Equal("Wiki=https://kept.example/Wiki|Builds=https://w.example/builds?q=Bow", BowLinks());
+
+        // Another name and another address at once is still the same site.
+        await EditSite("Wiki", "Main", "https://moved.example/{name}");
+        Assert.Equal("Main=https://kept.example/Wiki|Builds=https://w.example/builds?q=Bow", BowLinks());
+        Assert.Contains("# about Wiki\n  - name: Main\n    url: https://moved.example/{name}\n    mine: 1", Read("game.yaml").Replace("\r\n", "\n"));
+
+        Screen().ReorderCommand.Execute(new Reorder(Site("Builds"), 1, 0));
+        Assert.Equal("Builds=https://w.example/builds?q=Bow|Main=https://kept.example/Wiki", BowLinks());
+    }
+
+    [Fact]
+    public void A_site_that_takes_the_name_of_a_removed_one_does_not_get_its_pages()
+    {
+        WriteSites(("Wiki", WikiSite), ("Shop", ShopSite));
+        var game = GameLibrary.LoadGame(Path.Combine(folder, "games", "one"));
+        LookupSites.Change(new GameEditor(folder), game, game.Config!.Lookup, [new LookupConfig { Name = "Wiki", Url = ShopSite }], [1]);
+        Lists.Reload();
+        Lists.ShowList("goals");
+        Assert.Equal("Wiki=https://kept.example/Shop", BowLinks());
+        Assert.Contains("site: w.example", Read("terms.yaml"));
     }
 
     [Fact]
@@ -517,20 +543,41 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Write("terms.yaml", "terms:\n  - name: Bow\n    url: https://kept.example/Wiki\n    site: Wiki\n");
         Open("entries:\n  - title: Bow\n");
         var before = Read("game.yaml");
-        Assert.False(Lists.SetLookups([WikiSite, "Wiki: " + ShopSite]));
+        await EditSite("Shop", "wiki", ShopSite);
+        Assert.Contains("Another site is called", dialogs.Site!.Problem);
         Assert.Equal(before, Read("game.yaml"));
         Row("Bow").Found[1].FixCommand.Execute(null);
         var page = main.SelectedPage!;
-        Assert.True(Lists.SetLookups(["Wiki: " + WikiSite, "Store: " + ShopSite]));
+        await EditSite("Shop", "Store", ShopSite);
         var terms = Read("terms.yaml");
         page.Check!.Keep("https://shop.example/right");
         Assert.Equal(terms, Read("terms.yaml"));
         Assert.Contains("Shop isn't one of", main.StatusMessage);
         // A search that's there already, picked again at a host with two of them.
-        Assert.True(Lists.SetLookups(["Wiki: " + WikiSite, "Builds: " + BuildsSite]));
+        await EditSite("Store", "Builds", BuildsSite);
         before = Read("game.yaml");
         await Lists.UseSearch($$"""{"Form":"{{BuildsSite}}","Text":"","At":"https://w.example/"}""");
         Assert.Equal(before, Read("game.yaml"));
+    }
+
+    [Theory]
+    [InlineData("https://w.example/?s={name}", "", "https://w.example/?s={name}", null)]
+    [InlineData("w.example/items/{some_name}", "", "https://w.example/items/{some_name}", null)]
+    // An ordinary page, and what it's about.
+    [InlineData("https://w.example/wiki/Long_Bow", "Long Bow", "https://w.example/wiki/{Some_Name}", null)]
+    [InlineData("https://w.example/wiki/Long_Bow", "", null, "Type the name that page is about.")]
+    [InlineData("https://w.example/wiki/Long_Bow", "Sword", null, "That name isn't in this address")]
+    [InlineData("https://w.example/wiki/Bow", "Bow", null, "One word doesn't show")]
+    [InlineData("https://w.example/{name}/{name}", "", null, "The name goes in one place")]
+    [InlineData("nonsense", "", null, "That isn't a web address.")]
+    [InlineData("", "", null, "Type or paste an address first.")]
+    [InlineData("https://taken.example/{name}", "", null, "Taken has this address already.")]
+    public void A_site_can_be_given_as_one_of_its_pages(string address, string about, string? url, string? missing)
+    {
+        var form = new SiteFormViewModel(null, [new LookupConfig { Name = "Taken", Url = "https://taken.example/{name}" }], "Night Route") { Address = address, About = about };
+        Assert.Equal(url, form.Site?.Url);
+        if (missing is null) Assert.Null(form.Missing); else Assert.StartsWith(missing, form.Missing);
+        if (url is not null) Assert.Contains("\"Night Route\" opens https://w.example/", form.Example);
     }
 
     [Fact]

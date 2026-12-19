@@ -1,0 +1,41 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Sidecar.App.ViewModels"
+             xmlns:c="using:Sidecar.App.Controls"
+             x:Class="Sidecar.App.Views.SitesView"
+             x:DataType="vm:SitesViewModel">
+  <StackPanel Spacing="8">
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding AddCommand}">
+        <StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="icon" Data="{StaticResource IconPlus}" /><TextBlock Text="Add site" /></StackPanel>
+      </Button>
+      <TextBlock Classes="heading" Text="Look-up sites" VerticalAlignment="Center" />
+    </DockPanel>
+    <Border Classes="card" Padding="6">
+      <Panel>
+        <TextBlock Classes="hint" Text="No sites yet." Margin="10,8" IsVisible="{Binding IsEmpty}" />
+        <ListBox x:Name="SiteList" c:DragToReorder.Command="{Binding ReorderCommand}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" DoubleTapped="OnDoubleTapped" AutomationProperties.Name="Look-up sites">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:SiteRowViewModel">
+              <DockPanel Background="Transparent">
+                <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconSearch}" Margin="0,0,12,0" />
+                <StackPanel DockPanel.Dock="Right" Classes="actions" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vm:SitesViewModel)DataContext).EditCommand}" CommandParameter="{Binding}" ToolTip.Tip="Edit (Enter)" AutomationProperties.Name="Edit"><Path Classes="icon" Data="{StaticResource IconEdit}" /></Button>
+                  <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vm:SitesViewModel)DataContext).RemoveCommand}" CommandParameter="{Binding}" ToolTip.Tip="Remove (Delete)" AutomationProperties.Name="Remove"><Path Classes="icon" Data="{StaticResource IconTrash}" /></Button>
+                </StackPanel>
+                <StackPanel Spacing="1">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{Binding Name}" />
+                    <TextBlock Classes="hint" Text="doesn't work yet: edit it to see why" Foreground="{DynamicResource DangerTextBrush}" IsVisible="{Binding IsBroken}" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <TextBlock Classes="hint" Text="{Binding Address}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Address}" />
+                </StackPanel>
+              </DockPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Panel>
+    </Border>
+    <TextBlock x:Name="Help" Classes="hint" TextWrapping="Wrap" />
+  </StackPanel>
+</UserControl>

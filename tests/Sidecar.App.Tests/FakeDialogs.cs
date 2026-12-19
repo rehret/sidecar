@@ -1,4 +1,5 @@
 using Sidecar.App.Services;
+using Sidecar.App.ViewModels;
 using Sidecar.Core.Config;
 using Sidecar.Core.Lists;
 
@@ -39,5 +40,15 @@ internal sealed class FakeDialogs : IDialogs
     /// <summary>What the last form for starting a goal opened with.</summary>
     public StartForm? Starting { get; private set; }
     public Task<StartAnswer?> StartGoal(StartForm form) { Starting = form; return Task.FromResult((StartAnswer?)Answers.Dequeue()); }
+    /// <summary>Fills in the form the way it's typed: a name, an address, and with an ordinary page what it's about.</summary>
+    public Task<LookupConfig?> EditSite(SiteFormViewModel form)
+    {
+        Site = form;
+        if (Answers.Dequeue() is not ValueTuple<string, string, string> typed) return Task.FromResult((LookupConfig?)null);
+        (form.Name, form.Address, form.About) = typed;
+        return Task.FromResult(form.Site);
+    }
+    public SiteFormViewModel? Site { get; private set; }
+    public Task ShowSites(SitesViewModel sites) => Task.CompletedTask;
     public Task<string?> PickFolder(string title) => Task.FromResult((string?)Answers.Dequeue());
 }

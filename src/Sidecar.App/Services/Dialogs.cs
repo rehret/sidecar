@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
+using Sidecar.App.ViewModels;
+using Sidecar.App.Views;
 using Sidecar.Core.Config;
 using Sidecar.Core.Lists;
 using Sidecar.Core.Reference;
@@ -34,6 +36,10 @@ public interface IDialogs
     Task<ReferenceAnswer?> EditReference(ReferenceForm form);
     /// <summary>Asks what to call a goal, how to look it up and which list it goes in.</summary>
     Task<StartAnswer?> StartGoal(StartForm form);
+    /// <summary>Asks for a look-up site.</summary>
+    Task<LookupConfig?> EditSite(SiteFormViewModel form);
+    /// <summary>Shows the look-up sites, to change them there.</summary>
+    Task ShowSites(SitesViewModel sites);
     /// <summary>Asks for pictures, tables or texts.</summary>
     Task<IReadOnlyList<string>> PickReferenceFiles(string title, bool several);
 }
@@ -314,6 +320,24 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         var kind = new FilePickerFileType("Pictures, tables and text") { Patterns = [.. FilePickerFileTypes.ImageAll.Patterns ?? [], "*.csv", "*.md", "*.txt"] };
         var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = several, FileTypeFilter = [kind] });
         return files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+    }
+
+    public async Task<LookupConfig?> EditSite(SiteFormViewModel form)
+    {
+        LookupConfig? result = null;
+        var body = new SiteForm { DataContext = form };
+        await Build(form.IsNew ? "Add site" : "Edit site", "A site with a page for each thing, such as a wiki. Every goal and need gets a link to it, found by its name.", body, [(form.IsNew ? "Add" : "OK", true), ("Cancel", false)],
+            ok => { if (ok) result = form.Site; }, body.IsFilledIn).ShowDialog(owner);
+        return result;
+    }
+
+    public async Task ShowSites(SitesViewModel sites)
+    {
+        var window = NewWindow("Look-up sites");
+        var close = new Button { Content = "Close", IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };
+        close.Click += (_, _) => window.Close();
+        window.Content = new StackPanel { Margin = new Avalonia.Thickness(20), Spacing = 16, Width = 540, Children = { new ScrollViewer { MaxHeight = 520, Content = new SitesView { DataContext = sites } }, close } };
+        await window.ShowDialog(owner);
     }
 
     private static List<string> TagList(string? typed) => (typed ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();

@@ -165,7 +165,7 @@
                 <MenuItem Header="Stages..." Command="{Binding Lists.OpenList.EditStagesCommand}" />
                 <MenuItem Header="Group entries under a goal..." Command="{Binding Lists.OpenList.GroupCommand}" />
                 <MenuItem Header="Show everything, without Later" Command="{Binding Lists.OpenList.ShowEverythingCommand}" IsVisible="{Binding Lists.OpenList.HasSections, FallbackValue=False}" />
-                <MenuItem Header="Links by name..." Command="{Binding Lists.EditLookupCommand}" />
+                <MenuItem Header="Look-up sites..." Command="{Binding Lists.EditLookupCommand}" />
                 <MenuItem Header="{Binding Lists.OpenList.MakeOwnText}" Command="{Binding Lists.OpenList.MakeOwnCommand}" IsVisible="{Binding Lists.OpenList.CanMakeOwn, FallbackValue=False}" />
                 <MenuItem Header="Use it in every playthrough" Command="{Binding Lists.OpenList.MakeSharedCommand}" IsVisible="{Binding Lists.OpenList.CanMakeShared, FallbackValue=False}" />
                 <MenuItem Header="Delete..." Command="{Binding Lists.OpenList.DeleteCommand}" />
