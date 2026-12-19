@@ -23,6 +23,27 @@ public partial class TrackerPanel : UserControl
         if (RowOf<NeedRowViewModel>(sender) is { } row && DataContext is ListsViewModel lists) OpenOneOf((Control)sender!, row.Links, lists.Open);
     }
 
+    /// <summary>Opens the link of what the need is for. With several, it asks which.</summary>
+    private void OnNeedGoal(object? sender, RoutedEventArgs e)
+    {
+        if (RowOf<NeedRowViewModel>(sender) is not { } row || DataContext is not ListsViewModel lists) return;
+        var at = (Control)sender!;
+        if (row.Goals is [var only]) Open(only);
+        else Menus.Show(at, row.Goals.Select(g =>
+        {
+            if (g.Entry.Links.Count < 2) return Menus.Item(g.Entry.Title, () => Open(g));
+            var menu = Menus.Submenu(g.Entry.Title);
+            foreach (var link in g.Entry.Links) menu.Items.Add(Menus.Item(link.Label, () => lists.Open(link)));
+            return menu;
+        }));
+
+        void Open((Core.Lists.GameList List, Core.Lists.ListEntry Entry) goal)
+        {
+            if (goal.Entry.Links.Count == 0) lists.ShowList(goal.List.File, goal.Entry.Title);
+            else OpenOneOf(at, goal.Entry.Links, lists.Open);
+        }
+    }
+
     /// <summary>Opens the entry's link, or lets the user pick one, or shows its list when it has none.</summary>
     private void OnEntryTitle(object? sender, RoutedEventArgs e)
     {

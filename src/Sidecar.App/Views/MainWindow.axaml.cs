@@ -19,6 +19,8 @@ public partial class MainWindow : Window
     public static readonly IValueConverter GameName =
         new FuncValueConverter<object?, string>(o => o is GameEntry g ? g.DisplayName : "");
 
+    public static readonly IValueConverter AsGame = new FuncValueConverter<object?, GameEntry?>(o => o as GameEntry);
+
     /// <summary>What the minimize, maximize and close buttons take up, at the right end of the top bar.</summary>
     public const double WindowButtonsWidth = 140;
 

@@ -28,6 +28,6 @@ internal sealed class FakeDialogs : IDialogs
     public PageConfig? Offered { get; private set; }
     public Task<PageConfig?> EditPage(PageConfig? page, bool adding = false) { Offered = page; return Task.FromResult((PageConfig?)Answers.Dequeue()); }
     public Task<AppConfig?> EditApp(AppConfig? app) => Task.FromResult((AppConfig?)Answers.Dequeue());
-    public Task<string?> PickPicture(string title) => Task.FromResult((string?)Answers.Dequeue());
+    public Task<string?> PickPicture(string title, bool orProgram = false) => Task.FromResult((string?)Answers.Dequeue());
     public Task<string?> PickFolder(string title) => Task.FromResult((string?)Answers.Dequeue());
 }

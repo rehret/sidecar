@@ -21,7 +21,10 @@
                     Classes="title" PlaceholderText="Pick a game" IsVisible="{Binding HasGames}" AutomationProperties.Name="Game">
             <ComboBox.ItemTemplate>
               <DataTemplate x:DataType="x:Object">
-                <TextBlock Text="{Binding $self.DataContext, Converter={x:Static v:MainWindow.GameName}}" TextTrimming="CharacterEllipsis" />
+                <DockPanel>
+                  <c:GameIcon DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,10,0" VerticalAlignment="Center" Game="{Binding $self.DataContext, Converter={x:Static v:MainWindow.AsGame}}" />
+                  <TextBlock Text="{Binding $self.DataContext, Converter={x:Static v:MainWindow.GameName}}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </DockPanel>
               </DataTemplate>
             </ComboBox.ItemTemplate>
           </ComboBox>

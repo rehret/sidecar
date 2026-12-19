@@ -69,6 +69,16 @@
     </Border>
     <ScrollViewer>
       <StackPanel Margin="10,0">
+        <ItemsControl ItemsSource="{Binding FocusLinks}" IsVisible="{Binding HasFocusLinks}" Margin="6,0,0,6">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:LinkChipViewModel">
+              <Button Classes="chip" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}">
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
         <ItemsControl ItemsSource="{Binding Ready}" ItemTemplate="{StaticResource OpenEntry}" />
         <ItemsControl ItemsSource="{Binding Needs}">
           <ItemsControl.ItemTemplate>
@@ -88,7 +98,7 @@
                   <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
                     <Button Classes="link" Click="OnNeedName" Content="{Binding Name}" IsVisible="{Binding HasLinks}" ToolTip.Tip="Open its page" />
                     <TextBlock Text="{Binding Name}" IsVisible="{Binding !HasLinks}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                    <TextBlock Classes="hint" Text="{Binding For}" IsVisible="{Binding ShowFor}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding For}" />
+                    <Button Classes="link sub" Click="OnNeedGoal" Content="{Binding For}" IsVisible="{Binding ShowFor}" ToolTip.Tip="{Binding ForTip}" AutomationProperties.Name="{Binding For, StringFormat='Needed for {0}'}" />
                   </StackPanel>
                 </DockPanel>
               </Border>

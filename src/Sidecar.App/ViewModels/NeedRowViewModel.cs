@@ -16,6 +16,9 @@ public sealed partial class NeedRowViewModel(ListsViewModel owner, OpenNeed need
     public string CountText => need.Have.ToString(CultureInfo.CurrentCulture);
     public string TotalText => $"/ {need.Total}";
     public string For => string.Join(", ", need.For);
+    public string ForTip => $"{For}\nOpen {(Goals.Count == 1 && Goals[0].Entry.Links.Count == 0 ? "it in its list" : "its page")}";
+    /// <summary>The entries that need it, whose own links are a click away too.</summary>
+    public IReadOnlyList<(GameList List, ListEntry Entry)> Goals => owner.GoalsOf(need);
     public bool ShowFor => !owner.IsFocused;
     public IReadOnlyList<ListLink> Links => need.Links;
     public bool HasLinks => Links.Count > 0;
@@ -24,7 +27,7 @@ public sealed partial class NeedRowViewModel(ListsViewModel owner, OpenNeed need
     {
         var counted = need.Have != value.Have;
         need = value;
-        foreach (var name in new[] { nameof(Name), nameof(Met), nameof(Counted), nameof(TotalText), nameof(For), nameof(ShowFor), nameof(Links), nameof(HasLinks) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(Name), nameof(Met), nameof(Counted), nameof(TotalText), nameof(For), nameof(ForTip), nameof(ShowFor), nameof(Links), nameof(HasLinks) }) OnPropertyChanged(name);
         if (counted) OnPropertyChanged(nameof(CountText));   // only then: it would replace a number being typed
     }
 

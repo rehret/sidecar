@@ -90,6 +90,25 @@ public sealed class ListsViewModelTests : IDisposable
     }
 
     [Fact]
+    public void A_goals_own_links_are_reachable_from_its_needs_and_when_narrowed_to_it()
+    {
+        Open();
+        var aim = Lists.Needs.Single(n => n.Name == "Aim");
+        Assert.Equal(["Long", "Boss"], aim.Goals.Select(g => g.Entry.Title));
+        Assert.Equal("https://g.example/long", Assert.Single(aim.Goals[0].Entry.Links).Url);
+        Assert.False(Lists.HasFocusLinks);
+
+        Lists.Focus = Lists.FocusChoices.Single(c => c.Label.EndsWith("Long"));
+        var guide = Assert.Single(Lists.FocusLinks);
+        Assert.Equal("Guide", guide.Name);
+        Lists.Focus = Lists.FocusChoices.Single(c => c.Label.EndsWith("Boss"));
+        Assert.Empty(Lists.FocusLinks);
+
+        guide.OpenCommand.Execute(null);
+        Assert.Equal("https://g.example/long", main.SelectedPage!.Current.AbsoluteUri);
+    }
+
+    [Fact]
     public void Narrowing_shows_one_entrys_own_amounts_until_it_is_finished()
     {
         Open();

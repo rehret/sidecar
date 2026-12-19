@@ -14,8 +14,8 @@
     </Style>
     <Style Selector="Border.card"><Setter Property="CornerRadius" Value="12" /><Setter Property="Padding" Value="24,20" /></Style>
     <Style Selector="Border.rule"><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /><Setter Property="BorderThickness" Value="0,1,0,0" /></Style>
-    <Style Selector="Button.chip"><Setter Property="CornerRadius" Value="14" /><Setter Property="Padding" Value="13,4" /><Setter Property="Margin" Value="8,3,0,3" /><Setter Property="MaxWidth" Value="240" /></Style>
-    <Style Selector="Button.chip:not(:pointerover) /template/ ContentPresenter#PART_ContentPresenter, WrapPanel.go Button:not(.accent):not(.quiet):not(:pointerover) /template/ ContentPresenter#PART_ContentPresenter, ToggleButton:not(:checked):not(:pointerover) /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.chip"><Setter Property="Margin" Value="8,3,0,3" /></Style>
+    <Style Selector="WrapPanel.go Button:not(.accent):not(.quiet):not(:pointerover) /template/ ContentPresenter#PART_ContentPresenter, ToggleButton:not(:checked):not(:pointerover) /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource StrongLineBrush}" />
     </Style>
@@ -83,9 +83,9 @@
         </Border>
         <DockPanel x:Name="HeroText" Margin="48,0,48,28" VerticalAlignment="Bottom">
           <WrapPanel x:Name="Go" Classes="go" DockPanel.Dock="Right" ItemSpacing="10" LineSpacing="10" VerticalAlignment="Bottom">
-            <Button x:Name="PictureButton" Classes="quiet" Click="OnPicture" AutomationProperties.Name="Game picture" ToolTip.Tip="This game's picture">
+            <Button x:Name="PictureButton" Classes="quiet" Click="OnPicture" AutomationProperties.Name="Game picture" ToolTip.Tip="This game's picture and icon">
               <Panel>
-                <TextBlock x:Name="AddPictureText" Text="Add a picture" Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock x:Name="AddPictureText" Text="Add a picture or icon" Foreground="{DynamicResource MutedBrush}" />
                 <Path x:Name="PictureDots" IsVisible="False" Classes="icon dots" Data="{StaticResource IconMore}" />
               </Panel>
             </Button>

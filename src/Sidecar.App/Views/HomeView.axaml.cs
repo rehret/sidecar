@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Sidecar.App.Services;
 using Sidecar.App.ViewModels;
+using Sidecar.Core.Config;
 
 namespace Sidecar.App.Views;
 
@@ -83,7 +84,7 @@ public partial class HomeView : UserControl
             try
             {
                 using var stream = new MemoryStream(File.ReadAllBytes(file.Item1));
-                if (ImageSize.Of(stream.ToArray()) is { } size && size.Width * size.Height <= MainViewModel.MostPixels)
+                if (ImageSize.Of(stream.ToArray()) is { } size && size.Width * size.Height <= ImageSize.MostPixels)
                     picture = size.Width > WidestPicture ? Bitmap.DecodeToWidth(stream, (int)WidestPicture) : new Bitmap(stream);
             }
             catch (Exception) { shown = null; }   // half copied or not an image after all: plain for now, and tried again
@@ -96,19 +97,25 @@ public partial class HomeView : UserControl
 
     private void OnPicture(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel { SelectedGame.FolderPath: { } game } main) return;
-        List<Control> items = [Menus.Item("Choose a picture...", () => _ = Choose(main, game)), Menus.Item("Paste a picture", () => _ = Paste(main, game))];
-        if (main.SteamPicture() is { } steam) items.Add(Menus.Item("Use the one from Steam", () => main.SetPicture(game, () => File.ReadAllBytes(steam))));
-        if (home?.Picture is not null) items.Add(Menus.Item("Remove the picture", main.RemovePicture));
-        Menus.Show(PictureButton, items);
+        if (DataContext is not MainViewModel { SelectedGame: { } game } main) return;
+        IEnumerable<Control> Items(string name, string a, string? steam)
+        {
+            yield return Menus.Item($"Choose {a}...", () => _ = Choose(main, game, name));
+            yield return Menus.Item($"Paste {a}", () => _ = Paste(main, game, name));
+            if (steam is not null) yield return Menus.Item($"Use Steam's {name}", () => main.SetPicture(game.FolderPath, () => File.ReadAllBytes(steam), name));
+            if (GamePicture.Find(game.FolderPath, name) is not null) yield return Menus.Item($"Remove the {name}", () => main.RemovePicture(game.FolderPath, name));
+        }
+        Menus.Show(PictureButton, [.. Items(GamePicture.Picture, "a picture", main.SteamPicture()), new Separator(), .. Items(GamePicture.Icon, "an icon", main.SteamIcon())]);
     }
 
-    private static async Task Choose(MainViewModel main, string game)
+    private static async Task Choose(MainViewModel main, GameEntry game, string name)
     {
-        if (main.Dialogs is not null && await main.Dialogs.PickPicture($"A picture for {main.SelectedGame?.DisplayName}") is { } path) main.SetPicture(game, () => File.ReadAllBytes(path));
+        var icon = name == GamePicture.Icon;
+        var title = icon ? $"An icon for {game.DisplayName}: a picture, or the game's own program" : $"A picture for {game.DisplayName}";
+        if (main.Dialogs is not null && await main.Dialogs.PickPicture(title, icon) is { } path) main.SetPicture(game.FolderPath, () => icon ? GameIcons.Read(path) : File.ReadAllBytes(path), name);
     }
 
-    private async Task Paste(MainViewModel main, string game)
+    private async Task Paste(MainViewModel main, GameEntry game, string name)
     {
         try
         {
@@ -117,8 +124,8 @@ public partial class HomeView : UserControl
             if (image is null) { main.StatusMessage = "There's no picture on the clipboard. Right-click one in your browser and copy it first."; return; }
             using var data = new MemoryStream();
             image.Save(data);
-            main.SetPicture(game, data.ToArray);
+            main.SetPicture(game.FolderPath, data.ToArray, name);
         }
-        catch (Exception e) { main.StatusMessage = $"Couldn't paste the picture: {e.Message}"; }   // another program can hold the clipboard
+        catch (Exception e) { main.StatusMessage = $"Couldn't paste it: {e.Message}"; }   // another program can hold the clipboard
     }
 }

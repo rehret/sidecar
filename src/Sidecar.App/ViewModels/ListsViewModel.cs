@@ -49,6 +49,9 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
     public ObservableCollection<NeedRowViewModel> Needs { get; } = [];
     public ObservableCollection<OpenEntryViewModel> Plain { get; } = [];
     public ObservableCollection<FocusChoice> FocusChoices { get; } = [];
+    /// <summary>The links of the entry the panel is narrowed to. Not once it's ready or without needs: then its title is there to click.</summary>
+    public ObservableCollection<LinkChipViewModel> FocusLinks { get; } = [];
+    public bool HasFocusLinks => FocusLinks.Count > 0;
 
     [ObservableProperty] private PlaythroughInfo? playthrough;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsFocused))] private FocusChoice? focus;
@@ -165,13 +168,19 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
         SyncEntries(Plain, shown.Where(o => o.Entry.Needs.Count == 0).ToList());
         Rows.Sync(Needs, Track.Needs(Focus?.Id).OrderBy(n => n.Met).ToList(), (r, n) => Names.Same(r.Name, n.Name), n => new NeedRowViewModel(this, n), (r, n) => r.Update(n));
 
+        var links = IsFocused && Ready.Count + Plain.Count == 0 ? shown.SelectMany(o => o.Entry.Links) : [];
+        Rows.Keep(FocusLinks, LinkChipViewModel.For(links, game?.DisplayName ?? "", Open).ToList(), l => l.Shows);
+
         if (OpenList is { } screen)
         {
             if (Find(screen.File) is { } list) screen.Update(list);
             else OpenList = null;
         }
-        foreach (var name in new[] { nameof(HasSeveral), nameof(HasPanel), nameof(Heading), nameof(UsesNeeds), nameof(CanFocus), nameof(NothingOpen), nameof(CanAddNeed) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(HasSeveral), nameof(HasPanel), nameof(Heading), nameof(UsesNeeds), nameof(CanFocus), nameof(NothingOpen), nameof(CanAddNeed), nameof(HasFocusLinks) }) OnPropertyChanged(name);
     }
+
+    public IReadOnlyList<(GameList List, ListEntry Entry)> GoalsOf(OpenNeed need) =>
+        Track.Unfinished().Where(u => u.Entry.Needs.Any(n => Names.Same(n.Name, need.Name))).Select(u => (u.List, u.Entry)).ToList();
 
     private void SyncEntries(ObservableCollection<OpenEntryViewModel> rows, List<(GameList List, ListEntry Entry)> items) =>
         Rows.Sync(rows, items, (r, i) => r.IsFor(i.List, i.Entry), i => new OpenEntryViewModel(this, i.List, i.Entry), (r, i) => r.Update(i.List, i.Entry));

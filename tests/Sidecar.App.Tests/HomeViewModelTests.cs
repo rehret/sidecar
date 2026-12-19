@@ -427,7 +427,10 @@ public sealed class HomeViewModelTests : IDisposable
         Assert.True(new FileInfo(Home.Picture).Length > 5);
         main.SetPicture(game, () => Image(SKEncodedImageFormat.Jpeg));
         Assert.Equal("picture.jpg", Assert.Single(Directory.GetFiles(game, "picture.*").Select(Path.GetFileName)));
-        main.RemovePicture();
+        main.SetPicture(game, () => GameIcons.Read(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")), GamePicture.Icon);
+        Assert.Equal((64, 64), ImageSize.Of(File.ReadAllBytes(Path.Combine(game, "icon.png"))));
+        main.RemovePicture(game);
+        Assert.NotNull(GamePicture.Find(game, GamePicture.Icon));   // each is removed by itself
         Assert.Null(Home.Picture);
     }
 

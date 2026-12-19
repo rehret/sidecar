@@ -71,26 +71,25 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>The picture Steam has for this game, if Steam has it at all.</summary>
     public string? SteamPicture() => SelectedGame is { } game ? steam.Value.PictureFor(game.DisplayName) : null;
 
-    public const long MostPixels = 100_000_000;
+    public string? SteamIcon() => SelectedGame is { } game ? steam.Value.IconFor(game.DisplayName) : null;
 
     /// <summary>Takes the game's folder rather than the game in view, which may have changed while a picture was being picked.</summary>
-    public void SetPicture(string gameFolder, Func<byte[]> read) => ChangePicture(() =>
+    /// <param name="name">Which one: GamePicture.Picture or GamePicture.Icon.</param>
+    public void SetPicture(string gameFolder, Func<byte[]> read, string name = GamePicture.Picture) => ChangePicture(gameFolder, () =>
     {
         var data = read();
         if (ImageSize.Of(data) is not { } size) throw new ArgumentException("That isn't a picture Sidecar can show. JPEG, PNG and WebP work.");
-        if (size.Width * size.Height > MostPixels) throw new ArgumentException($"That picture is too large ({size.Width} by {size.Height}).");
-        GamePicture.Set(gameFolder, data, recycleBin);
+        if (size.Width * size.Height > ImageSize.MostPixels) throw new ArgumentException($"That picture is too large ({size.Width} by {size.Height}).");
+        GamePicture.Set(gameFolder, data, recycleBin, name);
     });
 
-    public void RemovePicture()
-    {
-        if (SelectedGame is { } game) ChangePicture(() => GamePicture.Remove(game.FolderPath, recycleBin));
-    }
+    public void RemovePicture(string gameFolder, string name = GamePicture.Picture) => ChangePicture(gameFolder, () => GamePicture.Remove(gameFolder, recycleBin, name));
 
-    private void ChangePicture(Action change)
+    private void ChangePicture(string gameFolder, Action change)
     {
         try { change(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or OperationCanceledException) { StatusMessage = e.Message; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or OperationCanceledException or System.ComponentModel.Win32Exception) { StatusMessage = e.Message; }
+        GameIcons.Tell(gameFolder);
         Home.Refresh();
     }
 
