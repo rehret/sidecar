@@ -32,6 +32,8 @@ public interface IDialogs
     Task<string?> PickPicture(string title, bool orProgram = false);
     /// <summary>Asks for a reference item's title, group and source, and what it becomes when there's a choice.</summary>
     Task<ReferenceAnswer?> EditReference(ReferenceForm form);
+    /// <summary>Asks what to call a goal, how to look it up and which list it goes in.</summary>
+    Task<StartAnswer?> StartGoal(StartForm form);
     /// <summary>Asks for pictures, tables or texts.</summary>
     Task<IReadOnlyList<string>> PickReferenceFiles(string title, bool several);
 }
@@ -233,6 +235,8 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         // There's only something to choose when more than one thing was copied.
         if (form.Choices.Count > 1) rows.Insert(0, ("Add it as", kind));
         if (form.HasSource) rows.Add(("Came from", source));
+        var keeps = new CheckBox { IsChecked = true, Content = new TextBlock { Text = "Keep: " + (form.Highlighted?.ReplaceLineEndings(" ") ?? ""), MaxLines = 3, MaxWidth = 380, TextWrapping = Avalonia.Media.TextWrapping.Wrap, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis } };
+        if (!string.IsNullOrWhiteSpace(form.Highlighted)) rows.Add(("Highlighted", keeps));
         kind.SelectionChanged += (_, _) => source.IsEnabled = form.Choices[kind.SelectedIndex].Kind != ReferenceKind.Page;
         source.IsEnabled = form.Choices.Count == 0 || form.Choices[0].Kind != ReferenceKind.Page;
 
@@ -254,8 +258,31 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         {
             if (!ok) return;
             string? Filled(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
-            result = new ReferenceAnswer(Math.Max(0, kind.SelectedIndex), title.Text ?? "", form.CanGroup ? Filled(group.Text) : null, form.HasSource && source.IsEnabled ? Filled(source.Text) : null);
+            result = new ReferenceAnswer(Math.Max(0, kind.SelectedIndex), title.Text ?? "", form.CanGroup ? Filled(group.Text) : null, form.HasSource && source.IsEnabled ? Filled(source.Text) : null) { KeepsText = keeps.IsChecked == true };
         }, IsFilledIn);
+        window.Opened += (_, _) => { title.Focus(); title.SelectAll(); };
+        await window.ShowDialog(owner);
+        return result;
+    }
+
+    public async Task<StartAnswer?> StartGoal(StartForm form)
+    {
+        var title = new TextBox { Text = form.Title };
+        var lookup = new TextBox { Text = form.Lookup };
+        var list = new ComboBox { ItemsSource = form.Lists.Select(l => l.Name).Append("A new list").ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var name = new TextBox { Text = "Goals", PlaceholderText = "What the list is called" };
+        var rows = new List<(string, Control)> { ("Title", title) };
+        if (form.AsksLookup) rows.Add(("Look up as", lookup));
+        if (form.Lists.Count > 0) rows.Add(("List", list));
+        rows.Add((form.Lists.Count > 0 ? "" : "New list", name));
+        void ShowName() => name.IsVisible = form.Lists.Count == 0 || list.SelectedIndex == form.Lists.Count;
+        list.SelectionChanged += (_, _) => ShowName();
+        ShowName();
+        StartAnswer? result = null;
+        var window = Build("Start working on this", "It becomes a goal in a list, where you keep what it needs. The card stays here and shows how far along it is.", Form([.. rows]), [("Start", true), ("Cancel", false)], ok =>
+        {
+            if (ok) result = new StartAnswer(title.Text!, form.AsksLookup ? lookup.Text : null, name.IsVisible ? null : form.Lists[list.SelectedIndex].File, name.IsVisible ? name.Text : null);
+        }, () => !string.IsNullOrWhiteSpace(title.Text) && (!name.IsVisible || !string.IsNullOrWhiteSpace(name.Text)));
         window.Opened += (_, _) => { title.Focus(); title.SelectAll(); };
         await window.ShowDialog(owner);
         return result;

@@ -17,6 +17,7 @@
           <SolidColorBrush x:Key="TextBrush" Color="#E3E4E8" />
           <SolidColorBrush x:Key="MutedBrush" Color="#9A9CA5" />
           <SolidColorBrush x:Key="AccentBrush" Color="#929BF7" />
+          <SolidColorBrush x:Key="DoneBrush" Color="#4FAE7B" />
           <SolidColorBrush x:Key="WarningBrush" Color="#2E2718" />
           <SolidColorBrush x:Key="WarningTextBrush" Color="#E5C07B" />
           <SolidColorBrush x:Key="DangerBrush" Color="#3A2023" />
@@ -56,6 +57,7 @@
           <SolidColorBrush x:Key="TextBrush" Color="#1D1E22" />
           <SolidColorBrush x:Key="MutedBrush" Color="#62646C" />
           <SolidColorBrush x:Key="AccentBrush" Color="#5561D0" />
+          <SolidColorBrush x:Key="DoneBrush" Color="#2F8A58" />
           <SolidColorBrush x:Key="WarningBrush" Color="#FBF3DC" />
           <SolidColorBrush x:Key="WarningTextBrush" Color="#7A5A12" />
           <SolidColorBrush x:Key="DangerBrush" Color="#FBE7E7" />
@@ -295,6 +297,8 @@
     <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
   </Style>
   <!-- A table's cells: plain text until they're typed in -->
+  <Style Selector="ProgressBar"><Setter Property="Background" Value="{DynamicResource LineBrush}" /><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /></Style>
+  <Style Selector="ProgressBar.finished"><Setter Property="Foreground" Value="{DynamicResource DoneBrush}" /></Style>
   <Style Selector="TextBox.cell">
     <Setter Property="CornerRadius" Value="0" />
     <Setter Property="MinHeight" Value="36" />

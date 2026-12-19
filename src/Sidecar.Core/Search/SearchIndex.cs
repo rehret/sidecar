@@ -86,6 +86,7 @@ public sealed class SearchIndex(IReadOnlyList<SearchItem> items)
             var site = item.File is null ? LinkLabel.Short(item.Url!, "") : "";
             var whole = new SearchItem(game.FolderName, kind, item.Name, $"{groups} {site}", string.Join(" · ", new[] { groups, site }.Where(s => s.Length > 0))) { File = item.File, Url = item.File is null ? item.Url : null };
             yield return whole;
+            foreach (var line in Lines(whole, $"{item.Notes}\n{item.Text}")) yield return line with { At = null };
             if (item.File is null || item.IsMissing || kind is not (SearchKind.Table or SearchKind.Text)) continue;
             foreach (var part in Kept(() => Parts(whole, files.PathOf(item.File)))) yield return part;
         }
@@ -131,7 +132,7 @@ public sealed class SearchIndex(IReadOnlyList<SearchItem> items)
 
     private static IEnumerable<SearchItem> Pages(GameEntry game)
     {
-        foreach (var page in game.Config!.Pages.Where(p => GameLibrary.IsWebUrl(p.Url)))
+        foreach (var page in game.Config!.Pages.Where(p => GameLibrary.IsWebUrl(p.Url) && p.Card is null))
         {
             var site = LinkLabel.Short(page.Url, "");
             yield return new SearchItem(game.FolderName, SearchKind.Page, string.IsNullOrWhiteSpace(page.Title) ? site : page.Title, site, site) { Url = page.Url };

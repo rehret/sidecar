@@ -74,11 +74,15 @@
                      ContextRequested="OnPageMenu" AutomationProperties.Name="Pages">
               <c:PageListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:PageViewModel">
-                  <DockPanel ToolTip.Tip="{Binding Url}" Background="Transparent">
+                  <DockPanel ToolTip.Tip="{Binding Tip}" Background="Transparent">
+                    <Button DockPanel.Dock="Right" Classes="quiet small" Margin="0,-4" IsVisible="{Binding IsLinked}" Click="OnCloseLinked" ToolTip.Tip="Close" AutomationProperties.Name="Close page">
+                      <Path Classes="icon" Data="{StaticResource IconClose}" />
+                    </Button>
                     <Panel DockPanel.Dock="Left" Margin="0,0,10,0">
                       <Path Classes="icon" Data="{StaticResource IconGlobe}" IsVisible="{Binding ShowsGlobe}" />
                       <Image Source="{Binding Icon}" IsVisible="{Binding ShowsIcon}" Width="16" Height="16" RenderOptions.BitmapInterpolationMode="HighQuality" />
                       <Path Classes="icon" Data="{StaticResource IconLink}" IsVisible="{Binding IsLinked}" />
+                      <Path Classes="icon" Data="{StaticResource IconBook}" IsVisible="{Binding IsCard}" />
                     </Panel>
                     <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                   </DockPanel>
@@ -161,6 +165,9 @@
                 <MenuItem Header="Delete..." Command="{Binding Lists.OpenList.DeleteCommand}" />
               </MenuFlyout>
             </Button.Flyout>
+          </Button>
+          <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding CloseLinkedCommand}" IsVisible="{Binding ShowsClose}" ToolTip.Tip="Close this page" AutomationProperties.Name="Close this page">
+            <Path Classes="icon" Data="{StaticResource IconClose}" />
           </Button>
           <Button DockPanel.Dock="Right" Classes="quiet" Content="Wrong page?" Command="{Binding SelectedPage.Check.FindCommand, FallbackValue={x:Null}}" IsVisible="{Binding ShowsKept}"
                   ToolTip.Tip="Pick another page for this name" />

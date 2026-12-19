@@ -18,7 +18,41 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
     public FilePreview? Preview { get; private set; }
 
     public string Name => Item.Name;
-    public string Detail => string.Join(" · ", [KindText, .. Item.Groups]);
+    /// <summary>With a goal, how far along it is; else what it is and its groups.</summary>
+    public string Detail => Standing ?? string.Join(" · ", [KindText, .. Item.Groups]);
+
+    // ---- its goal ----
+
+    public string? Standing { get; private set; }
+    public double Share { get; private set; }
+    public bool IsFinished { get; private set; }
+    public bool ShowsShare => Share > 0;
+    public bool CanStart { get; private set; } = true;
+    public string PinText => owner.IsPinned(Item) ? "Take out of the sidebar" : "Pin to the sidebar";
+
+    private void ReadGoal()
+    {
+        (Standing, Share, IsFinished, CanStart) = (null, 0, false, owner.Lists is not null);
+        if (owner.Lists is not { } lists || Item.Id is not { } id) return;
+        var track = lists.Track;
+        var node = track.NodeOfCard(id);
+        var inside = track.Smaller(node).Select(lists.NameOf).ToList();
+        var includes = inside.Count == 0 ? null : "Includes " + (inside.Count <= 2 ? string.Join(" and ", inside) : $"{inside[0]} and {inside.Count - 1} more");
+        if (node.Entry is not { } goal)
+        {
+            Standing = includes;
+            return;
+        }
+        var place = track.PlaceOf(node.List!, goal);
+        var needs = track.Total(node);
+        var wanted = track.OwnNeeds(goal).Count(n => n.Nice && !track.IsMet(node.List!, goal, n));
+        IsFinished = place == GoalPlace.Finished;
+        CanStart = place is GoalPlace.Later or GoalPlace.Open;
+        Share = IsFinished ? 1 : track.Share(goal) ?? 0;
+        string?[] parts = IsFinished ? ["Finished", wanted > 0 ? $"still wants {wanted}" : null]
+            : [place == GoalPlace.Later ? "Later" : includes is null ? "Working on it" : null, includes, needs.Count > 0 ? $"{needs.Count(n => n.Met)} of {needs.Count}" : null];
+        Standing = string.Join(" · ", parts.Where(t => t is not null));
+    }
     private string KindText => Item.IsMissing ? "Its file is missing" : Item.Kind switch
     {
         ReferenceKind.Picture => "Picture",
@@ -30,11 +64,13 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
 
     public Bitmap? Picture => Preview?.Picture;
     public IReadOnlyList<IReadOnlyList<string>> Rows => Preview?.Table is { } t ? t.Rows.Take(PreviewRows).Select(r => (IReadOnlyList<string>)r.Take(PreviewCells).ToList()).ToList() : [];
-    public string? Text => Preview?.Text is { } text ? Plain(text, Item.IsMarkdown) : null;
+    /// <summary>What was highlighted on the page, or the start of a text.</summary>
+    public string? Text => Item.Text ?? (Preview?.Text is { } text ? Plain(text, Item.IsMarkdown) : null);
     /// <summary>Instead of a preview, when there's nothing to preview.</summary>
     public string? Instead => Item.IsMissing ? $"{Item.File} isn't in the reference folder anymore. Open this to pick the file it is now, or to remove it."
         : Preview is { Picture: null, Table: null, Text: null } ? "No preview" : null;
     public bool IsPage => Item.Kind == ReferenceKind.Page;
+    public bool ShowsAddress => IsPage && Picture is null && Text is null;
     public string? Site => IsPage ? LinkLabel.Short(Item.Url!, "") : null;
     public string? Address => IsPage ? Item.Url : null;
 
@@ -47,13 +83,13 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
 
     public void Update(ReferenceItem item)
     {
-        if (item.Equals(Item)) return;
         Item = item;
+        ReadGoal();
         OnPropertyChanged(string.Empty);
     }
 
     /// <summary>Whether its title, group, address or contents hold every typed word.</summary>
-    public bool Matches(IReadOnlyList<string> words) => words.All(w => In(w, Name) || Item.Groups.Any(g => In(w, g)) || In(w, Item.Url) || In(w, Preview?.Text)
+    public bool Matches(IReadOnlyList<string> words) => words.All(w => In(w, Name) || Item.Groups.Any(g => In(w, g)) || In(w, Item.Url) || In(w, Item.Notes) || In(w, Item.Text) || In(w, Preview?.Text)
         || Preview?.Table is { } t && (t.Headings.Any(c => In(w, c)) || t.Rows.Any(r => r.Any(c => In(w, c)))));
 
     private static bool In(string word, string? text) => text is not null && SearchIndex.PlaceOf(word, text) >= 0;
@@ -66,6 +102,11 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
     }
 
     [RelayCommand] private void Open() => owner.OpenItem(Item);
+    [RelayCommand] private void OpenOwnPage() => owner.OpenOwnPage(Item);
+    [RelayCommand] private void OpenWebPage() => owner.OpenWebPage(Item);
+    [RelayCommand] private Task Start() => owner.StartGoal(Item);
+    [RelayCommand] private Task Include() => owner.Include(Item);
+    [RelayCommand] private void SwitchPin() => owner.SwitchPin(Item);
     [RelayCommand] private Task Edit() => owner.Edit(Item);
     [RelayCommand] private void Delete() => owner.Delete(Item);
 }

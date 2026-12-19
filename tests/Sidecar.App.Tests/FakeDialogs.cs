@@ -36,5 +36,8 @@ internal sealed class FakeDialogs : IDialogs
     public ReferenceForm? Reference { get; private set; }
     public Task<ReferenceAnswer?> EditReference(ReferenceForm form) { Reference = form; return Task.FromResult((ReferenceAnswer?)Answers.Dequeue()); }
     public Task<IReadOnlyList<string>> PickReferenceFiles(string title, bool several) => Task.FromResult((IReadOnlyList<string>)Answers.Dequeue()!);
+    /// <summary>What the last form for starting a goal opened with.</summary>
+    public StartForm? Starting { get; private set; }
+    public Task<StartAnswer?> StartGoal(StartForm form) { Starting = form; return Task.FromResult((StartAnswer?)Answers.Dequeue()); }
     public Task<string?> PickFolder(string title) => Task.FromResult((string?)Answers.Dequeue());
 }

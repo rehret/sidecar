@@ -14,6 +14,45 @@
         </StackPanel>
       </Button>
     </DataTemplate>
+    <DataTemplate x:Key="Card" x:DataType="vm:ReferenceCardViewModel">
+      <Button Classes="tile" Margin="8" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+        <Button.ContextFlyout>
+          <MenuFlyout>
+            <MenuItem Header="Open the page" Command="{Binding OpenWebPageCommand}" IsVisible="{Binding IsPage}" />
+            <MenuItem Header="Notes, goal and includes" Command="{Binding OpenOwnPageCommand}" />
+            <Separator />
+            <MenuItem Header="Start working on this" Command="{Binding StartCommand}" IsVisible="{Binding CanStart}" />
+            <MenuItem Header="Include another..." Command="{Binding IncludeCommand}" />
+            <MenuItem Header="{Binding PinText}" Command="{Binding SwitchPinCommand}" />
+            <Separator />
+            <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
+            <MenuItem Header="Delete" Command="{Binding DeleteCommand}" />
+          </MenuFlyout>
+        </Button.ContextFlyout>
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Bottom" Margin="16,11,16,13" Spacing="2">
+            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="hint" Text="{Binding Detail}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <ProgressBar DockPanel.Dock="Bottom" Value="{Binding Share, Mode=OneWay}" Maximum="1" Height="3" MinHeight="3" MinWidth="0" CornerRadius="0" IsVisible="{Binding ShowsShare}" Classes.finished="{Binding IsFinished}" AutomationProperties.Name="How far along" />
+          <Border Height="150" ClipToBounds="True" CornerRadius="11,11,0,0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
+            <Panel>
+              <Image Source="{Binding Picture}" Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality" />
+              <c:TablePreview Rows="{Binding Rows}" VerticalAlignment="Top" />
+              <TextBlock Text="{Binding Text}" FontSize="12" LineHeight="18" Margin="16,12" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
+              <TextBlock Classes="hint" Text="{Binding Instead}" Margin="16,14" IsVisible="{Binding Instead, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <StackPanel Margin="16,14" Spacing="6" IsVisible="{Binding ShowsAddress}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Path Classes="icon" Data="{StaticResource IconGlobe}" />
+                  <TextBlock Text="{Binding Site}" FontWeight="SemiBold" />
+                </StackPanel>
+                <TextBlock Classes="hint" Text="{Binding Address}" MaxLines="3" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </Panel>
+          </Border>
+        </DockPanel>
+      </Button>
+    </DataTemplate>
   </UserControl.Resources>
   <DockPanel Background="{DynamicResource FrameBrush}">
     <!-- What just happened, with a way back -->
@@ -57,7 +96,21 @@
           </StackPanel>
 
           <TextBox x:Name="FilterBox" Text="{Binding Filter}" PlaceholderText="{Binding FilterHint}" IsVisible="{Binding HasItems}" MinHeight="42" FontSize="15" Padding="14,9" CornerRadius="10" AutomationProperties.Name="Find in reference" />
-          <WrapPanel IsVisible="{Binding HasChips}" Margin="0,0,0,-8">
+          <DockPanel IsVisible="{Binding HasItems}" Margin="0,0,0,-8">
+          <Button DockPanel.Dock="Right" VerticalAlignment="Top" Classes="quiet" ToolTip.Tip="Put the cards under headings" AutomationProperties.Name="Sections">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <TextBlock Text="{Binding ByText}" />
+              <Path Classes="icon" Data="{StaticResource IconChevron}" />
+            </StackPanel>
+            <Button.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuItem Header="By group" Click="OnByGroup" />
+                <MenuItem Header="By kind" Click="OnByKind" />
+                <MenuItem Header="No sections" Click="OnByNone" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+          <WrapPanel IsVisible="{Binding HasChips}">
             <ItemsControl x:Name="GroupList" ItemsSource="{Binding GroupChips}" ItemTemplate="{StaticResource Chip}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
             <Button Classes="quiet small" Margin="-4,0,8,8" Command="{Binding RenameGroupCommand}" IsVisible="{Binding CanRenameGroup}" ToolTip.Tip="Rename this group" AutomationProperties.Name="Rename group">
               <Path Classes="icon" Data="{StaticResource IconEdit}" />
@@ -65,47 +118,27 @@
             <Rectangle x:Name="ChipLine" Width="1" Height="20" Fill="{DynamicResource StrongLineBrush}" Margin="4,0,12,8" />
             <ItemsControl x:Name="KindList" ItemsSource="{Binding KindChips}" ItemTemplate="{StaticResource Chip}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
           </WrapPanel>
+          </DockPanel>
           <TextBlock Classes="hint" FontSize="13" Text="Nothing here matches." IsVisible="{Binding NoMatches}" />
 
-          <ItemsControl ItemsSource="{Binding Cards}" Margin="-8,0">
-            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding $parent[v:ReferenceScreen].CardColumns}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl ItemsSource="{Binding Sections}">
             <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:ReferenceCardViewModel">
-                <Button Classes="tile" Margin="8" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
-                  <Button.ContextFlyout>
-                    <MenuFlyout>
-                      <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
-                      <MenuItem Header="Delete" Command="{Binding DeleteCommand}" />
-                    </MenuFlyout>
-                  </Button.ContextFlyout>
-                  <DockPanel>
-                    <StackPanel DockPanel.Dock="Bottom" Margin="16,11,16,13" Spacing="2">
-                      <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Classes="hint" Text="{Binding Detail}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                    <Border Height="150" ClipToBounds="True" CornerRadius="11,11,0,0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
-                      <Panel>
-                        <Image Source="{Binding Picture}" Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality" />
-                        <c:TablePreview Rows="{Binding Rows}" VerticalAlignment="Top" />
-                        <TextBlock Text="{Binding Text}" FontSize="12" LineHeight="18" Margin="16,12" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
-                        <TextBlock Classes="hint" Text="{Binding Instead}" Margin="16,14" IsVisible="{Binding Instead, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                        <StackPanel Margin="16,14" Spacing="6" IsVisible="{Binding IsPage}">
-                          <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Path Classes="icon" Data="{StaticResource IconGlobe}" />
-                            <TextBlock Text="{Binding Site}" FontWeight="SemiBold" />
-                          </StackPanel>
-                          <TextBlock Classes="hint" Text="{Binding Address}" MaxLines="3" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                      </Panel>
-                    </Border>
-                  </DockPanel>
-                </Button>
+              <DataTemplate x:DataType="vm:ReferenceSectionViewModel">
+                <StackPanel Spacing="4" Margin="0,0,0,18">
+                  <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Title, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <TextBlock Classes="heading" Text="{Binding Title}" />
+                    <TextBlock Classes="hint" Text="{Binding Count}" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource Card}" Margin="-8,0">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding $parent[v:ReferenceScreen].CardColumns}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  </ItemsControl>
+                  <Button Classes="link" Command="{Binding ShowAllCommand}" Content="{Binding ShowAllText}" IsVisible="{Binding ShowAllText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </StackPanel>
       </ScrollViewer>
-
       <!-- One item -->
       <ContentControl Content="{Binding Opened}" IsVisible="{Binding !ShowsCards}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
         <ContentControl.ContentTemplate>

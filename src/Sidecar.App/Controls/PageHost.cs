@@ -79,14 +79,14 @@ public sealed class PageHost : Panel
             Children.Remove(views[gone]);
             views.Remove(gone);
         }
-        foreach (var page in wanted.Where(p => p.Icon is null && !p.IsLinked)) page.Icon = LoadIcon(icons.Find(page.Url));
+        foreach (var page in wanted.Where(p => p is { Icon: null, IsLinked: false, IsCard: false })) page.Icon = LoadIcon(icons.Find(page.Url));
         ShowSelected();
     }
 
     /// <summary>A page loads when it's first in view, not before.</summary>
     private void ShowSelected()
     {
-        if (IsVisible && SelectedPage is { } page && !views.ContainsKey(page) && Pages?.Contains(page) == true)
+        if (IsVisible && SelectedPage is { IsCard: false } page && !views.ContainsKey(page) && Pages?.Contains(page) == true)
         {
             var view = CreateView(page.Current);
             view.Background = Brushes.White;   // what browsers put behind a page that sets no color of its own
@@ -154,12 +154,17 @@ public sealed class PageHost : Panel
     public void GoHome() { if (SelectedPage is { } page) Current?.Navigate(page.Url); }
 
     /// <summary>The selected page's own title, or null when it has none or isn't ready.</summary>
-    public async Task<string?> PageTitle()
+    public Task<string?> PageTitle() => Ask("document.title");
+
+    /// <summary>The text that's selected on the page.</summary>
+    public Task<string?> Highlighted() => Ask("String(window.getSelection() ?? '').slice(0, 5000)");
+
+    private async Task<string?> Ask(string script)
     {
         if (Current is not { } view) return null;
         try
         {
-            var answer = await view.InvokeScript("document.title");
+            var answer = await view.InvokeScript(script);
             if (answer is ['"', ..]) answer = JsonSerializer.Deserialize<string>(answer);
             return string.IsNullOrWhiteSpace(answer) || answer == "null" ? null : answer.Trim();
         }

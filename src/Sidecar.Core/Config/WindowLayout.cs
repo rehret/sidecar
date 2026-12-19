@@ -29,6 +29,12 @@ public sealed record WindowLayout
     /// <summary>The playthrough last used in each game, by folder.</summary>
     public IReadOnlyDictionary<string, string>? Playthroughs { get; init; }
 
+    /// <summary>What each game's reference cards are under headings by, by folder.</summary>
+    public IReadOnlyDictionary<string, string>? Sections { get; init; }
+
+    /// <summary>Games, by folder, whose offer to look names up was turned down.</summary>
+    public IReadOnlyList<string>? NoLookup { get; init; }
+
     /// <summary>When each playthrough was last played, by game folder and playthrough folder: "marathon/main".</summary>
     public IReadOnlyDictionary<string, PlayRecord>? Sessions { get; init; }
 

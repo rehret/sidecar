@@ -6,61 +6,9 @@
              x:Class="Sidecar.App.Views.GoalBody"
              x:DataType="vm:EntryRowViewModel">
   <UserControl.Resources>
-    <DataTemplate x:Key="Link" x:DataType="vm:LinkRowViewModel">
-      <DockPanel Background="Transparent">
-        <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconGlobe}" Margin="0,0,8,0" />
-        <Button DockPanel.Dock="Right" Classes="quiet small" ToolTip.Tip="Change this link" AutomationProperties.Name="Link actions">
-          <Path Classes="icon dots" Data="{StaticResource IconMore}" />
-          <Button.Flyout>
-            <MenuFlyout Placement="BottomEdgeAlignedRight">
-              <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
-              <MenuItem Header="Move up" Command="{Binding MoveUpCommand}" />
-              <MenuItem Header="Move down" Command="{Binding MoveDownCommand}" />
-              <MenuItem Header="Remove" Command="{Binding RemoveCommand}" />
-            </MenuFlyout>
-          </Button.Flyout>
-        </Button>
-        <Button Classes="link" Command="{Binding OpenCommand}" Content="{Binding Label}" ToolTip.Tip="{Binding Url}" />
-      </DockPanel>
-    </DataTemplate>
-    <DataTemplate x:Key="Found" x:DataType="vm:LinkChipViewModel">
-      <Button Classes="link sub" Margin="10,0,0,0" Command="{Binding OpenCommand}" Content="{Binding Name}" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}" />
-    </DataTemplate>
-    <ItemsPanelTemplate x:Key="Across"><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-    <DataTemplate x:Key="Need" x:DataType="vm:EntryNeedViewModel">
-      <StackPanel>
-        <DockPanel Background="Transparent">
-          <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsMet, Mode=OneWay}" Command="{Binding ToggleCommand}" IsEnabled="{Binding CanTick}" MinWidth="0" MinHeight="0" Padding="0" Margin="0,0,10,0"
-                    VerticalAlignment="Center" ToolTip.Tip="Have it" AutomationProperties.Name="{Binding Name}" />
-          <Button DockPanel.Dock="Right" Classes="quiet small" ToolTip.Tip="Change this need" AutomationProperties.Name="Need actions">
-            <Path Classes="icon dots" Data="{StaticResource IconMore}" />
-            <Button.Flyout>
-              <MenuFlyout Placement="BottomEdgeAlignedRight">
-                <MenuItem Header="Rename..." Command="{Binding RenameCommand}" />
-                <MenuItem Header="Amount..." Command="{Binding ChangeAmountCommand}" />
-                <MenuItem Header="{Binding KindText}" Command="{Binding SwitchKindCommand}" />
-                <MenuItem Header="{Binding PartText}" Command="{Binding SwitchPartCommand}" />
-                <MenuItem Header="{Binding NiceText}" Command="{Binding SwitchNiceCommand}" />
-                <MenuItem Header="Add link..." Command="{Binding AddLinkCommand}" />
-                <Separator />
-                <MenuItem Header="Move to another goal..." Command="{Binding MoveToGoalCommand}" />
-                <MenuItem Header="Move up" Command="{Binding MoveUpCommand}" />
-                <MenuItem Header="Move down" Command="{Binding MoveDownCommand}" />
-                <MenuItem Header="Remove" Command="{Binding RemoveCommand}" />
-              </MenuFlyout>
-            </Button.Flyout>
-          </Button>
-          <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding AddOneCommand}" IsVisible="{Binding CanAddOne}" ToolTip.Tip="One more" AutomationProperties.Name="One more">
-            <Path Classes="icon" Data="{StaticResource IconPlus}" />
-          </Button>
-          <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding CountText}" IsVisible="{Binding ShowsCount}" VerticalAlignment="Center" Margin="8,0,2,0" />
-          <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Found}" ItemTemplate="{StaticResource Found}" ItemsPanel="{StaticResource Across}" VerticalAlignment="Center" />
-          <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding Detail}" VerticalAlignment="Center" Margin="8,0,0,0" />
-          <TextBlock Classes.finished="{Binding IsMet}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-        </DockPanel>
-        <ItemsControl ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Link}" Margin="28,0,0,0" c:DragToReorder.Command="{Binding ReorderLinksCommand}" />
-      </StackPanel>
-    </DataTemplate>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries><ResourceInclude Source="/Views/GoalTemplates.axaml" /></ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
   </UserControl.Resources>
   <StackPanel Spacing="10">
     <SelectableTextBlock Text="{Binding Notes}" TextWrapping="Wrap" IsVisible="{Binding HasNotes}" />
@@ -79,31 +27,7 @@
     </StackPanel>
     <StackPanel IsVisible="{Binding HasIncludes}" Spacing="4">
       <TextBlock Classes="hint" FontWeight="SemiBold" Text="Includes" />
-      <ItemsControl ItemsSource="{Binding Includes}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:IncludedViewModel">
-            <Border BorderThickness="2,0,0,0" BorderBrush="{DynamicResource StrongLineBrush}" Padding="12,2,0,2" Margin="0,2,0,6">
-              <StackPanel Spacing="2">
-                <DockPanel>
-                  <Button DockPanel.Dock="Right" Classes="quiet small" ToolTip.Tip="Change what's included" AutomationProperties.Name="Included actions">
-                    <Path Classes="icon dots" Data="{StaticResource IconMore}" />
-                    <Button.Flyout>
-                      <MenuFlyout Placement="BottomEdgeAlignedRight"><MenuItem Header="Take it out" Command="{Binding TakeOutCommand}" /></MenuFlyout>
-                    </Button.Flyout>
-                  </Button>
-                  <Button DockPanel.Dock="Right" Padding="8,3" Margin="6,0,0,0" Content="Start" Command="{Binding StartCommand}" IsVisible="{Binding CanStart}" />
-                  <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Found}" ItemsPanel="{StaticResource Across}" VerticalAlignment="Center" />
-                  <StackPanel VerticalAlignment="Center">
-                    <Button Classes="link" Command="{Binding OpenCommand}" Content="{Binding Name}" ToolTip.Tip="{Binding Name}" />
-                    <TextBlock Classes="hint" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" />
-                  </StackPanel>
-                </DockPanel>
-                <ItemsControl ItemsSource="{Binding Needs}" ItemTemplate="{StaticResource Need}" />
-              </StackPanel>
-            </Border>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
+      <ItemsControl ItemsSource="{Binding Includes}" ItemTemplate="{StaticResource Included}" />
     </StackPanel>
     <TextBlock Classes="hint" TextWrapping="Wrap" IsVisible="{Binding ShowsNeedHint}"
                Text="Does it take something first, such as three keys, some materials or a level? Add each as a need and tick it when you have it. If it's just something to do, leave it as it is." />

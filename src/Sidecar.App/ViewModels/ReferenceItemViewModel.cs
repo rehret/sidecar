@@ -1,4 +1,4 @@
-using System.ComponentModel;
+using System.Collections.ObjectModel;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -60,11 +60,72 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     public void Refresh(ReferenceItem item)
     {
         Item = item;
-        foreach (var name in new[] { nameof(Name), nameof(Groups), nameof(SourceSite), nameof(IsMissing) }) OnPropertyChanged(name);
+        ReadGoal();
         if (item.IsMissing && session is null) { Problem = $"The file {item.File} is gone from this game's reference folder."; return; }
         try { Read(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Problem = $"Couldn't read {item.File}: {e.Message}"; }
     }
+
+    // ---- its goal, notes and what it includes ----
+
+    private ListScreenViewModel? goalScreen;
+
+    /// <summary>The card's goal in this playthrough, as its list shows it.</summary>
+    public EntryRowViewModel? Goal { get; private set; }
+    public bool HasGoal => Goal is not null;
+    public bool HasNoGoal => Goal is null && owner.Lists is not null;
+    public bool CanStart => HasNoGoal || Goal?.CanStart == true;
+    public bool CanFinish => Goal is { IsFinished: false } goal && goal.Needs.All(n => n.IsMet);
+    public ObservableCollection<IncludedViewModel> Includes { get; } = [];
+    public bool HasIncludes => Includes.Count > 0;
+    public string Standing { get; private set; } = "";
+    public string? Notes => Item.Notes;
+    public bool HasNotes => Notes is not null;
+    public string NotesText => HasNotes ? "Edit notes" : "Add notes";
+    public string? Highlighted => Item.Text;
+    public bool HasHighlighted => Highlighted is not null;
+    public bool IsPage => Item.Kind == ReferenceKind.Page;
+    public string? Address => Item.Url;
+    public string PinText => owner.IsPinned(Item) ? "Take out of the sidebar" : "Pin to the sidebar";
+    /// <summary>A picture, table or text keeps the room unless there's something to show below it.</summary>
+    public bool ShowsBelow => !IsPage && (HasGoal || HasNotes || HasIncludes);
+
+    private void ReadGoal()
+    {
+        var goal = owner.Lists?.Track.GoalOf(Item.Id);
+        if (goal is not { } found) (goalScreen, Goal) = (null, null);
+        else
+        {
+            if (goalScreen?.File != found.List.File) goalScreen = new ListScreenViewModel(owner.Lists!, found.List);
+            goalScreen!.Update(found.List);
+            Goal = goalScreen.Entries.FirstOrDefault(e => Names.Same(e.Title, found.Entry.Title));
+        }
+        // With a goal, that shows what's included.
+        if (Goal is null && owner.Lists is { } lists && Item.Id is { } id)
+        {
+            var node = lists.Track.NodeOfCard(id);
+            Rows.Sync(Includes, lists.Track.Smaller(node), (r, n) => r.IsFor(n), n => new IncludedViewModel(lists, node, n), (r, n) => r.Update(node, n));
+        }
+        else Includes.Clear();
+        var place = goal is not { } at ? null : owner.Lists!.Track.PlaceOf(at.List, at.Entry) switch
+        {
+            GoalPlace.Working => $"working on it in {at.List.Name}",
+            GoalPlace.Later => $"for later in {at.List.Name}",
+            GoalPlace.Finished => $"finished, in {at.List.Name}",
+            _ => $"in {at.List.Name}",
+        };
+        Standing = string.Join(" · ", new[] { string.Join(", ", Item.Groups), place, Goal?.CountText is { } count ? $"{count}{(Goal.HasIncludes ? " in all" : "")}" : null }.Where(t => !string.IsNullOrEmpty(t)));
+        OnPropertyChanged(string.Empty);
+    }
+
+    [RelayCommand] private void OpenWebPage() => owner.OpenWebPage(Item);
+    [RelayCommand] private Task Start() => owner.StartGoal(Item);
+    [RelayCommand] private void Finish() => Goal?.ToggleDoneCommand.Execute(null);
+    [RelayCommand] private void ShowInList() { if (Goal is not null) owner.Lists!.ShowList(goalScreen!.File, Goal.Title); }
+    [RelayCommand] private Task EditNotes() => owner.EditNotes(Item);
+    [RelayCommand] private void RemoveHighlighted() => owner.RemoveText(Item);
+    [RelayCommand] private Task Include() => owner.Include(Item);
+    [RelayCommand] private void SwitchPin() => owner.SwitchPin(Item);
 
     private void Read()
     {
@@ -80,6 +141,8 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
                 old?.Dispose();
                 pictureData = Picture is null ? null : data;
                 if (Picture is null) wrong = "This picture can't be shown: it's damaged, too large, or of a kind Sidecar doesn't know.";
+                break;
+            case ReferenceKind.Page:
                 break;
             case ReferenceKind.Table:
                 Table!.Load(ReferenceFiles.Read(path));

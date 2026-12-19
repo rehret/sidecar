@@ -1,0 +1,242 @@
+using System.Diagnostics;
+using Sidecar.App.Services;
+using Sidecar.App.ViewModels;
+using Sidecar.Core.Apps;
+using Sidecar.Core.Config;
+using Sidecar.Core.Lists;
+using Sidecar.Core.Notes;
+using Sidecar.Core.Reference;
+using Sidecar.Core.Search;
+
+namespace Sidecar.App.Tests;
+
+/// <summary>Reference cards with goals, notes and includes, and their places on the Reference screen and in the sidebar.</summary>
+public sealed class GoalCardTests : IDisposable
+{
+    private sealed class NoApps : IProcessHost
+    {
+        public IEnumerable<RunningProcess> Running() => [];
+        public void Start(ProcessStartInfo info) { }
+    }
+
+    private sealed class Bin : IRecycleBin
+    {
+        public void Delete(string path) => File.Delete(path);
+        public void DeleteFolder(string path) => Directory.Delete(path, true);
+    }
+
+    private const string Index = """
+        items:
+          - title: "Long: night route"
+            group: Builds
+            url: https://b.example/long
+          - title: Boss
+            group: Builds
+            url: https://b.example/boss
+          - title: Keys
+            group: Loot
+            file: keys.csv
+          - title: Ranks
+            url: https://b.example/ranks
+        """;
+
+    private readonly string folder = Directory.CreateTempSubdirectory("sidecar-cards").FullName;
+    private readonly FakeDialogs dialogs = new();
+    private readonly MainViewModel main;
+    private ListsViewModel Lists => main.Lists;
+    private ReferenceViewModel Reference => main.Reference;
+    private string Game => Path.Combine(folder, "games", "one");
+
+    public GoalCardTests()
+    {
+        Write("game.yaml", "name: One\npages:\n  - title: A\n    url: https://x.example/a\n");
+        Write("reference.yaml", Index);
+        Write("reference/keys.csv", "Key,Chance\nDock,10%\n");
+        var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
+        store.SaveConfigFolder(folder);
+        main = new MainViewModel(store, new AppLauncher(new NoApps()), () => new DateTime(2026, 12, 20), new Bin()) { Dialogs = dialogs };
+        main.Reload(selectFolder: "one");
+    }
+
+    public void Dispose()
+    {
+        main.Notes.Dispose();
+        Lists.Dispose();
+        try { Directory.Delete(folder, true); } catch (IOException) { }
+    }
+
+    private void Write(string file, string text)
+    {
+        var path = Path.Combine([Game, .. file.Split('/')]);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text.Replace("\r\n", "\n"));
+    }
+
+    private string Read(string file) => File.ReadAllText(Path.Combine([Game, .. file.Split('/')]));
+    private ReferenceCardViewModel Card(string name) => Reference.Cards.Single(c => c.Name == name);
+
+    private async Task Start(string card, string title)
+    {
+        dialogs.Answers.Enqueue(new StartAnswer(title, "Long", Lists.Track.Lists.FirstOrDefault()?.File, Lists.Track.Lists.Count == 0 ? "Goals" : null));
+        await Card(card).StartCommand.ExecuteAsync(null);
+    }
+
+    [Fact]
+    public async Task A_plain_web_page_opens_the_website_until_there_is_more_to_the_card()
+    {
+        Card("Boss").OpenCommand.Execute(null);
+        Assert.Equal("https://b.example/boss", main.SelectedPage!.Url.AbsoluteUri);
+        Assert.False(Reference.IsOpen);
+
+        await Start("Long: night route", "Long run");
+        Assert.Equal("Long", dialogs.Starting!.Lookup);
+        Assert.Equal("Long run", Lists.Track.Active().Single().Entry.Title);
+        Card("Long: night route").OpenCommand.Execute(null);
+        Assert.True(Reference.IsOpen);
+        Assert.Equal("Long run", Reference.Opened!.Goal!.Title);
+        Assert.Equal("Builds · working on it in Goals", Reference.Opened.Standing);
+        Reference.Opened.OpenWebPageCommand.Execute(null);
+        Assert.True(main.ShowsPage);
+    }
+
+    [Fact]
+    public async Task Ticking_a_need_on_the_card_shows_on_the_card_in_the_collection_and_survives_finishing()
+    {
+        await Start("Long: night route", "Long");
+        Lists.Do(e => e.AddNeed(Lists.Track.Lists[0], "Long", "Aim", null, false));
+        Card("Long: night route").OpenCommand.Execute(null);
+        var page = Reference.Opened!;
+        Assert.False(page.CanFinish);
+        page.Goal!.Needs.Single().ToggleCommand.Execute(null);
+        Assert.Same(page, Reference.Opened);   // what's open stays open while everything is read again
+        Assert.True(page.CanFinish);
+        Assert.Equal("Working on it · 1 of 1", Card("Long: night route").Detail);
+        page.FinishCommand.Execute(null);
+        Assert.Equal(("Finished", true, 1d), (Card("Long: night route").Detail, Card("Long: night route").IsFinished, Card("Long: night route").Share));
+    }
+
+    [Fact]
+    public async Task A_goal_that_looks_the_same_is_offered_to_connect()
+    {
+        Write("lists/farm.yaml", "entries:\n  - title: My boss\n    links: [\"https://b.example/boss\"]\n    needs:\n      - Key\n  - title: Other\n");
+        Lists.Reload();
+        dialogs.Answers.Enqueue(0);
+        await Card("Boss").StartCommand.ExecuteAsync(null);
+        Assert.Equal("Working on it · 0 of 1", Card("Boss").Detail);
+        Lists.ShowList("farm");
+        var row = Lists.OpenList!.Working.Single();
+        Assert.False(row.HasLinks);   // the link is the card already
+        row.ToggleOpenCommand.Execute(null);
+        Assert.Equal("Boss", Reference.Opened!.Name);
+        Reference.UndoCommand.Execute(null);
+        Assert.DoesNotContain("card:", Read("lists/farm.yaml"));
+        Assert.False(File.Exists(Path.Combine(Game, "playthroughs", "main", "progress.yaml")));
+    }
+
+    [Fact]
+    public async Task Cards_include_cards_before_anything_is_started()
+    {
+        dialogs.Answers.Enqueue("Keys");
+        await Card("Boss").IncludeCommand.ExecuteAsync(null);
+        Assert.Equal(["Keys", "Long: night route", "Ranks"], dialogs.Pickable);
+        Assert.Equal("Includes Keys", Card("Boss").Detail);
+        Card("Boss").OpenCommand.Execute(null);
+        Assert.Equal("Keys", Reference.Opened!.Includes.Single().Name);
+        Reference.Opened.Includes.Single().OpenCommand.Execute(null);
+        Assert.NotNull(Reference.Opened!.Table);
+    }
+
+    [Fact]
+    public void Sections_go_by_group_by_kind_or_not_at_all_and_are_remembered()
+    {
+        string Shown() => string.Join(" | ", Reference.Sections.Select(s => $"{s.Title}: {string.Join(", ", s.Cards.Select(c => c.Name))}"));
+        Assert.Equal("Builds: Boss, Long: night route | Loot: Keys | No group: Ranks", Shown());
+        Reference.By = SectionsBy.Kind;
+        Assert.Equal(["Web pages", "Tables"], Reference.Sections.Select(s => s.Title).Order().Reverse());
+        Assert.Equal("Kind", Reference.SectionsOf["one"]);
+        Reference.By = SectionsBy.None;
+        Assert.Null(Assert.Single(Reference.Sections).Title);
+    }
+
+    [Fact]
+    public void A_long_section_shows_its_first_cards_until_it_is_opened_up()
+    {
+        Write("reference.yaml", "items:\n" + string.Concat(Enumerable.Range(1, 9).Select(i => $"  - title: B{i}\n    group: Builds\n    url: https://b.example/{i}\n")) + "  - title: C\n    group: Maps\n    url: https://b.example/c\n");
+        Lists.Reload();
+        var builds = Reference.Sections.Single(s => s.Title == "Builds");
+        Assert.Equal((6, "Show all 9"), (builds.Cards.Count, builds.ShowAllText));
+        builds.ShowAllCommand.Execute(null);
+        Assert.Equal((9, null), (builds.Cards.Count, builds.ShowAllText));
+    }
+
+    [Fact]
+    public void Anything_can_be_pinned_and_a_table_opens_from_the_sidebar()
+    {
+        Card("Keys").SwitchPinCommand.Execute(null);
+        var pin = main.Pages.Last();
+        Assert.True(pin.IsCard);
+        main.SelectedPage = pin;
+        Assert.Equal("Keys", Reference.Opened!.Name);
+        Assert.False(main.ShowsPage);
+        Reference.Close();
+        Assert.True(main.ShowsHome);
+        main.OpenPage(pin);   // it's still the selected one
+        Assert.Equal("Keys", Reference.Opened!.Name);
+
+        Card("Keys").DeleteCommand.Execute(null);
+        Assert.Equal(["A"], main.Pages.Select(p => p.Title));
+        Reference.UndoCommand.Execute(null);
+        Assert.Equal(["A", "Keys"], main.Pages.Select(p => p.Title));
+        Card("Keys").SwitchPinCommand.Execute(null);
+        Assert.Equal(["A"], main.Pages.Select(p => p.Title));
+        Assert.Contains(Reference.Cards, c => c.Name == "Keys");
+    }
+
+    [Fact]
+    public void A_page_from_the_sidebar_moves_to_reference()
+    {
+        Reference.TakeFromSidebar(main.Pages.Single().Config!);
+        Assert.Empty(main.Pages);
+        Assert.Equal("https://x.example/a", Card("A").Item.Url);
+    }
+
+    [Fact]
+    public async Task Highlighted_text_is_kept_and_leads_back_to_its_place()
+    {
+        PasteChoice Page(string url) => new(ReferenceKind.Page, "", [], url);
+        dialogs.Answers.Enqueue(new ReferenceAnswer(0, "Vault", null, null));
+        await Reference.Add([Page("https://b.example/vault")], "Vault", highlighted: "Wait for the flare - then run");
+        Assert.Equal("Wait for the flare - then run", Card("Vault").Text);
+        Card("Vault").OpenCommand.Execute(null);
+        Assert.Equal("Wait for the flare - then run", Reference.Opened!.Highlighted);
+        Reference.Opened.OpenWebPageCommand.Execute(null);
+        Assert.Equal("https://b.example/vault#:~:text=Wait%20for%20the%20flare%20-%20then%20run", main.SelectedPage!.Url.AbsoluteUri);
+
+        dialogs.Answers.Enqueue(0);   // to the notes of the card that's there
+        await Reference.Add([Page("https://b.example/boss")], "Boss", highlighted: "Shoot the eye");
+        Assert.Equal("Shoot the eye", Card("Boss").Item.Notes);
+        Assert.Single(SearchIndex.Of([new SearchGame(main.SelectedGame!, "main")]).Find("the eye", _ => true, 9));
+    }
+
+    [Fact]
+    public void Searching_for_a_card_with_notes_opens_the_card_and_a_plain_one_its_website()
+    {
+        Write("reference.yaml", Index.Replace("    url: https://b.example/boss", "    url: https://b.example/boss\n    notes: Shoot the eye"));
+        Lists.Reload();
+        var found = SearchIndex.Of([new SearchGame(main.SelectedGame!, "main")]);
+        main.OpenFound(found.Find("boss", _ => true, 1).Single());
+        Assert.Equal("Boss", Reference.Opened!.Name);
+        main.OpenFound(found.Find("ranks", _ => true, 1).Single());
+        Assert.True(main.ShowsPage);
+    }
+
+    [Fact]
+    public void The_page_that_links_open_in_can_be_closed()
+    {
+        Card("Boss").OpenCommand.Execute(null);
+        Assert.True(main.ShowsClose);
+        main.CloseLinkedCommand.Execute(null);
+        Assert.Equal(["A"], main.Pages.Select(p => p.Title));
+        Assert.True(main.ShowsHome);
+    }
+}

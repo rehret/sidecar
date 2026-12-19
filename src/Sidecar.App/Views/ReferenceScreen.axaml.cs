@@ -32,6 +32,11 @@ public partial class ReferenceScreen : UserControl
 
     private ReferenceViewModel? Reference => DataContext as ReferenceViewModel;
 
+    private void Section(SectionsBy by) { if (Reference is { } reference) reference.By = by; }
+    private void OnByGroup(object? sender, RoutedEventArgs e) => Section(SectionsBy.Group);
+    private void OnByKind(object? sender, RoutedEventArgs e) => Section(SectionsBy.Kind);
+    private void OnByNone(object? sender, RoutedEventArgs e) => Section(SectionsBy.None);
+
     private void OnPaste(object? sender, RoutedEventArgs e) => _ = Paste();
 
     /// <summary>Adds whatever was copied.</summary>

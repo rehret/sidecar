@@ -25,7 +25,10 @@ public sealed partial class MainViewModel : ObservableObject
         this.launcher = launcher;
         Notes = new NotesViewModel(msg => StatusMessage = msg);
         Lists = new ListsViewModel(msg => StatusMessage = msg, OpenLink, this.recycleBin, clock);
-        Reference = new ReferenceViewModel(msg => StatusMessage = msg, link => OpenLink(new OpenedLink(link)), () => SelectedPage is { } page ? new ListLink(page.Title, page.Current.AbsoluteUri) : null, this.recycleBin, clock);
+        Reference = new ReferenceViewModel(msg => StatusMessage = msg, link => OpenLink(new OpenedLink(link)), () => SelectedPage is { IsCard: false } page ? new ListLink(page.Title, page.Current.AbsoluteUri) : null, this.recycleBin, clock);
+        Reference.Lists = Lists;
+        Lists.OpenCard = Reference.OpenCard;
+        Reference.SettingsChanged += () => Reload(SelectedGame?.FolderName, launchAutostart: false);
         Plays = new PlaySessions(clock);
         Home = new HomeViewModel(this, Plays, clock);
         Notes.Used += () => Used();
@@ -43,7 +46,7 @@ public sealed partial class MainViewModel : ObservableObject
                 Reference.Close();
                 Used();
             }
-            else if (SelectedPage is null) atHome = true;   // there's no page behind the list to come back to
+            else if (!HasPageBehind) atHome = true;   // there's no page behind the list to come back to
             CenterChanged();
         };
         Reference.PropertyChanged += (_, e) =>
@@ -54,7 +57,7 @@ public sealed partial class MainViewModel : ObservableObject
                 Lists.OpenList = null;
                 atHome = false;
             }
-            else if (SelectedPage is null && !Lists.IsListOpen) atHome = true;
+            else if (!HasPageBehind && !Lists.IsListOpen) atHome = true;
             CenterChanged();
         };
         Reload();
@@ -113,16 +116,20 @@ public sealed partial class MainViewModel : ObservableObject
 
     private bool atHome = true;
 
+    /// <summary>A pinned card has no page of its own to come back to.</summary>
+    private bool HasPageBehind => SelectedPage is { IsCard: false };
+
     /// <summary>The center shows the game's home, a list, its reference material, or a page.</summary>
     public bool ShowsHome => atHome && HasGame && !Lists.IsListOpen && !Reference.IsOpen;
     public bool ShowsPage => !ShowsHome && !Lists.IsListOpen && !Reference.IsOpen;
     public bool ShowsPageBar => ShowsPage && SelectedPage is not null;
     public bool AsksPage => ShowsPageBar && SelectedPage!.Check is { IsKept: false };
+    public bool ShowsClose => ShowsPageBar && SelectedPage!.IsLinked;
     public bool ShowsKept => ShowsPageBar && SelectedPage!.Check is { IsKept: true };
 
     private void CenterChanged()
     {
-        foreach (var name in new[] { nameof(ShowsHome), nameof(ShowsPage), nameof(ShowsPageBar), nameof(AsksPage), nameof(ShowsKept), nameof(PagesHint) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(ShowsHome), nameof(ShowsPage), nameof(ShowsPageBar), nameof(AsksPage), nameof(ShowsKept), nameof(ShowsClose), nameof(PagesHint) }) OnPropertyChanged(name);
     }
 
     /// <summary>Goes to the game's home. Pages that were opened stay loaded.</summary>
@@ -140,6 +147,12 @@ public sealed partial class MainViewModel : ObservableObject
     public void ShowPage()
     {
         if (SelectedPage is not { } page) return;
+        if (page.IsCard)
+        {
+            if (!Reference.OpenCard(page.CardId!)) StatusMessage = $"The card for \"{page.Title}\" isn't in this game's reference material anymore.";
+            CenterChanged();
+            return;
+        }
         atHome = false;
         Lists.OpenList = null;
         Reference.Close();
@@ -175,7 +188,7 @@ public sealed partial class MainViewModel : ObservableObject
                 Reference.OpenFile(item.File!, item.At);
                 break;
             case SearchKind.WebPage:
-                OpenLink(new ListLink(item.Text, item.Url!));
+                Reference.OpenFound(item.IsWhole ? item.Text : item.Context, item.Url!);
                 break;
             case SearchKind.Page:
                 if (Pages.FirstOrDefault(p => !p.IsLinked && p.Url.AbsoluteUri == new Uri(item.Url!).AbsoluteUri) is { } page) OpenPage(page);
@@ -187,7 +200,8 @@ public sealed partial class MainViewModel : ObservableObject
                 if (item.At is { } line) Notes.GoToLine(line);
                 break;
             case SearchKind.List or SearchKind.Entry or SearchKind.Need:
-                Lists.ShowList(item.File!, item.Entry);
+                if (Lists.Track.Lists.FirstOrDefault(l => l.File == item.File) is { } list && list.Entries.FirstOrDefault(e => e.Title == item.Entry) is { } entry) Lists.OpenGoal(list, entry);
+                else Lists.ShowList(item.File!, item.Entry);
                 break;
             case SearchKind.Journal:
                 GoHome();
@@ -299,7 +313,7 @@ public sealed partial class MainViewModel : ObservableObject
             else if (StatusMessage == failed.StartError) StatusMessage = null;
         }
         foreach (var name in new[] { nameof(HasPages), nameof(ShowsPageBar), nameof(PagesHint), nameof(HasGame), nameof(HasApps), nameof(WindowTitle) }) OnPropertyChanged(name);
-        if (SelectedPage is null && !Lists.IsListOpen && !Reference.IsOpen) atHome = true;
+        if (!HasPageBehind && !Lists.IsListOpen && !Reference.IsOpen) atHome = true;
         CenterChanged();
         if (ShowsHome) Home.Refresh();
         if (launchAutostart && game?.Config is { } config) _ = LaunchAutostartAsync(config);
@@ -326,7 +340,7 @@ public sealed partial class MainViewModel : ObservableObject
         shownFolder = game?.FolderPath;
         var place = selected is null ? 0 : Pages.IndexOf(selected);
         var old = Pages.Where(p => p != linked).ToList();
-        var listed = game?.Config?.Pages.Where(p => GameLibrary.IsWebUrl(p.Url)).ToList() ?? [];
+        var listed = game?.Config?.Pages.Where(p => GameLibrary.IsWebUrl(p.Url) || p is { Card: not null, Url: "" }).ToList() ?? [];
         var kept = new PageViewModel?[listed.Count];
         // Exact matches first, then a page that only got a new title: neither needs loading again.
         foreach (var match in new Func<PageViewModel, PageConfig, bool>[] { (o, p) => o.IsFor(p), (o, p) => o.TakeTitle(p) })
@@ -336,7 +350,7 @@ public sealed partial class MainViewModel : ObservableObject
                     kept[i] = same;
                     old.Remove(same);
                 }
-        var wanted = listed.Select((p, i) => kept[i] ?? new PageViewModel(p.Title, new Uri(p.Url), p)).ToList();
+        var wanted = listed.Select((p, i) => kept[i] ?? new PageViewModel(p.Title, new Uri(p.Url.Length == 0 ? "about:blank" : p.Url), p)).ToList();
         if (linked is not null) wanted.Add(linked);   // not in game.yaml, but still open
         // Change the list in place: a page view closes the moment its page leaves the list.
         foreach (var gone in old) Pages.Remove(gone);
@@ -375,6 +389,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Plays.Renamed(settings.FinalFolder);
         Lists.Chosen = Lists.Chosen.GroupBy(c => settings.FinalFolder(c.Key)!).ToDictionary(g => g.Key, g => g.Last().Value);
+        Reference.SectionsOf = new(Reference.SectionsOf.GroupBy(c => settings.FinalFolder(c.Key)!).ToDictionary(g => g.Key, g => g.Last().Value), StringComparer.OrdinalIgnoreCase);
+        Lists.NoLookup = new(Lists.NoLookup.Select(f => settings.FinalFolder(f)!), StringComparer.OrdinalIgnoreCase);
         var games = GameLibrary.GamesFolder(configBefore);
         // With another config folder, or one that can't be reached now, missing doesn't mean deleted.
         if (settings.ConfigFolder == configBefore && Directory.Exists(games))
@@ -398,6 +414,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Closes the page that list links open in.</summary>
+    [RelayCommand]
     public void CloseLinked()
     {
         if (linked is null) return;
@@ -416,7 +433,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void PagesChanged()
     {
-        foreach (var name in new[] { nameof(HasPages), nameof(ShowsPageBar), nameof(AsksPage), nameof(ShowsKept), nameof(PagesHint) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(HasPages), nameof(ShowsPageBar), nameof(AsksPage), nameof(ShowsKept), nameof(ShowsClose), nameof(PagesHint) }) OnPropertyChanged(name);
     }
 
     // ---- changing the game from the sidebar ----
@@ -531,6 +548,13 @@ public sealed partial class PageViewModel(string name, Uri url, PageConfig? sour
 {
     [ObservableProperty] private string title = string.IsNullOrWhiteSpace(name) ? url.Host : name;
     private PageConfig? config = source;
+    public PageConfig? Config => config;
+
+    /// <summary>The reference card that's pinned here.</summary>
+    public string? CardId => config?.Card;
+    /// <summary>The card is all there is to it: it has no web page.</summary>
+    public bool IsCard => config is { Card: not null, Url: "" };
+    public string Tip => IsCard ? Title : Url.ToString();
 
     /// <summary>The page's own address. Compared as text: to a Uri, two places on one page (#a and #b) are the same.</summary>
     public Uri Url
@@ -572,12 +596,12 @@ public sealed partial class PageViewModel(string name, Uri url, PageConfig? sour
         Going?.Invoke(target);
     }
 
-    public bool IsFor(PageConfig page) => config is not null && page.Title == config.Title && page.Url == config.Url;
+    public bool IsFor(PageConfig page) => config is not null && page.Title == config.Title && page.Url == config.Url && page.Card == config.Card;
 
     /// <summary>Takes over a new title when that's all that changed.</summary>
     public bool TakeTitle(PageConfig page)
     {
-        if (config?.Url != page.Url) return false;
+        if (config?.Url != page.Url || IsCard && config.Card != page.Card) return false;
         config = page;
         Title = string.IsNullOrWhiteSpace(page.Title) ? Url.Host : page.Title;
         return true;
@@ -598,7 +622,7 @@ public sealed partial class PageViewModel(string name, Uri url, PageConfig? sour
     /// <summary>The site's own icon, once it's known.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsGlobe)), NotifyPropertyChangedFor(nameof(ShowsIcon))] private Avalonia.Media.Imaging.Bitmap? icon;
     public bool ShowsIcon => Icon is not null && !IsLinked;
-    public bool ShowsGlobe => Icon is null && !IsLinked;
+    public bool ShowsGlobe => Icon is null && !IsLinked && !IsCard;
 
     [ObservableProperty] private bool canGoBack;
     [ObservableProperty] private bool canGoForward;

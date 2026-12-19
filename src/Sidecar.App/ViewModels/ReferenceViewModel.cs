@@ -31,10 +31,36 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
     public IDialogs? Dialogs { get; set; }
 
+    /// <summary>The game's lists, where the goals for cards are.</summary>
+    public ListsViewModel? Lists { get; set; }
+
+    /// <summary>The game's own settings were changed, such as what's in the sidebar.</summary>
+    public event Action? SettingsChanged;
+
     /// <summary>Something was opened or changed here.</summary>
     public event Action? Used;
 
     public ObservableCollection<ReferenceCardViewModel> Cards { get; } = [];
+    /// <summary>The same cards under headings. One in several groups is under each.</summary>
+    public ObservableCollection<ReferenceSectionViewModel> Sections { get; } = [];
+    private readonly HashSet<string> openedUp = [];
+
+    /// <summary>What each game's cards are under headings by, by the game's folder.</summary>
+    public Dictionary<string, string> SectionsOf { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public SectionsBy By
+    {
+        get => game is not null && SectionsOf.TryGetValue(game.FolderName, out var by) && Enum.TryParse<SectionsBy>(by, out var known) ? known : SectionsBy.Group;
+        set
+        {
+            if (game is null) return;
+            SectionsOf[game.FolderName] = value.ToString();
+            ShowCards();
+            Used?.Invoke();
+        }
+    }
+    public string ByText => By switch { SectionsBy.Kind => "By kind", SectionsBy.None => "No sections", _ => "By group" };
+
     public ObservableCollection<FilterChipViewModel> GroupChips { get; } = [];
     public ObservableCollection<FilterChipViewModel> KindChips { get; } = [];
 
@@ -75,6 +101,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
             previews.Clear();
             (group, kind, lastGroup) = (null, null, null);
             Filter = "";
+            openedUp.Clear();
         }
         game = entry;
         Reload();
@@ -97,24 +124,38 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
         var old = all.ToList();
         all.Clear();
-        foreach (var item in found.Items)
+        var kept = new ReferenceCardViewModel?[found.Items.Count];
+        // The same file, or the same entry for a page, keeps its card; then a page that's still much the same.
+        foreach (var match in new Func<ReferenceItem, ReferenceItem, bool>[]
         {
-            // The same file, or the same entry for a page, keeps its card.
-            var card = old.FirstOrDefault(c => item.File is null ? c.Item.IsSameEntry(item) : string.Equals(c.Item.File, item.File, StringComparison.OrdinalIgnoreCase));
-            if (card is null) card = new ReferenceCardViewModel(this, item);
-            else old.Remove(card);
-            card.Update(item);
+            (was, now) => now.File is null ? was.IsSameEntry(now) : string.Equals(was.File, now.File, StringComparison.OrdinalIgnoreCase),
+            (was, now) => was.File is null && now.File is null && Same(was.Id, now.Id),
+            (was, now) => was.File is null && now.File is null && was.Url == now.Url && was.Name == now.Name,
+            (was, now) => was.File is null && now.File is null && (was.Url == now.Url || was.Name == now.Name),
+        })
+            for (var i = 0; i < kept.Length; i++)
+                if (kept[i] is null && old.FirstOrDefault(c => match(c.Item, found.Items[i])) is { } same)
+                {
+                    kept[i] = same;
+                    old.Remove(same);
+                }
+        for (var i = 0; i < kept.Length; i++)
+        {
+            var card = kept[i] ?? new ReferenceCardViewModel(this, found.Items[i]);
+            card.Update(found.Items[i]);
             all.Add(card);
         }
         // With an index that can't be read there are no cards, but what's open and being typed in stays.
         if (Opened is { } open && found.Readable)
         {
-            if (CardFor(open.Item.File!) is { } still) open.Refresh(still.Item);
+            if (openedCard is not null && all.Contains(openedCard)) open.Refresh(openedCard.Item);
             else CloseItem();
         }
         ShowCards();
         Reading = ReadPreviews(++round);
     }
+
+    private ReferenceCardViewModel? openedCard;
 
     private ReferenceCardViewModel? CardFor(string file) => all.FirstOrDefault(c => string.Equals(c.Item.File, file, StringComparison.OrdinalIgnoreCase));
 
@@ -146,6 +187,8 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         var words = SearchIndex.WordsIn(Filter ?? "");
         Rows.Sync(Cards, all.Where(c => InGroup(c, group) && (kind is null || c.Item.Kind == kind) && c.Matches(words)).ToList(), ReferenceEquals, c => c, (_, _) => { });
 
+        ShowSections(words.Count > 0);
+
         FilterChipViewModel GroupChip(string name, string? of) =>
             new(name, all.Count(c => InGroup(c, of)), group is null ? of is null : of is not null && Names.Same(of, group), () => Pick(of, kind));
         var groups = Groups.Select(g => GroupChip(g, g)).ToList();
@@ -158,7 +201,26 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
         var kinds = all.Select(c => c.Item.Kind).Distinct().Order().ToList();
         Rows.Keep(KindChips, kinds.Count < 2 ? [] : kinds.Select(k => new FilterChipViewModel(NameOf(k), null, kind == k, () => Pick(group, kind == k ? null : k))).ToList(), c => c.Shows);
-        foreach (var name in new[] { nameof(CountText), nameof(IsReadable), nameof(IsEmpty), nameof(HasItems), nameof(NoMatches), nameof(HasChips), nameof(CanRenameGroup), nameof(FilterHint) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(CountText), nameof(IsReadable), nameof(IsEmpty), nameof(HasItems), nameof(NoMatches), nameof(HasChips), nameof(CanRenameGroup), nameof(FilterHint), nameof(ByText) }) OnPropertyChanged(name);
+    }
+
+    /// <param name="whole">Shows every card, however many a section has.</param>
+    private void ShowSections(bool whole)
+    {
+        var found = new List<(string? Title, List<ReferenceCardViewModel> Cards)>();
+        if (By == SectionsBy.Kind) found.AddRange(Cards.GroupBy(c => c.Item.Kind).OrderBy(g => g.Key).Select(g => ((string?)NameOf(g.Key), g.ToList())));
+        else if (By == SectionsBy.Group && Groups.Count > 0)
+        {
+            foreach (var name in Groups.Where(g => group is null || Names.Same(g, group))) found.Add((name, Cards.Where(c => InGroup(c, name)).ToList()));
+            found.Add(("No group", Cards.Where(c => InGroup(c, "")).ToList()));
+        }
+        else found.Add((null, Cards.ToList()));
+        found.RemoveAll(s => s.Cards.Count == 0);
+        Rows.Sync(Sections, found, (r, s) => r.Title == s.Title, s => new ReferenceSectionViewModel(s.Title, () =>
+        {
+            openedUp.Add(s.Title ?? "");
+            ShowCards();
+        }), (r, s) => r.Update(s.Cards, whole || found.Count == 1 || openedUp.Contains(s.Title ?? "")));
     }
 
     private static bool InGroup(ReferenceCardViewModel card, string? group) =>
@@ -199,21 +261,47 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     {
         var old = Opened;
         Opened = null;
+        openedCard = null;
         old?.Close();
     }
 
     /// <param name="at">The row or line to bring into view.</param>
     public void OpenItem(ReferenceItem item, int? at = null)
     {
-        if (item.File is null)
-        {
-            openLink(new ListLink(item.Name, item.Url!));
-            return;
-        }
+        if (item.File is null && !HasMore(item)) OpenWebPage(item);
+        else OpenOwnPage(item, at);
+    }
+
+    /// <summary>More to a web page card than its address, so it opens its own page rather than the website.</summary>
+    private bool HasMore(ReferenceItem item) => item.Notes is not null || item.Text is not null || item.Includes.Count > 0 || Lists?.Track.GoalOf(item.Id) is not null;
+
+    /// <summary>Opens a web page card's website, at the text that was highlighted on it.</summary>
+    public void OpenWebPage(ReferenceItem item) => openLink(new ListLink(item.Name, item.Text is { } text ? TextFragment.For(item.Url!, text) : item.Url!));
+
+    /// <summary>Opens a card's own page. False when there's no such card.</summary>
+    public bool OpenCard(string id)
+    {
+        if (all.FirstOrDefault(c => Same(c.Item.Id, id)) is not { } card) return false;
+        if (!IsOpen || openedCard != card) OpenOwnPage(card.Item);
+        return true;
+    }
+
+    private static bool Same(string? a, string? b) => a is not null && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Opens the card that an address and title belong to, or else the address.</summary>
+    public void OpenFound(string title, string url)
+    {
+        if ((all.FirstOrDefault(c => c.Item.Url == url && c.Name == title) ?? all.FirstOrDefault(c => c.Item.Url == url)) is { } card) OpenItem(card.Item);
+        else openLink(new ListLink(title, url));
+    }
+
+    public void OpenOwnPage(ReferenceItem item, int? at = null)
+    {
         if (Files is not { } files) return;
         CloseItem();
         Open();
-        var screen = new ReferenceItemViewModel(this, item, files.PathOf(item.File));
+        openedCard = all.FirstOrDefault(c => ReferenceEquals(c.Item, item)) ?? all.FirstOrDefault(c => c.Item.IsSameEntry(item));
+        var screen = new ReferenceItemViewModel(this, item, files.PathOf(item.File ?? ""));
         Opened = screen;
         Used?.Invoke();
         if (at is not { } place) return;
@@ -234,21 +322,93 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     // ---- changing ----
 
     /// <summary>Makes a change and reads everything again, saying what was done with a way back.</summary>
-    private bool Do(Func<ReferenceFiles, IReadOnlyList<FileChange>> change, string? said)
+    private bool Do(Func<ReferenceFiles, IReadOnlyList<FileChange>> change, string? said, Func<string>? orSaid = null)
     {
         if (Files is not { } files) return false;
-        var worked = false;
+        var (worked, settings) = (false, false);
         try
         {
             var done = change(files);
+            said = orSaid?.Invoke() ?? said;
+            settings = done.Concat(undoing).Any(c => Path.GetFileName(c.Path).Equals("game.yaml", StringComparison.OrdinalIgnoreCase));
             (Notice, undo, CanUndo) = said is null ? (null, null, false) : (said, done, true);
             worked = true;
         }
         catch (GameChangedException) { report("That changed outside Sidecar, so nothing was done. It's been read again; try again."); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or YamlPatchException or OperationCanceledException or Win32Exception) { report(e.Message); }
-        Reload();
+        // The lists go first: what a card shows of its goal comes from there, and they tell this to read again.
+        if (settings) SettingsChanged?.Invoke();   // which reads everything
+        else if (Lists is { } lists) lists.Reload();
+        else Reload();
         if (worked) Used?.Invoke();
         return worked;
+    }
+
+    private IReadOnlyList<FileChange> undoing = [];
+
+    private bool DoCards(Func<CardEditor, IReadOnlyList<FileChange>> change, Func<string> said) =>
+        game is { } of && Lists?.PlaythroughFolder is { } playthrough && Do(_ => change(new CardEditor(of.FolderPath, playthrough, recycleBin, DateOnly.FromDateTime(clock()))), null, said);
+
+    // ---- what a card has to do with the rest ----
+
+    /// <summary>Makes a goal for a card and starts it, or takes one that's there already.</summary>
+    public async Task StartGoal(ReferenceItem item)
+    {
+        if (Dialogs is null || Lists is not { } lists || game is not { } of) return;
+        if (lists.Track.GoalOf(item.Id) is { } goal)
+        {
+            lists.Start(goal.List, goal.Entry.Title);
+            return;
+        }
+        var like = lists.Track.Lists.SelectMany(l => l.Entries.Select(e => (List: l, Entry: e)))
+            .FirstOrDefault(g => lists.CardOf(g.Entry) is null && (Names.Same(g.Entry.Title, item.Name) || item.Url is not null && g.Entry.Links.Any(l => l.Url == item.Url)));
+        if (like.Entry is { } there)
+        {
+            var choice = await Dialogs.Choose("Start working on this", $"\"{there.Title}\" in {like.List.Name} looks like the same thing. Connect it to this card, with what it needs?", "Connect it", "Make a new goal");
+            if (choice < 0 || game?.FolderPath != of.FolderPath) return;
+            if (choice == 0)
+            {
+                DoCards(c => GameFiles.Change(of.FolderPath, () =>
+                {
+                    c.Connect(item, like.List, there.Title);
+                    if (!lists.Track.IsFinished(like.List, there)) c.Start(like.List.File, there.Title);
+                }), () => $"{there.Title} is this card's goal now");
+                return;
+            }
+        }
+        var form = new StartForm(item.Name, LookUps.BeforeColon(item.Name), lists.Track.Lists.Where(l => l.Readable).ToList(), lists.Look.HasAddress);
+        if (await Dialogs.StartGoal(form) is not { } answer || game?.FolderPath != of.FolderPath) return;
+        CardStart? done = null;
+        var lookup = string.IsNullOrWhiteSpace(answer.Lookup) || Names.Same(answer.Lookup, answer.Title) ? null : answer.Lookup.Trim();
+        DoCards(c => (done = c.Start(item, answer.Title, lookup, answer.ListFile, answer.NewList)).Changes, () => ListsViewModel.Told(done!.Title, done.Started));
+    }
+
+    public async Task EditNotes(ReferenceItem item)
+    {
+        if (Dialogs is null || await Dialogs.EditText("Notes", $"Notes for \"{item.Name}\":", item.Notes ?? "") is not { } notes) return;
+        Do(f => f.Set(item, item with { Notes = notes }), $"Changed the notes of \"{item.Name}\"");
+    }
+
+    public void RemoveText(ReferenceItem item) => Do(f => f.Set(item, item with { Text = null }), $"Took the highlighted text off \"{item.Name}\"");
+
+    public Task Include(ReferenceItem item) => Lists is not { } lists ? Task.CompletedTask
+        : lists.Track.GoalOf(item.Id) is { } goal ? lists.Include(lists.Track.NodeOf(goal.List, goal.Entry))
+        : item.Id is { } id ? lists.Include(lists.Track.NodeOfCard(id)) : lists.Include(null, item);
+
+    public bool IsPinned(ReferenceItem item) => item.Id is not null && game?.Config?.Pages.Any(p => Same(p.Card, item.Id)) == true;
+
+    public void SwitchPin(ReferenceItem item)
+    {
+        if (IsPinned(item)) DoCards(c => c.Unpin(item), () => $"\"{item.Name}\" isn't in the sidebar anymore");
+        else DoCards(c => c.Pin(item), () => $"\"{item.Name}\" is in the sidebar now");
+    }
+
+    /// <summary>Makes a page that's only in the sidebar a card instead.</summary>
+    public void TakeFromSidebar(PageConfig page)
+    {
+        if (!DoCards(c => c.MoveToReference(page), () => $"\"{page.Title}\" is in Reference now")) return;
+        CloseItem();
+        Open();
     }
 
     [RelayCommand]
@@ -256,31 +416,39 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     {
         if (undo is not { } done) return;
         Flush();
+        undoing = done;
         Do(f =>
         {
             f.Undo(done);
             return [];
         }, null);
+        undoing = [];
     }
 
     [RelayCommand]
     private void ClearNotice() => (Notice, undo, CanUndo) = (null, null, false);
 
     /// <summary>Asks what to call it, then adds what was copied or picked. False when it was called off or didn't work.</summary>
-    public async Task<bool> Add(IReadOnlyList<PasteChoice> choices, string? title = null, bool fromHere = true)
+    public async Task<bool> Add(IReadOnlyList<PasteChoice> choices, string? title = null, bool fromHere = true, string? highlighted = null)
     {
         if (game is not { } to || Dialogs is null || choices.Count == 0) return false;
         if (choices.Count == 1 && !CanKeep(choices[0])) return false;
         var page = fromHere ? here() : null;
         var known = choices[0].Url is { } url ? all.FirstOrDefault(c => c.Item.File is null && SameAddress(c.Item.Url, url)) : null;
+        if (known is not null && !string.IsNullOrWhiteSpace(highlighted))
+        {
+            var where = await Dialogs.Choose("Add to reference", $"This page is already here, as \"{known.Name}\".", "Add the text to its notes", "Add another card");
+            if (where < 0 || game?.FolderPath != to.FolderPath) return false;
+            if (where == 0) return Do(f => f.Set(known.Item, known.Item with { Notes = known.Item.Notes is { } notes ? $"{notes}\n\n{highlighted.Trim()}" : highlighted }), $"Added the text to the notes of \"{known.Name}\"");
+        }
         var form = new ReferenceForm("Add to reference", choices, title ?? choices[0].Suggestion ?? page?.Label ?? "", GroupToOffer(), page?.Url, Groups,
-            known is null ? null : $"This page is already here, as \"{known.Name}\". You can add it again.") { HasSource = choices.Any(c => c.Url is null) };
+            known is null ? null : $"This page is already here, as \"{known.Name}\". You can add it again.") { HasSource = choices.Any(c => c.Url is null), Highlighted = highlighted };
         if (await Dialogs.EditReference(form) is not { } answer || game?.FolderPath != to.FolderPath) return false;
 
         var choice = choices[answer.Choice];
         if (!CanKeep(choice)) return false;
         var today = DateOnly.FromDateTime(clock());
-        if (!Do(f => choice.Url is { } address ? f.AddPage(answer.Title, answer.Group, address, today) : f.AddFile(answer.Title, answer.Group, choice.Extension, choice.Data, answer.Source, today).Done,
+        if (!Do(f => choice.Url is { } address ? f.AddPage(answer.Title, answer.Group, address, today, answer.KeepsText ? highlighted : null) : f.AddFile(answer.Title, answer.Group, choice.Extension, choice.Data, answer.Source, today).Done,
             $"Added \"{Names.Clean(answer.Title)}\"")) return false;
         lastGroup = answer.Group ?? "";
         // What was just added should be in view.
@@ -344,8 +512,9 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
     public void Delete(ReferenceItem item)
     {
-        if (item.File is not null && Opened?.Item.File == item.File) CloseItem();
-        Do(f => f.Delete(item), $"Deleted \"{item.Name}\"");
+        if (openedCard?.Item.IsSameEntry(item) == true) CloseItem();
+        if (Lists?.PlaythroughFolder is null) Do(f => f.Delete(item), $"Deleted \"{item.Name}\"");
+        else DoCards(c => c.Delete(item), () => $"Deleted \"{item.Name}\"");
     }
 
     public void Reattach(ReferenceItem item, string file)

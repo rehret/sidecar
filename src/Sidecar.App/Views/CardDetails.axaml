@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Sidecar.App.ViewModels"
+             xmlns:v="using:Sidecar.App.Views"
+             x:Class="Sidecar.App.Views.CardDetails"
+             x:DataType="vm:ReferenceItemViewModel"
+             MinWidth="480">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries><ResourceInclude Source="/Views/GoalTemplates.axaml" /></ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel Spacing="18">
+    <StackPanel Spacing="6" IsVisible="{Binding HasHighlighted}">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding RemoveHighlightedCommand}" ToolTip.Tip="Remove this text" AutomationProperties.Name="Remove highlighted text">
+          <Path Classes="icon" Data="{StaticResource IconClose}" />
+        </Button>
+        <TextBlock Classes="heading" Text="From the page" VerticalAlignment="Center" />
+      </DockPanel>
+      <Border BorderThickness="3,0,0,0" BorderBrush="{DynamicResource AccentBrush}" Padding="14,2">
+        <SelectableTextBlock Text="{Binding Highlighted}" TextWrapping="Wrap" FontSize="14" LineHeight="21" />
+      </Border>
+    </StackPanel>
+    <StackPanel Spacing="6">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Classes="quiet" Content="{Binding NotesText}" Command="{Binding EditNotesCommand}" />
+        <TextBlock Classes="heading" Text="Notes" VerticalAlignment="Center" />
+      </DockPanel>
+      <SelectableTextBlock Text="{Binding Notes}" TextWrapping="Wrap" FontSize="14" LineHeight="21" IsVisible="{Binding HasNotes}" />
+    </StackPanel>
+    <StackPanel Spacing="8" IsVisible="{Binding HasGoal}">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+          <Button Content="Finished" Command="{Binding FinishCommand}" IsVisible="{Binding CanFinish}" />
+          <Button Classes="quiet" Content="Show it in its list" Command="{Binding ShowInListCommand}" />
+        </StackPanel>
+        <TextBlock Classes="heading" Text="Goal" VerticalAlignment="Center" />
+      </DockPanel>
+      <Border Classes="card" Padding="16,12">
+        <v:GoalBody DataContext="{Binding Goal}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      </Border>
+    </StackPanel>
+    <StackPanel Spacing="6" IsVisible="{Binding HasNoGoal}">
+      <TextBlock Classes="heading" Text="Includes" IsVisible="{Binding HasIncludes}" />
+      <ItemsControl ItemsSource="{Binding Includes}" ItemTemplate="{StaticResource Included}" />
+      <Button Classes="quiet" Margin="-8,0,0,0" Command="{Binding IncludeCommand}" AutomationProperties.Name="Include another card">
+        <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="icon" Data="{StaticResource IconPlus}" /><TextBlock Text="Include another card" /></StackPanel>
+      </Button>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

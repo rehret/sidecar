@@ -170,7 +170,7 @@ public partial class MainWindow : Window
     {
         if (layoutPath is null) return;
         KeepNotesWidth();
-        layout = layout with { Playthroughs = ViewModel.Lists.Chosen, Sessions = ViewModel.Plays.Records };
+        layout = layout with { Playthroughs = ViewModel.Lists.Chosen, Sessions = ViewModel.Plays.Records, Sections = ViewModel.Reference.SectionsOf, NoLookup = ViewModel.Lists.NoLookup.ToList() };
         layout = layout with { LastGame = ViewModel.SelectedGame?.FolderName ?? (ViewModel.HasGames ? null : layout.LastGame) };
         layout.Save(layoutPath);
     }
@@ -250,10 +250,13 @@ public partial class MainWindow : Window
         if (ViewModel.SelectedPage is not { } page) return;
         await Host.RefreshState();
         var title = await Host.PageTitle() ?? page.Title;
+        var highlighted = await Host.Highlighted();
         if (ViewModel.SelectedPage != page) return;
-        var added = await ViewModel.Reference.Add([new PasteChoice(ReferenceKind.Page, "", [], page.Current.AbsoluteUri)], LinkLabel.Short(title, ViewModel.SelectedGame?.DisplayName ?? ""));
+        var added = await ViewModel.Reference.Add([new PasteChoice(ReferenceKind.Page, "", [], page.Current.AbsoluteUri)], LinkLabel.Short(title, ViewModel.SelectedGame?.DisplayName ?? ""), highlighted: highlighted);
         if (added && ViewModel.Reference.Notice is { } said) ViewModel.StatusMessage = said + ".";   // its own notice is on a screen that isn't shown
     }
+
+    private void OnCloseLinked(object? sender, RoutedEventArgs e) => ViewModel.CloseLinked();
 
     private static T? ItemOf<T>(object? sender) where T : class => (sender as Control)?.DataContext as T;
 
@@ -321,7 +324,8 @@ public partial class MainWindow : Window
         var remove = new MenuItem { Header = "Remove..." };
         edit.Click += async (_, _) => await ViewModel.EditPage(page);
         remove.Click += async (_, _) => await ViewModel.RemovePage(page);
-        new MenuFlyout { Items = { edit, remove } }.ShowAt(row, showAtPointer: e.TryGetPosition(row, out _));
+        var card = page.CardId is { } id ? Menus.Item("Open its card", () => ViewModel.Reference.OpenCard(id)) : Menus.Item("Move to Reference", () => ViewModel.Reference.TakeFromSidebar(page.Config!));
+        new MenuFlyout { Items = { card, edit, remove } }.ShowAt(row, showAtPointer: e.TryGetPosition(row, out _));
         e.Handled = true;
     }
 
