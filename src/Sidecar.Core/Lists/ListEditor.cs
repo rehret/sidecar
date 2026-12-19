@@ -194,15 +194,19 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
             throw new ArgumentException($"\"{entry.Title}\" is together with another goal in \"{list.Name}\", and goals only include others in their own list. Take it out of what's included first, or give both a card in Reference.");
         var (users, there) = (UsersOf(list), UsersOf(to));
         if (users.Any(u => !there.Contains(u, StringComparer.OrdinalIgnoreCase))) throw new ArgumentException($"Not every playthrough that uses \"{list.Name}\" uses \"{to.Name}\" too, so the others would lose \"{entry.Title}\".");
-        RequireReadable(users);
+        RequireReadable(there);
         (IReadOnlyList<string>, int) taken = default;
         Edit(list, p => taken = p.Take(["entries", Entry(p, title)]));
         Edit(to, p => p.Put(["entries"], taken));
+        // What's left there of an earlier entry with this title isn't about this one.
+        foreach (var user in there) ForgetEntry(user, to.File, title);
         foreach (var user in users)
         {
             var progress = ListFiles.LoadProgress(game, user);
             var (from, into) = (new Tracker([list], progress), new Tracker([to], progress));
-            if (from.ProgressOf(list, entry) is { } was)
+            // Open where nothing is in Later, it stays open where the rest can be.
+            var wasOpen = !from.HasSections(list) && !from.IsFinished(list, entry) && into.HasSections(to);
+            if ((from.ProgressOf(list, entry) ?? (wasOpen ? new EntryProgress(list.File, entry.Title, null, false) : null)) is { } was)
             {
                 var finished = from.IsFinished(list, entry);
                 PutState(user, was with
@@ -211,7 +215,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
                     Done = finished && to.Stages.Count == 0,
                     Stage = to.Stages.Count == 0 ? null : finished ? to.Stages[^1] : was.Stage is { } stage && to.Stages.SkipLast(1).Any(s => Names.Same(s, stage)) ? stage : null,
                     // Said in a list where nothing was started, it would put everything else there in Later.
-                    Working = into.HasSections(to) ? was.Working : null,
+                    Working = wasOpen ? true : into.HasSections(to) ? was.Working : null,
                 });
             }
             foreach (var part in PartsOf(progress, list.File, title)) SetHave(user, part with { List = to.File }, progress.Of(part), progress.DateOf(part));

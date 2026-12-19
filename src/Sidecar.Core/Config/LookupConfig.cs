@@ -60,12 +60,20 @@ public sealed class LookupConfig
     {
         if (keepsCase) return Uri.EscapeDataString(string.Join(between, name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
         var text = new StringBuilder();
-        foreach (var c in name.Replace("&", " and ").Normalize(NormalizationForm.FormD))
+        var isLatin = false;   // accents only go from these: elsewhere a mark makes another letter
+        foreach (var rune in name.Replace("&", " and ").Normalize(NormalizationForm.FormC).EnumerateRunes())
         {
-            if (char.IsLetterOrDigit(c)) text.Append(char.ToLowerInvariant(c));
-            // An apostrophe is inside a word, and accents go; anything else is between two.
-            else if (c is not ('\'' or '’' or '.') && CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark && text.Length > 0 && text[^1] != between) text.Append(between);
+            if (Rune.IsLetterOrDigit(rune))
+            {
+                var bare = rune.ToString().Normalize(NormalizationForm.FormD);
+                isLatin = bare[0] < '\u0250';
+                text.Append(isLatin ? bare[..1].ToLowerInvariant() : Rune.ToLowerInvariant(rune).ToString());
+            }
+            else if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark) { if (!isLatin) text.Append(rune); }
+            // An apostrophe is inside a word; anything else is between two.
+            else if (rune.Value is not ('\'' or '’' or '.') && text.Length > 0 && text[^1] != between) text.Append(between);
         }
-        return Uri.EscapeDataString(text.ToString().TrimEnd(between));
+        // With nothing but symbols there'd be no name left in the address.
+        return Uri.EscapeDataString(text.ToString().TrimEnd(between) is { Length: > 0 } written ? written : name);
     }
 }

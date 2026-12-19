@@ -89,6 +89,12 @@ public sealed partial class LookUps(IReadOnlyList<LookupConfig> sites, IReadOnly
         return isSent || LookupConfig.HasSeveralWords(name) ? new AddressForm(form, false) : new AddressForm(null, true);
     }
 
+    /// <summary>Whether a part of an address's path is a number, or ends in one after a "=", which often stands for one page.</summary>
+    public static bool HasNumber(string form) => Number().IsMatch(form.Split('?', '#')[0]);
+
+    [GeneratedRegex(@"(?<!/)/(?!/)([^/]*=)?\d+(?=/|$)")]
+    private static partial Regex Number();
+
     /// <summary>The address that several links in the lists share but for the name, as one to look names up by. Null when there's none.</summary>
     public static string? Detect(IEnumerable<GameList> lists)
     {

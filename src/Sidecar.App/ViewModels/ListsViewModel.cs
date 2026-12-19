@@ -303,16 +303,27 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
             return null;
         }
         var found = new[] { page.Text, page.Heading }.Select(t => LookUps.FormOf(address, t ?? "")).ToList();
-        if (found.FirstOrDefault(f => f.Url is not null)?.Url is { } told) return told;
+        if (found[0].Url is { } searched && (!LookUps.HasNumber(searched) || await IsRight(searched))) return searched;
+        // A heading can say something else than the page's subject, and the address can have a number that goes with it.
+        if (found[0].Url is null && found[1].Url is { } told && await IsRight(told)) return told;
         if (!found.Any(f => f.IsUnclear))
         {
             if (Dialogs is null || await Dialogs.AskText("What is this page about?", $"Type the name the way the game writes it. Sidecar looks for it in this page's address, to learn how the site writes names:\n{address}", string.IsNullOrWhiteSpace(page.Text) ? page.Heading ?? "" : page.Text) is not { } name) return null;
             found = [LookUps.FormOf(address, name)];
-            if (found[0].Url is { } typed) return typed;
+            if (found[0].Url is { } typed) return await IsRight(typed) ? typed : null;
         }
         report(found.Any(f => f.IsUnclear) ? "This page's name is one word, which doesn't show how the site writes longer names. Do the same on the page of something with a name of two words or more."
             : "That name isn't in this page's address, so Sidecar can't tell how the site writes names. Try it on a page about one thing, with that thing's name in the address.");
         return null;
+    }
+
+    /// <summary>Shows where the address leads for something in the lists, since only the player can tell whether the site works that way.</summary>
+    private async Task<bool> IsRight(string form)
+    {
+        var name = Track.Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs.Select(n => n.Name).Prepend(e.LookupName)).FirstOrDefault(n => n.Contains(' ')) ?? "Some Name";
+        return Dialogs is not null && await Dialogs.Confirm("Is this how the site's addresses look?",
+            $"For \"{name}\", Sidecar would open:\n{LookupConfig.For(form, name)}"
+            + (LookUps.HasNumber(form) ? "\n\nThe number in it may belong only to the page you're on. If so, this doesn't work for this site." : ""), "Use it");
     }
 
     private static string ConfigFolderOf(GameEntry game) => Path.GetDirectoryName(Path.GetDirectoryName(game.FolderPath)!)!;
@@ -407,6 +418,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     {
         IReadOnlyList<FileChange> done = [];
         if (Change(() => done = change(new CardEditor(game!.FolderPath, Playthrough!.Folder, recycleBin, Today))) is { } failed) return Told(failed);
+        TellSettings(done);   // first, since reading everything again clears the notice
         if (said is not null) SayWithUndo(said(), done);
         return true;
     }
@@ -415,6 +427,15 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     {
         var folder = game!.FolderPath;
         Say(text, _ => GameFiles.Undo(folder, done));
+        undoing = done;
+    }
+
+    /// <summary>The game's own file changed, so its pages have to be read again too.</summary>
+    public event Action? SettingsChanged;
+
+    private void TellSettings(IReadOnlyList<FileChange> done)
+    {
+        if (done.Any(c => Path.GetFileName(c.Path).Equals("game.yaml", StringComparison.OrdinalIgnoreCase))) SettingsChanged?.Invoke();
     }
 
     // ---- working on, later ----
@@ -563,12 +584,20 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     // ---- the strip that says what just happened ----
 
-    private void Say(string text, Action<ListEditor>? undoWith) => (Notice, undo, CanUndo) = (text, undoWith, undoWith is not null);
+    private void Say(string text, Action<ListEditor>? undoWith) => (Notice, undo, CanUndo, undoing) = (text, undoWith, undoWith is not null, []);
+
+    /// <summary>What the Undo on offer puts back.</summary>
+    private IReadOnlyList<FileChange> undoing = [];
+
+    /// <summary>Copying changes nothing, so a way back that's on offer stays.</summary>
+    private void SayCopied(string text) { if (!CanUndo) Say(text, null); }
 
     [RelayCommand]
     private void Undo()
     {
-        if (undo is { } back) Do(back);
+        if (undo is not { } back) return;
+        var done = undoing;
+        if (Do(back)) TellSettings(done);
     }
 
     [RelayCommand]
@@ -599,13 +628,13 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public void CopyAddress(string url)
     {
         CopyText?.Invoke(url);
-        Say("Copied the link", null);
+        SayCopied("Copied the link");
     }
 
     public void CopyName(string name)
     {
         CopyText?.Invoke(name);
-        Say($"Copied \"{name}\"", null);
+        SayCopied($"Copied \"{name}\"");
     }
 
     /// <summary>Opens a web address, or a file, in the program that Windows has for it.</summary>
@@ -615,16 +644,17 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public void OpenInBrowser(string url) { if (GameLibrary.IsWebUrl(url)) OpenOutside?.Invoke(new Uri(url)); }
 
     /// <summary>The card a link stands for, when it's the page of one.</summary>
-    public ReferenceItem? CardAt(ListLink link) => link.Found is null ? Cards.FirstOrDefault(c => c.File is null && c.Url == link.Url && c.Name == link.Title) : null;
+    public ReferenceItem? CardAt(ListLink link) => link.Found is null ? Cards.Where(c => c.File is null && c.Url == link.Url && c.Name == link.Title).OrderByDescending(c => c.Id is not null).FirstOrDefault() : null;
 
     /// <summary>Changes where a card's page is, or where a name leads at a site.</summary>
-    public async Task EditAddress(ListLink link)
+    /// <param name="its">The card, when it's known; another could have the same name and address.</param>
+    public async Task EditAddress(ListLink link, ReferenceItem? its = null)
     {
         if (Dialogs is null || game is not { } of) return;
-        if (CardAt(link) is { } card)
+        if ((its ?? CardAt(link)) is { } card)
         {
             if (await Dialogs.AskText("Change the address", $"The web page of \"{card.Name}\" in Reference:", card.Url!) is not { } to || to == card.Url || game?.FolderPath != of.FolderPath) return;
-            DoWithCards(c => c.Update(card, card.Name, card.Groups.Count == 1 ? card.Groups[0] : null, card.Source, to), () => $"{card.Name} has another address now");
+            DoWithCards(c => c.Update(card, card.Title, card.Groups.Count == 1 ? card.Groups[0] : null, card.Source, to), () => $"{card.Name} has another address now");
         }
         else if (Look.Open(link) is { For: { } name } opened)
         {

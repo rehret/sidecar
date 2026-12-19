@@ -295,6 +295,55 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Assert.Equal(before, Read("game.yaml"));
     }
 
+    [Theory]
+    [InlineData("https://s.example/items/19019/dark-alloy", "Dark Alloy")]
+    [InlineData("https://s.example/search-results?query=dark%20alloy", "Search Results")]
+    [InlineData("https://s.example/rare-items/", "Rare Items")]
+    public async Task What_a_heading_tells_is_only_used_when_the_player_agrees(string at, string heading)
+    {
+        Open("entries:\n  - title: Long Bow\n");
+        dialogs.Answers.Enqueue(false);
+        dialogs.Answers.Enqueue(null);
+        await Lists.UseSearch(System.Text.Json.JsonSerializer.Serialize(new { Form = (string?)null, Text = "", At = at, Heading = heading }));
+        Assert.Empty(dialogs.Answers);
+        Assert.DoesNotContain("lookup", Read("game.yaml"));
+    }
+
+    [Fact]
+    public async Task A_number_in_the_address_is_asked_about_also_after_a_search()
+    {
+        Open("entries:\n  - title: Long Bow\n");
+        dialogs.Answers.Enqueue(false);
+        dialogs.Answers.Enqueue(null);
+        await Lists.UseSearch("""{"Form":null,"Text":"Dark Alloy","At":"https://s.example/item=19019/dark-alloy","Heading":""}""");
+        Assert.Empty(dialogs.Answers);
+        Assert.DoesNotContain("lookup", Read("game.yaml"));
+    }
+
+    [Fact]
+    public async Task Copying_leaves_the_way_back_from_the_last_change()
+    {
+        Write("lists/else.yaml", "name: Else\n");
+        Open("entries:\n  - title: Long\n  - title: Short\n");
+        dialogs.Answers.Enqueue("Else");
+        await Row("Long").MoveToListCommand.ExecuteAsync(null);
+        Row("Short").CopyNameCommand.Execute(null);
+        Lists.CopyAddress("https://a.example/");
+        Assert.True(Lists.CanUndo);
+        Assert.Contains("Else", Lists.Notice);
+    }
+
+    [Fact]
+    public async Task An_open_goal_stays_open_in_a_list_with_sections_and_what_was_left_there_does_not_count()
+    {
+        Write("lists/else.yaml", "name: Else\nentries:\n  - title: Other\n");
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: else\n    title: Other\n    working: true\n  - list: else\n    title: Long\n    done: true\n");
+        Open("entries:\n  - title: Long\n");
+        dialogs.Answers.Enqueue("Else");
+        await Row("Long").MoveToListCommand.ExecuteAsync(null);
+        Assert.Contains(Lists.Plain, p => p.Title == "Long");
+    }
+
     [Fact]
     public async Task An_address_found_by_name_can_be_typed_and_given_back()
     {
@@ -357,6 +406,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
     {
         Open("entries:\n  - title: Long Bow\n    needs: [Dark Alloy]\n");
         // The box was emptied by picking something, but the page says what it's about.
+        dialogs.Answers.Enqueue(true);
         await Lists.UseSearch("""{"Form":null,"Text":"","At":"https://shop.example/items/some_thing","Heading":"Some Thing"}""");
         Assert.Contains("url: https://shop.example/items/{some_name}", Read("game.yaml"));
         Assert.Equal("https://shop.example/items/dark_alloy", Lists.Needs.Single().Links.Single().Url);
@@ -371,6 +421,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Assert.Contains("isn't in this page's address", main.StatusMessage);
         Assert.Equal(before, Read("game.yaml"));
         dialogs.Answers.Enqueue("some thing");
+        dialogs.Answers.Enqueue(true);
         await Lists.UseSearch(Other);
         Assert.Equal("https://other.example/Dark-Alloy", Lists.Needs.Single().Links[1].Url);
         await Lists.UseSearch("""{"Form":null,"Text":"","At":"https://third.example/items/thing","Heading":"Thing"}""");

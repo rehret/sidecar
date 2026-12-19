@@ -368,7 +368,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     {
         if (item.Url is not { } url) return;
         Lists?.CopyText?.Invoke(url);
-        (Notice, undo, CanUndo) = ("Copied the link", null, false);
+        if (!CanUndo) Notice = "Copied the link";
     }
 
     /// <summary>Only what Sidecar shows itself: another file could be a program.</summary>

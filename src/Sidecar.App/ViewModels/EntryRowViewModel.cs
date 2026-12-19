@@ -114,7 +114,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
 
     [RelayCommand] private void OpenCard() => Owner.OpenCard?.Invoke(entry.Card!);
     [RelayCommand] private void OpenCardPage() { if (Owner.CardPage(entry) is { } page) Owner.Open(page); }
-    [RelayCommand] private Task EditCardPage() => Owner.CardPage(entry) is { } page ? Owner.EditAddress(page) : Task.CompletedTask;
+    [RelayCommand] private Task EditCardPage() => Owner.CardPage(entry) is { } page ? Owner.EditAddress(page, Owner.CardOf(entry)) : Task.CompletedTask;
     [RelayCommand] private void CopyName() => Owner.CopyName(Title);
     [RelayCommand] private Task MoveToList() => Owner.MoveToList(screen.List, Title);
 

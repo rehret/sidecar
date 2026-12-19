@@ -371,7 +371,7 @@ public partial class MainWindow : Window
     private void OnAppFolder(object? sender, RoutedEventArgs e)
     {
         if (ItemOf<AppButtonViewModel>(sender) is not { } app) return;
-        if (Path.GetDirectoryName(app.App.Path) is { Length: > 0 } folder && Directory.Exists(folder)) _ = Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(folder));
+        if (Path.GetDirectoryName(Environment.ExpandEnvironmentVariables(app.App.Path)) is { Length: > 0 } folder && Directory.Exists(folder)) _ = Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(folder));
         else ViewModel.StatusMessage = $"The folder of {app.Name} isn't there.";
     }
 

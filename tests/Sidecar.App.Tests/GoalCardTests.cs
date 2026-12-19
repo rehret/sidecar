@@ -81,6 +81,51 @@ public sealed class GoalCardTests : IDisposable
         await Card(card).StartCommand.ExecuteAsync(null);
     }
 
+    private EntryRowViewModel Row(string title) => Lists.OpenList!.Entries.Single(e => e.Title == title);
+
+    private void Pinned()
+    {
+        Write("lists/goals.yaml", "name: Goals\nentries:\n  - title: Boss\n    card: boss\n");
+        Write("reference.yaml", Index.Replace("\r\n", "\n").Replace("title: Boss\n", "title: Boss\n    id: boss\n"));
+        Write("game.yaml", "name: One\npages:\n  - title: Boss\n    url: https://b.example/boss\n    card: boss\n");
+        main.Reload(selectFolder: "one");
+        Lists.ShowList("goals");
+    }
+
+    [Fact]
+    public async Task A_new_address_given_on_a_goal_and_its_undo_reach_the_sidebar()
+    {
+        Pinned();
+        dialogs.Answers.Enqueue("https://b.example/boss-2");
+        await Row("Boss").EditCardPageCommand.ExecuteAsync(null);
+        Assert.Contains("url: https://b.example/boss-2", Read("game.yaml"));
+        Assert.Equal("https://b.example/boss-2", main.Pages.Single().Url.AbsoluteUri);
+        Lists.UndoCommand.Execute(null);
+        Assert.Equal("https://b.example/boss", main.Pages.Single().Url.AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task With_two_cards_alike_the_one_of_the_goal_is_changed()
+    {
+        Write("lists/goals.yaml", "name: Goals\nentries:\n  - title: Boss\n    card: boss\n");
+        Write("reference.yaml", "items:\n  - title: Boss\n    id: boss\n    url: https://b.example/boss\n  - title: Boss\n    url: https://b.example/boss\n    notes: second\n");
+        Lists.Reload(); Lists.ShowList("goals");
+        dialogs.Answers.Enqueue("https://b.example/boss-2");
+        await Row("Boss").EditCardPageCommand.ExecuteAsync(null);
+        Assert.Equal("https://b.example/boss-2", Lists.CardWith("boss")!.Url);
+    }
+
+    [Fact]
+    public async Task A_card_without_a_title_gets_none_with_its_new_address()
+    {
+        Write("lists/goals.yaml", "name: Goals\nentries:\n  - title: Boss\n    card: boss\n");
+        Write("reference.yaml", "items:\n  - url: https://b.example/boss\n    id: boss\n");
+        Lists.Reload(); Lists.ShowList("goals");
+        dialogs.Answers.Enqueue("https://c.example/boss");
+        await Row("Boss").EditCardPageCommand.ExecuteAsync(null);
+        Assert.DoesNotContain("title", Read("reference.yaml"));
+    }
+
     [Fact]
     public async Task The_address_of_a_web_page_card_can_be_changed_from_the_card_and_from_its_goal()
     {

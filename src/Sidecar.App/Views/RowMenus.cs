@@ -20,7 +20,7 @@ internal static class RowMenus
             yield return stages;
         }
         yield return Menus.Item(row.DoneText, () => row.ToggleDoneCommand.Execute(null));
-        if (!row.IsFinished && !row.IsLater) yield return Menus.Item("Put in Later", () => row.PutInLaterCommand.Execute(null));
+        if (row.IsWorking) yield return Menus.Item("Put in Later", () => row.PutInLaterCommand.Execute(null));
         yield return Menus.Item("Add link...", () => row.AddLinkCommand.Execute(null));
         yield return Menus.Item("Notes...", () => row.EditNotesCommand.Execute(null));
         yield return Menus.Item("Rename...", () => row.RenameCommand.Execute(null));

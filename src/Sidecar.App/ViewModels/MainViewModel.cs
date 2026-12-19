@@ -29,6 +29,7 @@ public sealed partial class MainViewModel : ObservableObject
         Reference.Lists = Lists;
         Lists.OpenCard = Reference.OpenCard;
         Reference.SettingsChanged += () => Reload(SelectedGame?.FolderName, launchAutostart: false);
+        Lists.SettingsChanged += () => Reload(SelectedGame?.FolderName, launchAutostart: false);
         Plays = new PlaySessions(clock);
         Home = new HomeViewModel(this, Plays, clock);
         Notes.Used += () => Used();
