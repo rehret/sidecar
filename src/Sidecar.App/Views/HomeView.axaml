@@ -119,24 +119,6 @@
         <Border Classes="warning" CornerRadius="8" Padding="14,10" IsVisible="{Binding Home.Problems, Converter={x:Static ObjectConverters.IsNotNull}}">
           <SelectableTextBlock Text="{Binding Home.Problems}" TextWrapping="Wrap" />
         </Border>
-        <Border Padding="10,2,2,2" CornerRadius="6" Background="{DynamicResource HoverBrush}" IsVisible="{Binding Home.Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <DockPanel>
-            <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding Home.ClearNoticeCommand}" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss">
-              <Path Classes="icon" Data="{StaticResource IconClose}" />
-            </Button>
-            <Button DockPanel.Dock="Right" Classes="quiet" Content="Undo" Command="{Binding Home.UndoCommand}" />
-            <TextBlock Text="{Binding Home.Notice}" TextWrapping="Wrap" VerticalAlignment="Center" />
-          </DockPanel>
-        </Border>
-        <Border Padding="10,2,2,2" CornerRadius="6" Background="{DynamicResource HoverBrush}" IsVisible="{Binding Lists.Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <DockPanel>
-            <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding Lists.ClearNoticeCommand}" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss">
-              <Path Classes="icon" Data="{StaticResource IconClose}" />
-            </Button>
-            <Button DockPanel.Dock="Right" Classes="quiet" Content="Undo" Command="{Binding Lists.UndoCommand}" IsVisible="{Binding Lists.CanUndo}" />
-            <TextBlock Text="{Binding Lists.Notice}" TextWrapping="Wrap" VerticalAlignment="Center" />
-          </DockPanel>
-        </Border>
 
         <Grid x:Name="Columns" ColumnDefinitions="1.75*,*" RowDefinitions="Auto,Auto" ColumnSpacing="24" RowSpacing="24">
           <StackPanel x:Name="GoalsPart" Spacing="24">

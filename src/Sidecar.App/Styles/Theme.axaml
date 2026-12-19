@@ -307,6 +307,13 @@
     <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
   </Style>
   <!-- A table's cells: plain text until they're typed in -->
+  <!-- On a card's picture, so it has a ground of its own -->
+  <Style Selector="Button.site"><Setter Property="Padding" Value="10,5" /><Setter Property="FontSize" Value="12" /><Setter Property="CornerRadius" Value="8" /></Style>
+  <Style Selector="Button.site:not(.accent):not(.quiet) /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StrongLineBrush}" />
+  </Style>
+  <Style Selector="Button.site:not(.accent):not(.quiet):pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource HoverBrush}" /></Style>
   <Style Selector="ProgressBar"><Setter Property="Background" Value="{DynamicResource LineBrush}" /><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /></Style>
   <Style Selector="ProgressBar.finished"><Setter Property="Foreground" Value="{DynamicResource DoneBrush}" /></Style>
   <Style Selector="TextBox.cell">

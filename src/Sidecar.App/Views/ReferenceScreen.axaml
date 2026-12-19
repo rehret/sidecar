@@ -35,6 +35,16 @@
               <MenuItem Header="Take it again" Command="{Binding TakePictureAgainCommand}" />
               <MenuItem Header="None" Command="{Binding RemovePictureCommand}" />
             </MenuItem>
+            <MenuItem Header="Tags" ItemsSource="{Binding TagChoices}">
+              <MenuItem.ItemContainerTheme>
+                <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:TagChoiceViewModel">
+                  <Setter Property="Header" Value="{Binding Name}" />
+                  <Setter Property="Command" Value="{Binding PickCommand}" />
+                  <Setter Property="ToggleType" Value="CheckBox" />
+                  <Setter Property="IsChecked" Value="{Binding IsOn, Mode=OneWay}" />
+                </ControlTheme>
+              </MenuItem.ItemContainerTheme>
+            </MenuItem>
             <MenuItem Header="{Binding EditText}" Command="{Binding EditCommand}" />
             <MenuItem Header="{Binding NotesText}" Command="{Binding EditNotesCommand}" />
             <MenuItem Header="Delete" Command="{Binding DeleteCommand}" />
@@ -62,6 +72,10 @@
                 </StackPanel>
                 <TextBlock Classes="hint" Text="{Binding Address}" MaxLines="3" TextTrimming="CharacterEllipsis" />
               </StackPanel>
+              <!-- The card itself opens its goal and notes -->
+              <Button Classes="site" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" Command="{Binding OpenWebPageCommand}" IsVisible="{Binding ShowsSiteButton}" ToolTip.Tip="{Binding Site, StringFormat='Open {0}'}" AutomationProperties.Name="Open the website">
+                <StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="icon" Data="{StaticResource IconGlobe}" /><TextBlock Text="Open" /></StackPanel>
+              </Button>
             </Panel>
           </Border>
         </DockPanel>
@@ -69,18 +83,6 @@
     </DataTemplate>
   </UserControl.Resources>
   <DockPanel Background="{DynamicResource FrameBrush}">
-    <!-- What just happened, with a way back -->
-    <Border DockPanel.Dock="Bottom" Margin="24,0,24,16" Padding="14,4,4,4" CornerRadius="8" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Center"
-            IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
-      <DockPanel>
-        <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding ClearNoticeCommand}" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss notice">
-          <Path Classes="icon" Data="{StaticResource IconClose}" />
-        </Button>
-        <Button DockPanel.Dock="Right" Classes="quiet" Content="Undo" Command="{Binding UndoCommand}" IsVisible="{Binding CanUndo}" Margin="10,0,0,0" />
-        <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" VerticalAlignment="Center" />
-      </DockPanel>
-    </Border>
-
     <Panel>
       <!-- The collection -->
       <ScrollViewer x:Name="Scroll" IsVisible="{Binding ShowsCards}">
@@ -138,6 +140,13 @@
             <ItemsControl x:Name="KindList" ItemsSource="{Binding KindChips}" ItemTemplate="{StaticResource Chip}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
           </WrapPanel>
           </DockPanel>
+          <WrapPanel IsVisible="{Binding HasTagChips}" Margin="0,0,0,-8">
+            <TextBlock Classes="hint" Text="Tags" VerticalAlignment="Center" Margin="2,0,12,8" />
+            <ItemsControl ItemsSource="{Binding TagChips}" ItemTemplate="{StaticResource Chip}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
+            <Button Classes="quiet small" Margin="-4,0,8,8" Command="{Binding RenameTagCommand}" IsVisible="{Binding CanRenameTag}" ToolTip.Tip="Rename this tag" AutomationProperties.Name="Rename tag">
+              <Path Classes="icon" Data="{StaticResource IconEdit}" />
+            </Button>
+          </WrapPanel>
           <TextBlock Classes="hint" FontSize="13" Text="Nothing here matches." IsVisible="{Binding NoMatches}" />
 
           <ItemsControl ItemsSource="{Binding Sections}">

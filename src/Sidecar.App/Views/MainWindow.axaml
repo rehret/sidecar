@@ -42,6 +42,7 @@
             <TextBlock Text="Settings" />
           </StackPanel>
         </Button>
+        <v:NoticeLine DockPanel.Dock="Bottom" DataContext="{Binding Notices}" Margin="18,8,14,0" />
         <ScrollViewer>
           <StackPanel Margin="8,0" IsVisible="{Binding HasGame}">
             <Button Classes="quiet row" Margin="0,6,0,0" Click="OnSearch" AutomationProperties.Name="Search everything">
@@ -144,6 +145,8 @@
 
     <!-- The page, under its bar -->
     <DockPanel Grid.Column="1">
+      <!-- With the sidebar closed, what just happened shows here -->
+      <Panel x:Name="NoticeBelow" DockPanel.Dock="Bottom"><v:NoticeLine DataContext="{Binding Notices}" Margin="16,8" HorizontalAlignment="Left" /></Panel>
       <Border x:Name="PageBar" ZIndex="1" DockPanel.Dock="Top" Classes="bar over-page" Padding="6,0" BorderThickness="0,0,0,1">
         <DockPanel>
           <Button x:Name="SidebarToggle" DockPanel.Dock="Left" Classes="quiet" Click="OnSidebarToggle">

@@ -32,6 +32,8 @@ public sealed partial class MainViewModel : ObservableObject
         Lists.SettingsChanged += () => Reload(SelectedGame?.FolderName, launchAutostart: false);
         Plays = new PlaySessions(clock);
         Home = new HomeViewModel(this, Plays, clock);
+        foreach (var part in new ITellsWhatHappened[] { Lists, Reference, Home }) Notices.Follow(part);
+        Lists.Changed += () => Notices.ChangedBy(Lists);
         Notes.Used += () => Used();
         Lists.Changed += () => Used();
         Reference.Used += () => Used();
@@ -72,6 +74,7 @@ public sealed partial class MainViewModel : ObservableObject
     public ReferenceViewModel Reference { get; }
     public HomeViewModel Home { get; }
     public PlaySessions Plays { get; }
+    public NoticeLineViewModel Notices { get; } = new();
 
     private IDialogs? dialogs;
     public IDialogs? Dialogs { get => dialogs; set => dialogs = Notes.Dialogs = Lists.Dialogs = Reference.Dialogs = value; }

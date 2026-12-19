@@ -44,7 +44,7 @@
         </Button>
       </StackPanel>
       <DockPanel>
-        <ItemsControl x:Name="GroupList" DockPanel.Dock="Right" ItemsSource="{Binding Groups}" VerticalAlignment="Center">
+        <ItemsControl x:Name="GroupList" DockPanel.Dock="Right" ItemsSource="{Binding Labels}" VerticalAlignment="Center">
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="x:String">

@@ -137,6 +137,7 @@ public partial class MainWindow : Window
         drawnNotesWidth = notes ? layout.NotesWidthIn(IsVisible ? ClientSize.Width : layout.Width) : 0;
         NotesColumn.Width = new GridLength(drawnNotesWidth);
         Sidebar.IsVisible = layout.SidebarOpen;
+        NoticeBelow.IsVisible = !layout.SidebarOpen;
         GameTitle.IsVisible = !layout.SidebarOpen;
         NotesSplitter.IsVisible = NotesSide.IsVisible = notes;
         // Whichever bar is rightmost leaves room for the window's own buttons.
@@ -232,6 +233,7 @@ public partial class MainWindow : Window
         if (e is { Key: Key.K, KeyModifiers: KeyModifiers.Control }) OpenSearch();
         else if (e is { Key: Key.V, KeyModifiers: KeyModifiers.Control } && ViewModel.Reference is { IsOpen: true, ShowsCards: true } && !typing) _ = ReferencePart.Paste();
         else if (e is { Key: Key.Escape, KeyModifiers: KeyModifiers.None } && ViewModel.Reference is { IsOpen: true, ShowsCards: false } && !typing) ViewModel.Reference.CloseItem();
+        else if (e is { Key: Key.Z, KeyModifiers: KeyModifiers.Control } && !typing) ViewModel.Notices.Undo();
         else return;
         e.Handled = true;
     }
@@ -263,8 +265,7 @@ public partial class MainWindow : Window
         var title = await Host.PageTitle() ?? page.Title;
         var highlighted = await Host.Highlighted();
         if (ViewModel.SelectedPage != page) return;
-        var added = await ViewModel.Reference.Add([new PasteChoice(ReferenceKind.Page, "", [], page.Current.AbsoluteUri)], LinkLabel.Short(title, ViewModel.SelectedGame?.DisplayName ?? ""), highlighted: highlighted);
-        if (added && ViewModel.Reference.Notice is { } said) ViewModel.StatusMessage = said + ".";   // its own notice is on a screen that isn't shown
+        await ViewModel.Reference.Add([new PasteChoice(ReferenceKind.Page, "", [], page.Current.AbsoluteUri)], LinkLabel.Short(title, ViewModel.SelectedGame?.DisplayName ?? ""), highlighted: highlighted);
     }
 
     private void OnCloseLinked(object? sender, RoutedEventArgs e) => ViewModel.CloseLinked();

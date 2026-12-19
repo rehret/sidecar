@@ -239,7 +239,9 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         var group = new AutoCompleteBox { Text = form.Group, ItemsSource = form.Groups, FilterMode = AutoCompleteFilterMode.Contains, MinimumPrefixLength = 0, PlaceholderText = "Optional, such as Maps or Builds", IsEnabled = form.CanGroup };
         var source = new TextBox { Text = form.Source ?? "", PlaceholderText = "Optional, a web address" };
         var kind = new ComboBox { ItemsSource = form.Choices.Select(Describe).ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var rows = new List<(string, Control)> { ("Title", title), ("Group", group) };
+        var tagsBefore = string.Join(", ", form.Tags);
+        var tags = new TextBox { Text = tagsBefore, PlaceholderText = "Optional, with commas between them" };
+        var rows = new List<(string, Control)> { ("Title", title), ("Group", group), ("Tags", TagPicker(tags, form.AllTags)) };
         // There's only something to choose when more than one thing was copied.
         if (form.Choices.Count > 1) rows.Insert(0, ("Add it as", kind));
         if (form.HasSource) rows.Add(("Came from", source));
@@ -264,12 +266,12 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         }
 
         ReferenceAnswer? result = null;
-        var message = form.Note ?? (form.Choices.Count == 1 ? Describe(form.Choices[0]) : form.Choices.Count == 0 ? form.Url is null ? "Its title, group and where it came from." : "Its title, group and address." : "What you copied can be added in more than one way.");
+        var message = form.Note ?? (form.Choices.Count == 1 ? Describe(form.Choices[0]) : form.Choices.Count == 0 ? form.Url is null ? "Its title, group, tags and where it came from." : "Its title, group, tags and address." : "What you copied can be added in more than one way.");
         var window = Build(form.Heading, message, new StackPanel { Spacing = 10, Children = { Form([.. rows]), problem } }, [(form.Choices.Count > 0 ? "Add" : "OK", true), ("Cancel", false)], ok =>
         {
             if (!ok) return;
             string? Filled(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
-            result = new ReferenceAnswer(Math.Max(0, kind.SelectedIndex), title.Text ?? "", form.CanGroup ? Filled(group.Text) : null, form.HasSource && source.IsEnabled ? Filled(source.Text) : null) { KeepsText = keeps.IsChecked == true, Url = form.Url is null ? null : url.Text?.Trim() };
+            result = new ReferenceAnswer(Math.Max(0, kind.SelectedIndex), title.Text ?? "", form.CanGroup ? Filled(group.Text) : null, form.HasSource && source.IsEnabled ? Filled(source.Text) : null) { Tags = tags.Text == tagsBefore && form.Choices.Count == 0 ? null : TagList(tags.Text), KeepsText = keeps.IsChecked == true, Url = form.Url is null ? null : url.Text?.Trim() };
         }, IsFilledIn);
         window.Opened += (_, _) => { title.Focus(); title.SelectAll(); };
         await window.ShowDialog(owner);
@@ -312,6 +314,31 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         var kind = new FilePickerFileType("Pictures, tables and text") { Patterns = [.. FilePickerFileTypes.ImageAll.Patterns ?? [], "*.csv", "*.md", "*.txt"] };
         var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = several, FileTypeFilter = [kind] });
         return files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+    }
+
+    private static List<string> TagList(string? typed) => (typed ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+    /// <summary>A box to type tags in, with the ones there are below it to switch on and off.</summary>
+    private static Control TagPicker(TextBox box, IReadOnlyList<string> all)
+    {
+        if (all.Count == 0) return box;
+        var chips = new WrapPanel { MaxWidth = 400, HorizontalAlignment = HorizontalAlignment.Left };
+        foreach (var tag in all)
+        {
+            var chip = new Button { Content = new TextBlock { Text = tag }, Margin = new Avalonia.Thickness(0, 0, 6, 6) };
+            chip.Classes.Add("chip");
+            void Mark() => chip.Classes.Set("on", TagList(box.Text).Any(t => Names.Same(t, tag)));
+            chip.Click += (_, _) =>
+            {
+                var now = TagList(box.Text);
+                if (now.RemoveAll(t => Names.Same(t, tag)) == 0) now.Add(tag);
+                box.Text = string.Join(", ", now);
+            };
+            box.TextChanged += (_, _) => Mark();
+            Mark();
+            chips.Children.Add(chip);
+        }
+        return new StackPanel { Spacing = 6, Children = { box, new ScrollViewer { MaxHeight = 110, Content = chips } } };
     }
 
     private static Control Form(params (string Label, Control Field)[] rows)

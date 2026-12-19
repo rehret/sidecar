@@ -83,8 +83,9 @@ public sealed class SearchIndex(IReadOnlyList<SearchItem> items)
                 _ => SearchKind.File,
             };
             var groups = string.Join(", ", item.Groups);
+            var tags = string.Join(", ", item.Tags);
             var site = item.File is null ? LinkLabel.Short(item.Url!, "") : "";
-            var whole = new SearchItem(game.FolderName, kind, item.Name, $"{groups} {site}", string.Join(" · ", new[] { groups, site }.Where(s => s.Length > 0))) { File = item.File, Url = item.File is null ? item.Url : null };
+            var whole = new SearchItem(game.FolderName, kind, item.Name, $"{groups} {tags} {site}", string.Join(" · ", new[] { groups, tags, site }.Where(s => s.Length > 0))) { File = item.File, Url = item.File is null ? item.Url : null };
             yield return whole;
             foreach (var line in Lines(whole, $"{item.Notes}\n{item.Text}")) yield return line with { At = null };
             if (item.File is null || item.IsMissing || kind is not (SearchKind.Table or SearchKind.Text)) continue;

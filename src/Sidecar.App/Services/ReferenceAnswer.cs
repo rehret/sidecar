@@ -8,6 +8,9 @@ public sealed record ReferenceAnswer(int Choice, string Title, string? Group, st
     /// <summary>A web page's address, when the form asked for it.</summary>
     public string? Url { get; init; }
 
+    /// <summary>All its tags, or null when they weren't changed.</summary>
+    public IReadOnlyList<string>? Tags { get; init; }
+
     /// <summary>Keeps what was highlighted.</summary>
     public bool KeepsText { get; init; } = true;
 }

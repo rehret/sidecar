@@ -14,7 +14,7 @@ namespace Sidecar.App.ViewModels;
 /// Where a game opens: what happened last time, what's next, and the goals closest to done.
 /// Everything is worked out again on each refresh; what's being typed stays, and so do rows that still hold.
 /// </summary>
-public sealed partial class HomeViewModel : ObservableObject
+public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
 {
     private const int FewEntries = 3, ManyEntries = 8, MostGoals = 4, MostLately = 6, LongAwayDays = 14;
 
@@ -27,6 +27,9 @@ public sealed partial class HomeViewModel : ObservableObject
     private string? person;
     private bool showAll;
     private Action<JournalFile>? undo;
+
+    public bool CanUndo => undo is not null;
+    public event Action<string, bool>? Said;
 
     public HomeViewModel(MainViewModel main, PlaySessions plays, Func<DateTime> clock)
     {
@@ -321,6 +324,7 @@ public sealed partial class HomeViewModel : ObservableObject
         catch (GameChangedException) { main.StatusMessage = "That entry changed outside Sidecar, so nothing was done. Open it again to see how it is now."; return false; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or YamlPatchException) { main.StatusMessage = e.Message; return false; }
         (Notice, undo) = (said, undoWith);
+        if (said.Length > 0) Said?.Invoke(said, CanUndo);
         return true;
     }
 
@@ -332,6 +336,5 @@ public sealed partial class HomeViewModel : ObservableObject
         Refresh();
     }
 
-    [RelayCommand]
-    private void ClearNotice() => (Notice, undo) = (null, null);
+    private void ClearNotice() => (undo, Notice) = (null, null);   // the notice last: it tells that the way back is gone
 }

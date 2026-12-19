@@ -36,7 +36,7 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
 
     public ReferenceItem Item { get; private set; }
     public string Name => Item.Name;
-    public IReadOnlyList<string> Groups => Item.Groups;
+    public IReadOnlyList<string> Labels => [.. Item.Groups, .. Item.Tags];
     public string? SourceSite => GameLibrary.IsWebUrl(Item.Source) ? LinkLabel.Short(Item.Source!, "") : null;
     public TableViewModel? Table { get; }
     public bool IsMissing => Item.IsMissing;
@@ -123,7 +123,7 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     [RelayCommand] private void CopyLink() => owner.CopyLink(Item);
     [RelayCommand] private void OpenFile() => owner.OpenFile(Item);
     public bool CanOpenFile => owner.CanOpenFile(Item);
-    public string EditLabel => IsPage ? "Title, group and address..." : "Title, group and source...";
+    public string EditLabel => IsPage ? "Title, group, tags and address..." : "Title, group, tags and source...";
     [RelayCommand] private Task Start() => owner.StartGoal(Item);
     [RelayCommand] private void Finish() => Goal?.ToggleDoneCommand.Execute(null);
     [RelayCommand] private void ShowInList() { if (Goal is not null) owner.Lists!.ShowList(goalScreen!.File, Goal.Title); }

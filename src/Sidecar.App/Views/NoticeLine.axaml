@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Sidecar.App.ViewModels"
+             x:Class="Sidecar.App.Views.NoticeLine"
+             x:DataType="vm:NoticeLineViewModel"
+             IsVisible="{Binding Text, Converter={x:Static ObjectConverters.IsNotNull}}">
+  <DockPanel Background="Transparent">
+    <Button DockPanel.Dock="Right" Classes="link" Content="Undo" Command="{Binding UndoCommand}" IsVisible="{Binding OffersUndo}" Margin="10,0,0,0" VerticalAlignment="Center" ToolTip.Tip="Undo (Ctrl+Z)" />
+    <TextBlock Classes="hint" Text="{Binding Text}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Text}" AutomationProperties.LiveSetting="Polite" />
+  </DockPanel>
+</UserControl>

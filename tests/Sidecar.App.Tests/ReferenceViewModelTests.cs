@@ -388,4 +388,72 @@ public sealed class ReferenceViewModelTests : IDisposable
         main.Notes.Dispose();
         main.Lists.Dispose();
     }
+
+    [Fact]
+    public async Task Tags_narrow_the_cards_together_with_the_group()
+    {
+        Write("""
+            items:
+              - title: A
+                group: Builds
+                tags: [Bow, Solo]
+                url: https://x.example/a
+              - title: B
+                group: Builds
+                tags: Bow # one is enough
+                url: https://x.example/b
+              - title: C
+                tags: [solo]
+                url: https://x.example/c
+            """);
+        var reference = await Open();
+        void Pick(string chip) => reference.TagChips.Single(c => c.Name == chip).PickCommand.Execute(null);
+        string Chips() => string.Join(",", reference.TagChips.Select(c => $"{c.Name} {c.Count}{(c.IsOn ? "*" : "")}"));
+        var solo = reference.TagChips.Last().Name;   // however it's written first
+        Assert.Equal($"Bow 2,{solo} 2", Chips());
+        Pick("Bow");
+        Assert.Equal(["B", "A"], NamesOf(reference));
+        Assert.Equal($"Bow 2*,{solo} 1", Chips());
+        Pick(solo);
+        Assert.Equal(["A"], NamesOf(reference));
+        Pick("Bow");
+        Assert.Equal(["C", "A"], NamesOf(reference));
+        reference.GroupChips.Single(c => c.Name == "Builds").PickCommand.Execute(null);
+        Assert.Equal(["A"], NamesOf(reference));
+        reference.Filter = "bow";
+        Assert.Equal(["A"], NamesOf(reference));
+    }
+
+    [Fact]
+    public async Task Tags_are_given_changed_and_renamed()
+    {
+        Write();
+        var reference = await Open();
+        ReferenceCardViewModel Card(string name) => reference.Cards.Single(c => c.Name == name);
+        string Saved() => File.ReadAllText(Path.Combine(Game("one"), "reference.yaml")).Replace("\r\n", "\n");
+        var before = Saved();
+
+        dialogs.Answers.Enqueue(new ReferenceAnswer(0, "Keys", "Loot", null) { Tags = ["Early", "Solo"] });
+        await Card("Keys").EditCommand.ExecuteAsync(null);
+        Assert.Equal(["Early", "Solo"], Card("Keys").Item.Tags);
+        Assert.Contains("# mine", Saved());
+        dialogs.Answers.Enqueue(new ReferenceAnswer(0, "Keys 2", "Loot", null));   // left as they were
+        await Card("Keys").EditCommand.ExecuteAsync(null);
+        Assert.Equal(["Early", "Solo"], dialogs.Reference!.Tags);
+        Assert.Equal(["Early", "Solo"], Card("Keys 2").Item.Tags);
+        reference.UndoCommand.Execute(null);
+
+        await Card("Ranks").TagChoices.Single(t => t.Name == "Solo").PickCommand.ExecuteAsync(null);
+        Assert.True(Card("Ranks").TagChoices.Single(t => t.Name == "Solo").IsOn);
+        reference.TagChips.Single(c => c.Name == "Solo").PickCommand.Execute(null);
+        dialogs.Answers.Enqueue("Alone");
+        await reference.RenameTagCommand.ExecuteAsync(null);
+        Assert.Equal(["Keys", "Ranks"], NamesOf(reference).Order());
+        Assert.Equal(["Early", "Alone"], Card("Keys").Item.Tags);
+        await Card("Ranks").TagChoices.Single(t => t.Name == "Alone").PickCommand.ExecuteAsync(null);
+        Assert.Equal(["Keys"], NamesOf(reference));
+        await Card("Keys").TagChoices.Single(t => t.Name == "Alone").PickCommand.ExecuteAsync(null);
+        await Card("Keys").TagChoices.Single(t => t.Name == "Early").PickCommand.ExecuteAsync(null);
+        Assert.Equal(before, Saved());   // the last tag takes its line with it
+    }
 }

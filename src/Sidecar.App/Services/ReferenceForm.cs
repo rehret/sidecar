@@ -11,6 +11,12 @@ public sealed record ReferenceForm(string Heading, IReadOnlyList<PasteChoice> Ch
     /// <summary>False for an item in several groups, which can't be changed yet.</summary>
     public bool CanGroup { get; init; } = true;
 
+    /// <summary>The tags it has, or the ones in view for a new one.</summary>
+    public IReadOnlyList<string> Tags { get; init; } = [];
+
+    /// <summary>The tags there are, to pick from.</summary>
+    public IReadOnlyList<string> AllTags { get; init; } = [];
+
     /// <summary>A web page is its own source.</summary>
     public bool HasSource { get; init; } = true;
 

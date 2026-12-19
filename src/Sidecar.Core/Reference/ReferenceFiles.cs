@@ -74,12 +74,17 @@ public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
     private static ReferenceItem ItemOf(YamlNodeInfo node)
     {
         string? Text(string key) => ListFiles.Text(node, key)?.Trim() is { Length: > 0 } text ? text : null;
-        var at = node.Kind == YamlNodeKind.Mapping ? node.FindKey("group") : -1;
-        var group = at < 0 ? null : node.Entries[at].Value;
-        var names = group is null ? [] : group.Kind == YamlNodeKind.Sequence ? group.Items.Select(i => i.Value) : [group.Value];
+        // One name or a list of them.
+        List<string> NamesIn(string key)
+        {
+            var at = node.Kind == YamlNodeKind.Mapping ? node.FindKey(key) : -1;
+            var value = at < 0 ? null : node.Entries[at].Value;
+            return Cleaned(value is null ? [] : value.Kind == YamlNodeKind.Sequence ? value.Items.Select(i => i.Value) : [value.Value]);
+        }
         return new ReferenceItem(Names.Clean(Text("title") ?? ""), Text("file"), Text("url"), Text("source"), Text("added") ?? "")
         {
-            Groups = names.Select(n => Names.Clean(n ?? "")).Where(n => n.Length > 0).DistinctBy(Names.Key).ToList(),
+            Groups = NamesIn("group"),
+            Tags = NamesIn("tags"),
             Id = Text("id"),
             Includes = ListFiles.Strings(node, "includes", "", []),
             Notes = Text("notes"),
@@ -88,31 +93,35 @@ public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
         };
     }
 
+    private static List<string> Cleaned(IEnumerable<string?> names) => names.Select(n => Names.Clean(n ?? "")).Where(n => n.Length > 0).DistinctBy(Names.Key).ToList();
+
     // ---- changing ----
 
     /// <param name="extension">With its dot.</param>
-    public (string File, IReadOnlyList<FileChange> Done) AddFile(string title, string? group, string extension, byte[] data, string? source, DateOnly day)
+    public (string File, IReadOnlyList<FileChange> Done) AddFile(string title, string? group, string extension, byte[] data, string? source, DateOnly day, IReadOnlyList<string>? tags = null)
     {
         title = RequireTitle(title);
         RequireSource(source);
         RequireFolder();
         var file = FileNames.Unused(FileNames.FromTitle(title), extension, f => File.Exists(PathOf(f)) || Load().Items.Any(i => string.Equals(i.File, f, StringComparison.OrdinalIgnoreCase)));
         var done = Change([new FileChange(PathOf(file), null, data)],
-            p => p.Append(["items"], Entry(new ReferenceItem(title, file, null, source, Day.Text(day)) { Groups = GroupsOf(group) })));
+            p => p.Append(["items"], Entry(new ReferenceItem(title, file, null, source, Day.Text(day)) { Groups = GroupsOf(group), Tags = Cleaned(tags ?? []) })));
         return (file, done);
     }
 
-    public IReadOnlyList<FileChange> AddPage(string title, string? group, string url, DateOnly day, string? text = null)
+    public IReadOnlyList<FileChange> AddPage(string title, string? group, string url, DateOnly day, string? text = null, IReadOnlyList<string>? tags = null)
     {
         if (!GameLibrary.IsWebUrl(url)) throw new ArgumentException("An address starts with http:// or https://.");
-        var item = new ReferenceItem(RequireTitle(title), null, url, null, Day.Text(day)) { Groups = GroupsOf(group), Text = Filled(text) };
+        var item = new ReferenceItem(RequireTitle(title), null, url, null, Day.Text(day)) { Groups = GroupsOf(group), Tags = Cleaned(tags ?? []), Text = Filled(text) };
         return Change([], p => p.Append(["items"], Entry(item)));
     }
 
     /// <summary>Changes an item's title, group and source. One with several groups keeps them all: this version can't show which to change.</summary>
     /// <param name="url">A web page's new address, or null to keep the one it has.</param>
-    public IReadOnlyList<FileChange> Update(ReferenceItem item, string title, string? group, string? source, string? url = null)
+    /// <param name="tags">All its tags, or null to keep the ones it has.</param>
+    public IReadOnlyList<FileChange> Update(ReferenceItem item, string title, string? group, string? source, string? url = null, IReadOnlyList<string>? tags = null)
     {
+        var wanted = tags is null ? item.Tags : Cleaned(tags);
         url = item.File is null ? url?.Trim() ?? item.Url : null;
         if (item.File is null && url != item.Url && !GameLibrary.IsWebUrl(url)) throw new ArgumentException("An address starts with http:// or https://.");
         title = RequireTitle(title);
@@ -125,10 +134,11 @@ public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
         if (source != item.Source) RequireSource(source);
         return Change([], p =>
         {
-            if (!item.IsListed) { RequireUnlisted(p, item); p.Append(["items"], Entry(item with { Title = title, Groups = groups, Source = source })); return; }
+            if (!item.IsListed) { RequireUnlisted(p, item); p.Append(["items"], Entry(item with { Title = title, Groups = groups, Tags = wanted, Source = source })); return; }
             var at = Find(p, item);
             if (title != item.Title) p.Set(["items", at, "title"], title);
             if (!groups.SequenceEqual(item.Groups)) SetOrClear(p, at, "group", groups.FirstOrDefault());
+            if (!wanted.SequenceEqual(item.Tags)) SetNames(p, at, "tags", wanted);
             if (source != item.Source) SetOrClear(p, at, "source", source);
             if (item.File is null && url != item.Url) p.Set(["items", at, "url"], url!);
         });
@@ -140,7 +150,8 @@ public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
         if (!item.IsListed) { RequireUnlisted(p, item); p.Append(["items"], Entry(wanted)); return; }
         var at = Find(p, item);
         if (wanted.Id != item.Id) SetOrClear(p, at, "id", wanted.Id);
-        if (!wanted.Includes.SequenceEqual(item.Includes)) SetIncludes(p, at, wanted.Includes);
+        if (!wanted.Tags.SequenceEqual(item.Tags)) SetNames(p, at, "tags", wanted.Tags);
+        if (!wanted.Includes.SequenceEqual(item.Includes)) SetNames(p, at, "includes", wanted.Includes);
         if (Filled(wanted.Notes) != item.Notes) SetOrClear(p, at, "notes", Filled(wanted.Notes));
         if (Filled(wanted.Text) != item.Text) SetOrClear(p, at, "text", Filled(wanted.Text));
         if (wanted.Picture != item.Picture) SetOrClear(p, at, "picture", wanted.Picture);
@@ -148,10 +159,13 @@ public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
 
     private static string? Filled(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim().Replace("\r\n", "\n");
 
-    private static void SetIncludes(YamlPatcher p, int at, IReadOnlyList<string> ids)
+    private static void SetNames(YamlPatcher p, int at, string key, IReadOnlyList<string> names)
     {
-        object[] path = ["items", at, "includes"];
-        if (ids.Count == 0) p.Remove(path); else p.Set(path, ids);
+        object[] path = ["items", at, key];
+        if (names.Count > 0) { p.Set(path, names); return; }
+        // On the line with the list dash it stays, as [].
+        try { p.Remove(path); }
+        catch (YamlPatchException) { p.Set(path, names); }
     }
 
     /// <summary>Keeps a picture someone chose for an item. The one it had goes to the Recycle Bin.</summary>
@@ -204,6 +218,18 @@ public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
         });
     }
 
+    /// <summary>The same for a tag.</summary>
+    public IReadOnlyList<FileChange> RenameTag(string from, string to)
+    {
+        to = Names.Clean(to);
+        if (to.Length == 0) throw new ArgumentException("A tag needs a name.");
+        return Change([], p =>
+        {
+            foreach (var (item, i) in Entries(p).Select((item, i) => (item, i)))
+                if (item.Tags.Any(t => Names.Same(t, from))) SetNames(p, i, "tags", Cleaned(item.Tags.Select(t => Names.Same(t, from) ? to : t)));
+        });
+    }
+
     /// <summary>Puts other contents in an item's place. Of another kind, they get a file of their own.</summary>
     public IReadOnlyList<FileChange> Replace(ReferenceItem item, string extension, byte[] data)
     {
@@ -240,7 +266,7 @@ public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
         {
             p.Remove(["items", Find(p, item)]);
             if (item.Id is { } id) foreach (var (other, i) in Entries(p).Select((other, i) => (other, i)))
-                if (other.Includes.Any(x => Same(x, id))) SetIncludes(p, i, other.Includes.Where(x => !Same(x, id)).ToList());
+                if (other.Includes.Any(x => Same(x, id))) SetNames(p, i, "includes", other.Includes.Where(x => !Same(x, id)).ToList());
         });
     }
 
@@ -348,6 +374,6 @@ public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
     }
 
     private static KeyValuePair<string, object?>[] Entry(ReferenceItem item) =>
-        [new("title", item.Title), new("group", item.Groups.Count switch { 0 => null, 1 => item.Groups[0], _ => item.Groups }), new("file", item.File), new("url", item.Url), new("source", item.Source), new("added", item.AddedText.Length > 0 ? item.AddedText : null),
+        [new("title", item.Title), new("group", item.Groups.Count switch { 0 => null, 1 => item.Groups[0], _ => item.Groups }), new("tags", item.Tags.Count > 0 ? item.Tags : null), new("file", item.File), new("url", item.Url), new("source", item.Source), new("added", item.AddedText.Length > 0 ? item.AddedText : null),
             new("id", item.Id), new("includes", item.Includes.Count > 0 ? item.Includes : null), new("notes", Filled(item.Notes)), new("text", Filled(item.Text)), new("picture", item.Picture)];
 }

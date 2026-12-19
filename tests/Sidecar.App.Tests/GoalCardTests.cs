@@ -93,6 +93,34 @@ public sealed class GoalCardTests : IDisposable
     }
 
     [Fact]
+    public void Only_the_last_change_in_the_window_can_be_undone()
+    {
+        Write("lists/goals.yaml", "name: Goals\nentries:\n  - title: Boss\n");
+        Lists.Reload();
+        Card("Ranks").DeleteCommand.Execute(null);
+        Assert.Equal(("Deleted \"Ranks\"", true), (main.Notices.Text, main.Notices.OffersUndo));
+        Assert.True(Lists.Do(e => e.SetState(Lists.Track.Lists[0], "Boss", null, true)));   // says nothing
+        main.Notices.Undo();
+        Assert.DoesNotContain("Ranks", Read("reference.yaml"));
+        Card("Keys").DeleteCommand.Execute(null);
+        main.Notices.Hide();
+        main.Notices.Undo();
+        Assert.Contains("Keys", Read("reference.yaml"));
+        Assert.Equal("Undone: Deleted \"Keys\"", main.Notices.Text);
+    }
+
+    [Fact]
+    public void A_web_page_card_that_opens_its_own_page_has_a_button_for_the_website()
+    {
+        Pinned();
+        Assert.True(Card("Boss").ShowsSiteButton);
+        Assert.False(Card("Ranks").ShowsSiteButton);   // a click opens the website already
+        Assert.False(Card("Keys").ShowsSiteButton);
+        Card("Boss").OpenWebPageCommand.Execute(null);
+        Assert.Equal("https://b.example/boss", main.SelectedPage!.Current.AbsoluteUri);
+    }
+
+    [Fact]
     public async Task A_new_address_given_on_a_goal_and_its_undo_reach_the_sidebar()
     {
         Pinned();

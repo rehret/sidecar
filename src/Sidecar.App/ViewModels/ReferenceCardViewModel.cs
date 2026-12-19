@@ -19,7 +19,7 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
 
     public string Name => Item.Name;
     /// <summary>With a goal, how far along it is; else what it is and its groups.</summary>
-    public string Detail => Standing ?? string.Join(" · ", [KindText, .. Item.Groups]);
+    public string Detail => Standing ?? string.Join(" · ", [KindText, .. Item.Groups, .. Item.Tags]);
 
     // ---- its goal ----
 
@@ -33,7 +33,7 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
     public bool HasGoal { get; private set; }
     public bool HasSource => !IsPage && Item.Source is not null;
     public bool CanOpenFile => owner.CanOpenFile(Item);
-    public string EditText => IsPage ? "Title, group and address..." : "Title, group and source...";
+    public string EditText => IsPage ? "Title, group, tags and address..." : "Title, group, tags and source...";
     public string NotesText => Item.Notes is null ? "Add notes..." : "Edit notes...";
 
     private void ReadGoal()
@@ -81,6 +81,8 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
     public bool ShowsText => Text is not null && Picture is null;
     public bool ShowsQuote => Text is not null && Picture is not null;
     public bool ShowsAddress => IsPage && Picture is null && Text is null;
+    /// <summary>A click on the card opens its own page, so the website gets a button.</summary>
+    public bool ShowsSiteButton => IsPage && owner.HasMore(Item);
     public string? Site => IsPage ? LinkLabel.Short(Item.Url!, "") : null;
     public string? Address => IsPage ? Item.Url : null;
 
@@ -98,8 +100,11 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
         OnPropertyChanged(string.Empty);
     }
 
-    /// <summary>Whether its title, group, address or contents hold every typed word.</summary>
-    public bool Matches(IReadOnlyList<string> words) => words.All(w => In(w, Name) || Item.Groups.Any(g => In(w, g)) || In(w, Item.Url) || In(w, Item.Notes) || In(w, Item.Text) || In(w, Preview?.Text)
+    /// <summary>Every tag there is, to switch on or off for this card.</summary>
+    public IReadOnlyList<TagChoiceViewModel> TagChoices => owner.TagChoicesFor(Item);
+
+    /// <summary>Whether its title, group, tags, address or contents hold every typed word.</summary>
+    public bool Matches(IReadOnlyList<string> words) => words.All(w => In(w, Name) || Item.Groups.Concat(Item.Tags).Any(g => In(w, g)) || In(w, Item.Url) || In(w, Item.Notes) || In(w, Item.Text) || In(w, Preview?.Text)
         || Preview?.Table is { } t && (t.Headings.Any(c => In(w, c)) || t.Rows.Any(r => r.Any(c => In(w, c)))));
 
     private static bool In(string word, string? text) => text is not null && SearchIndex.PlaceOf(word, text) >= 0;

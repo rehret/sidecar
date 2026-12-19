@@ -171,9 +171,9 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     // ---- changing, deleting, and the sidebar ----
 
     /// <summary>Changes a card. A new address goes for its place in the sidebar too, and for a link to the same page that its goals have.</summary>
-    public IReadOnlyList<FileChange> Update(ReferenceItem card, string title, string? group, string? source, string? url) => GameFiles.Change(game, () =>
+    public IReadOnlyList<FileChange> Update(ReferenceItem card, string title, string? group, string? source, string? url, IReadOnlyList<string>? tags = null) => GameFiles.Change(game, () =>
     {
-        files.Update(card, title, group, source, url);
+        files.Update(card, title, group, source, url, tags);
         if (card is not { Id: { } id, File: null, Url: { } old } || url?.Trim() is not { } now || now == old) return;
         var pages = GameLibrary.LoadGame(game).Config?.Pages ?? [];
         for (var i = 0; i < pages.Count; i++)

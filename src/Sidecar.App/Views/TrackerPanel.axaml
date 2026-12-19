@@ -66,17 +66,6 @@
     <Border DockPanel.Dock="Top" Classes="warning" Padding="16,8" IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}">
       <SelectableTextBlock Text="{Binding Problem}" TextWrapping="Wrap" />
     </Border>
-    <!-- What just happened, with a way back -->
-    <Border DockPanel.Dock="Top" Margin="10,0,10,6" Padding="10,2,2,2" CornerRadius="6" Background="{DynamicResource HoverBrush}"
-            IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
-      <DockPanel>
-        <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding ClearNoticeCommand}" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss">
-          <Path Classes="icon" Data="{StaticResource IconClose}" />
-        </Button>
-        <Button DockPanel.Dock="Right" Classes="quiet" Content="Undo" Command="{Binding UndoCommand}" IsVisible="{Binding CanUndo}" />
-        <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" VerticalAlignment="Center" />
-      </DockPanel>
-    </Border>
     <Border DockPanel.Dock="Bottom" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}" Padding="10,2,10,8">
       <Panel>
         <Button Classes="quiet row" Command="{Binding StartNeedCommand}" IsVisible="{Binding CanAddNeed}">

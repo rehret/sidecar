@@ -13,6 +13,9 @@ public sealed record ReferenceItem(string Title, string? File, string? Url = nul
     /// <summary>At most one for now; more are read, so a later version can offer them.</summary>
     public IReadOnlyList<string> Groups { get; init; } = [];
 
+    /// <summary>What narrows the cards further than their group does. Any number, in the order they were given.</summary>
+    public IReadOnlyList<string> Tags { get; init; } = [];
+
     /// <summary>What other things refer to it by. Only there once something does, and never changed after.</summary>
     public string? Id { get; init; }
 
@@ -54,7 +57,7 @@ public sealed record ReferenceItem(string Title, string? File, string? Url = nul
     /// <summary>Says the same in the index. Whether its file is there now doesn't matter.</summary>
     public bool IsSameEntry(ReferenceItem other) =>
         (Title, File, Url, Source, AddedText, IsListed) == (other.Title, other.File, other.Url, other.Source, other.AddedText, other.IsListed)
-        && (Id, Notes, Text, Picture) == (other.Id, other.Notes, other.Text, other.Picture) && Groups.SequenceEqual(other.Groups) && Includes.SequenceEqual(other.Includes);
+        && (Id, Notes, Text, Picture) == (other.Id, other.Notes, other.Text, other.Picture) && Groups.SequenceEqual(other.Groups) && Tags.SequenceEqual(other.Tags) && Includes.SequenceEqual(other.Includes);
 
     public bool Equals(ReferenceItem? other) => other is not null && IsSameEntry(other) && IsMissing == other.IsMissing;
     public override int GetHashCode() => HashCode.Combine(Title, File, Url);

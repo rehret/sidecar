@@ -16,7 +16,7 @@ namespace Sidecar.App.ViewModels;
 /// The game's lists: the sidebar section, the panel with what's still needed, and the list that's open.
 /// Every change is written right away, then everything is read again and the rows are updated in place.
 /// </summary>
-public sealed partial class ListsViewModel(Action<string> report, Action<OpenedLink> openLink, IRecycleBin recycleBin, Func<DateTime> clock) : ObservableObject, IDisposable
+public sealed partial class ListsViewModel(Action<string> report, Action<OpenedLink> openLink, IRecycleBin recycleBin, Func<DateTime> clock) : ObservableObject, ITellsWhatHappened, IDisposable
 {
     private readonly Dictionary<string, EntryId> focusOf = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> chosen = new(StringComparer.OrdinalIgnoreCase);
@@ -629,15 +629,21 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         Form = new NeedFormViewModel(this, entries, entries.FirstOrDefault(e => e.Id == first), () => Form = null);
     }
 
-    // ---- the strip that says what just happened ----
+    // ---- saying what just happened ----
 
-    private void Say(string text, Action<ListEditor>? undoWith) => (Notice, undo, CanUndo, undoing) = (text, undoWith, undoWith is not null, []);
+    public event Action<string, bool>? Said;
+
+    private void Say(string text, Action<ListEditor>? undoWith)
+    {
+        (Notice, undo, CanUndo, undoing) = (text, undoWith, undoWith is not null, []);
+        Said?.Invoke(text, CanUndo);
+    }
 
     /// <summary>What the Undo on offer puts back.</summary>
     private IReadOnlyList<FileChange> undoing = [];
 
     /// <summary>Copying changes nothing, so a way back that's on offer stays.</summary>
-    private void SayCopied(string text) { if (!CanUndo) Say(text, null); }
+    private void SayCopied(string text) { if (CanUndo) Said?.Invoke(text, false); else Say(text, null); }
 
     [RelayCommand]
     private void Undo()
@@ -647,8 +653,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         if (Do(back)) TellSettings(done);
     }
 
-    [RelayCommand]
-    private void ClearNotice() => (Notice, undo, CanUndo) = (null, null, false);
+    private void ClearNotice() => (undo, CanUndo, Notice) = (null, false, null);
 
     // ---- lists and pages ----
 

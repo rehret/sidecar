@@ -18,13 +18,14 @@ namespace Sidecar.App.ViewModels;
 /// Every change is written right away, then everything is read again and the cards are updated in place.
 /// </summary>
 /// <param name="here">The web page open in Sidecar, which is likely where something copied came from.</param>
-public sealed partial class ReferenceViewModel(Action<string> report, Action<ListLink> openLink, Func<ListLink?> here, IRecycleBin recycleBin, Func<DateTime> clock) : ObservableObject
+public sealed partial class ReferenceViewModel(Action<string> report, Action<ListLink> openLink, Func<ListLink?> here, IRecycleBin recycleBin, Func<DateTime> clock) : ObservableObject, ITellsWhatHappened
 {
     private readonly Dictionary<string, (DateTime Changed, long Size, FilePreview Preview)> previews = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<ReferenceCardViewModel> all = [];
     private GameEntry? game;
     private string? group;   // the one picked: null is all of them, "" is no group
     private ReferenceKind? kind;
+    private readonly List<string> tags = [];   // the ones picked: a card has to have them all
     private string? lastGroup;
     private IReadOnlyList<FileChange>? undo;
     private int round;
@@ -36,6 +37,8 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
     /// <summary>The game's own settings were changed, such as what's in the sidebar.</summary>
     public event Action? SettingsChanged;
+
+    public event Action<string, bool>? Said;
 
     /// <summary>Something was opened or changed here.</summary>
     public event Action? Used;
@@ -63,6 +66,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
     public ObservableCollection<FilterChipViewModel> GroupChips { get; } = [];
     public ObservableCollection<FilterChipViewModel> KindChips { get; } = [];
+    public ObservableCollection<FilterChipViewModel> TagChips { get; } = [];
 
     /// <summary>The collection, or an item of it, is in the center of the window.</summary>
     [ObservableProperty] private bool isOpen;
@@ -79,10 +83,14 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     public bool HasItems => all.Count > 0;
     public bool NoMatches => HasItems && Cards.Count == 0;
     public bool HasChips => GroupChips.Count + KindChips.Count > 0;
+    public bool HasTagChips => TagChips.Count > 0;
+    public bool CanRenameTag => tags.Count == 1;
     public bool CanRenameGroup => !string.IsNullOrEmpty(group);
     public string FilterHint => $"Find in {all.Count} {(all.Count == 1 ? "thing" : "things")}, also inside tables and text";
     public IReadOnlyList<string> Unlisted => all.Where(c => !c.Item.IsListed).Select(c => c.Item.File!).ToList();
     private List<string> Groups => all.SelectMany(c => c.Item.Groups).DistinctBy(Names.Key).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+
+    private List<string> Tags => all.SelectMany(c => c.Item.Tags).DistinctBy(Names.Key).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
 
     private ReferenceFiles? Files => game is null ? null : new ReferenceFiles(game.FolderPath, recycleBin);
 
@@ -100,6 +108,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
             all.Clear();
             previews.Clear();
             (group, kind, lastGroup) = (null, null, null);
+            tags.Clear();
             Filter = "";
             openedUp.Clear();
         }
@@ -229,8 +238,11 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         if (group is not null && !all.Any(c => InGroup(c, group))) group = null;
         if (kind is not null && all.All(c => c.Item.Kind != kind)) kind = null;
 
+        bool Fits(ReferenceCardViewModel c) => InGroup(c, group) && (kind is null || c.Item.Kind == kind);
+        tags.RemoveAll(t => !all.Any(c => Fits(c) && HasTag(c, t)));
+
         var words = SearchIndex.WordsIn(Filter ?? "");
-        Rows.Sync(Cards, all.Where(c => InGroup(c, group) && (kind is null || c.Item.Kind == kind) && c.Matches(words)).ToList(), ReferenceEquals, c => c, (_, _) => { });
+        Rows.Sync(Cards, all.Where(c => Fits(c) && tags.All(t => HasTag(c, t)) && c.Matches(words)).ToList(), ReferenceEquals, c => c, (_, _) => { });
 
         ShowSections(words.Count > 0);
 
@@ -246,7 +258,11 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
         var kinds = all.Select(c => c.Item.Kind).Distinct().Order().ToList();
         Rows.Keep(KindChips, kinds.Count < 2 ? [] : kinds.Select(k => new FilterChipViewModel(NameOf(k), null, kind == k, () => Pick(group, kind == k ? null : k))).ToList(), c => c.Shows);
-        foreach (var name in new[] { nameof(CountText), nameof(IsReadable), nameof(IsEmpty), nameof(HasItems), nameof(NoMatches), nameof(HasChips), nameof(CanRenameGroup), nameof(FilterHint), nameof(ByText) }) OnPropertyChanged(name);
+        // Only tags that leave something to see, counted as they'd narrow what's in view.
+        var inView = all.Where(c => Fits(c) && tags.All(t => HasTag(c, t))).ToList();
+        Rows.Keep(TagChips, Tags.Select(t => (Tag: t, IsOn: tags.Any(p => Names.Same(p, t)), Count: inView.Count(c => HasTag(c, t)))).Where(t => t.IsOn || t.Count > 0)
+            .Select(t => new FilterChipViewModel(t.Tag, t.Count, t.IsOn, () => PickTag(t.Tag))).ToList(), c => c.Shows);
+        foreach (var name in new[] { nameof(HasTagChips), nameof(CanRenameTag), nameof(CountText), nameof(IsReadable), nameof(IsEmpty), nameof(HasItems), nameof(NoMatches), nameof(HasChips), nameof(CanRenameGroup), nameof(FilterHint), nameof(ByText) }) OnPropertyChanged(name);
     }
 
     /// <param name="whole">Shows every card, however many a section has.</param>
@@ -270,6 +286,14 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
     private static bool InGroup(ReferenceCardViewModel card, string? group) =>
         group is null || (group.Length == 0 ? card.Item.Groups.Count == 0 : card.Item.Groups.Any(g => Names.Same(g, group)));
+
+    private static bool HasTag(ReferenceCardViewModel card, string tag) => card.Item.Tags.Any(t => Names.Same(t, tag));
+
+    private void PickTag(string tag)
+    {
+        if (tags.RemoveAll(t => Names.Same(t, tag)) == 0) tags.Add(tag);
+        ShowCards();
+    }
 
     private static string NameOf(ReferenceKind kind) => kind switch
     {
@@ -318,7 +342,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     }
 
     /// <summary>More to a web page card than its address, so it opens its own page rather than the website.</summary>
-    private bool HasMore(ReferenceItem item) => item.Notes is not null || item.Text is not null || item.Includes.Count > 0 || Lists?.Track.GoalOf(item.Id) is not null;
+    internal bool HasMore(ReferenceItem item) => item.Notes is not null || item.Text is not null || item.Includes.Count > 0 || Lists?.Track.GoalOf(item.Id) is not null;
 
     /// <summary>Opens a web page card's website, at the text that was highlighted on it.</summary>
     public void OpenWebPage(ReferenceItem item) => openLink(new ListLink(item.Name, item.Text is { } text ? TextFragment.For(item.Url!, text) : item.Url!));
@@ -368,7 +392,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     {
         if (item.Url is not { } url) return;
         Lists?.CopyText?.Invoke(url);
-        if (!CanUndo) Notice = "Copied the link";
+        Said?.Invoke("Copied the link", false);
     }
 
     /// <summary>Only what Sidecar shows itself: another file could be a program.</summary>
@@ -391,7 +415,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
             var done = change(files);
             said = orSaid?.Invoke() ?? said;
             settings = done.Concat(undoing).Any(c => Path.GetFileName(c.Path).Equals("game.yaml", StringComparison.OrdinalIgnoreCase));
-            (Notice, undo, CanUndo) = said is null ? (null, null, false) : (said, done, true);
+            if (said is null) ClearNotice(); else (undo, CanUndo, Notice) = (done, true, said);
             worked = true;
         }
         catch (GameChangedException) { report("That changed outside Sidecar, so nothing was done. It's been read again; try again."); }
@@ -401,6 +425,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         else if (Lists is { } lists) lists.Reload();
         else Reload();
         if (worked) Used?.Invoke();
+        if (worked && said is not null) Said?.Invoke(said, true);
         return worked;
     }
 
@@ -485,8 +510,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         undoing = [];
     }
 
-    [RelayCommand]
-    private void ClearNotice() => (Notice, undo, CanUndo) = (null, null, false);
+    private void ClearNotice() => (undo, CanUndo, Notice) = (null, false, null);
 
     /// <summary>Asks what to call it, then adds what was copied or picked. False when it was called off or didn't work.</summary>
     public async Task<bool> Add(IReadOnlyList<PasteChoice> choices, string? title = null, bool fromHere = true, string? highlighted = null)
@@ -502,18 +526,19 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
             if (where == 0) return Do(f => f.Set(known.Item, known.Item with { Notes = known.Item.Notes is { } notes ? $"{notes}\n\n{highlighted.Trim()}" : highlighted }), $"Added the text to the notes of \"{known.Name}\"");
         }
         var form = new ReferenceForm("Add to reference", choices, title ?? choices[0].Suggestion ?? page?.Label ?? "", GroupToOffer(), page?.Url, Groups,
-            known is null ? null : $"This page is already here, as \"{known.Name}\". You can add it again.") { HasSource = choices.Any(c => c.Url is null), Highlighted = highlighted };
+            known is null ? null : $"This page is already here, as \"{known.Name}\". You can add it again.") { HasSource = choices.Any(c => c.Url is null), Highlighted = highlighted, Tags = [.. tags], AllTags = Tags };
         if (await Dialogs.EditReference(form) is not { } answer || game?.FolderPath != to.FolderPath) return false;
 
         var choice = choices[answer.Choice];
         if (!CanKeep(choice)) return false;
         var today = DateOnly.FromDateTime(clock());
-        if (!Do(f => choice.Url is { } address ? f.AddPage(answer.Title, answer.Group, address, today, answer.KeepsText ? highlighted : null) : f.AddFile(answer.Title, answer.Group, choice.Extension, choice.Data, answer.Source, today).Done,
+        if (!Do(f => choice.Url is { } address ? f.AddPage(answer.Title, answer.Group, address, today, answer.KeepsText ? highlighted : null, answer.Tags) : f.AddFile(answer.Title, answer.Group, choice.Extension, choice.Data, answer.Source, today, answer.Tags).Done,
             $"Added \"{Names.Clean(answer.Title)}\"")) return false;
         lastGroup = answer.Group ?? "";
         // What was just added should be in view.
         if (Cards.Count > 0 && ReferenceEquals(Cards[0], all[0])) return true;
         (group, kind) = (null, null);
+        tags.Clear();
         Filter = "";
         ShowCards();
         return true;
@@ -573,11 +598,11 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     public async Task Edit(ReferenceItem item)
     {
         if (Dialogs is null || game is not { } of) return;
-        var form = new ReferenceForm("Edit", [], item.Name, string.Join(", ", item.Groups), item.Source, Groups) { CanGroup = item.Groups.Count < 2, HasSource = item.File is not null, Url = item.File is null ? item.Url : null };
+        var form = new ReferenceForm("Edit", [], item.Name, string.Join(", ", item.Groups), item.Source, Groups) { CanGroup = item.Groups.Count < 2, HasSource = item.File is not null, Url = item.File is null ? item.Url : null, Tags = item.Tags, AllTags = Tags };
         if (await Dialogs.EditReference(form) is not { } answer || game?.FolderPath != of.FolderPath) return;
         var source = item.File is null ? item.Source : answer.Source;
-        if (Lists?.PlaythroughFolder is null) Do(f => f.Update(item, answer.Title, answer.Group, source, answer.Url), $"Changed \"{Names.Clean(answer.Title)}\"");
-        else DoCards(c => c.Update(item, answer.Title, answer.Group, source, answer.Url), () => $"Changed \"{Names.Clean(answer.Title)}\"");
+        if (Lists?.PlaythroughFolder is null) Do(f => f.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags), $"Changed \"{Names.Clean(answer.Title)}\"");
+        else DoCards(c => c.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags), () => $"Changed \"{Names.Clean(answer.Title)}\"");
     }
 
     public void Delete(ReferenceItem item)
@@ -614,6 +639,36 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     }
 
     internal bool Save(string file, byte[] before, byte[] after) => Do(f => f.Save(file, before, after), $"Changed \"{CardFor(file)?.Name ?? file}\"");
+
+    // ---- tags ----
+
+    internal IReadOnlyList<TagChoiceViewModel> TagChoicesFor(ReferenceItem item) =>
+    [
+        .. Tags.Select(tag => new TagChoiceViewModel(tag, item.Tags.Any(t => Names.Same(t, tag)), () => { SwitchTag(item, tag); return Task.CompletedTask; })),
+        new TagChoiceViewModel("New tag...", false, () => NewTag(item)),
+    ];
+
+    private void SwitchTag(ReferenceItem item, string tag)
+    {
+        var had = item.Tags.Any(t => Names.Same(t, tag));
+        Do(f => f.Set(item, item with { Tags = had ? item.Tags.Where(t => !Names.Same(t, tag)).ToList() : [.. item.Tags, tag] }), had ? $"Took the tag {tag} off \"{item.Name}\"" : $"Tagged \"{item.Name}\" {tag}");
+    }
+
+    private async Task NewTag(ReferenceItem item)
+    {
+        if (Dialogs is null || game is not { } of || await Dialogs.AskText("New tag", $"A tag for \"{item.Name}\":") is not { } typed || game?.FolderPath != of.FolderPath) return;
+        if (Names.Clean(typed) is { Length: > 0 } tag && !item.Tags.Any(t => Names.Same(t, tag))) SwitchTag(item, Tags.FirstOrDefault(t => Names.Same(t, tag)) ?? tag);
+    }
+
+    [RelayCommand]
+    private async Task RenameTag()
+    {
+        if (tags is not [var from] || Dialogs is null) return;
+        if (await Dialogs.AskText("Rename tag", "New name:", from) is not { } to || to == from) return;
+        if (!Do(f => f.RenameTag(from, to), $"Renamed {from} to {Names.Clean(to)}")) return;
+        tags.Clear();
+        PickTag(Names.Clean(to));
+    }
 
     [RelayCommand]
     private async Task RenameGroup()
