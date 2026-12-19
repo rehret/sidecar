@@ -110,8 +110,11 @@ public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
     }
 
     /// <summary>Changes an item's title, group and source. One with several groups keeps them all: this version can't show which to change.</summary>
-    public IReadOnlyList<FileChange> Update(ReferenceItem item, string title, string? group, string? source)
+    /// <param name="url">A web page's new address, or null to keep the one it has.</param>
+    public IReadOnlyList<FileChange> Update(ReferenceItem item, string title, string? group, string? source, string? url = null)
     {
+        url = item.File is null ? url?.Trim() ?? item.Url : null;
+        if (item.File is null && url != item.Url && !GameLibrary.IsWebUrl(url)) throw new ArgumentException("An address starts with http:// or https://.");
         title = RequireTitle(title);
         var groups = GroupsOf(group);
         if (item.Groups.Count > 1)
@@ -127,6 +130,7 @@ public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
             if (title != item.Title) p.Set(["items", at, "title"], title);
             if (!groups.SequenceEqual(item.Groups)) SetOrClear(p, at, "group", groups.FirstOrDefault());
             if (source != item.Source) SetOrClear(p, at, "source", source);
+            if (item.File is null && url != item.Url) p.Set(["items", at, "url"], url!);
         });
     }
 

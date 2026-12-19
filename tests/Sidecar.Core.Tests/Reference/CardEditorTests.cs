@@ -72,6 +72,24 @@ public sealed class CardEditorTests : IDisposable
     }
 
     [Fact]
+    public void A_new_address_for_a_card_reaches_the_sidebar_and_its_goal()
+    {
+        Cards.Start(Card("Night route"), "Night", null, null, "Goals");
+        Lists.AddLink(List(), "Night", null, new ListLink("Mine", "https://x.example/night"));
+        Lists.AddLink(List(), "Night", null, new ListLink("Else", "https://x.example/else"));
+        Cards.Pin(Card("Night route"));
+        var before = All();
+        var done = Cards.Update(Card("Night route"), "Night route", "Routes", null, " https://x.example/night-2 ");
+        Assert.Equal(("https://x.example/night-2", "Routes"), (Card("Night route").Url, Card("Night route").Groups.Single()));
+        Assert.Contains("url: https://x.example/night-2", Read("game.yaml"));
+        Assert.Equal([new ListLink("Mine", "https://x.example/night-2"), new ListLink("Else", "https://x.example/else")], List().Entries[0].Links);
+        Files.Undo(done);
+        Assert.Equal(before.Values, All().Values);
+        Assert.Throws<ArgumentException>(() => Cards.Update(Card("Night route"), "Night route", null, null, "nowhere"));
+        Assert.Equal(before.Values, All().Values);
+    }
+
+    [Fact]
     public void An_id_that_is_still_mentioned_is_not_given_to_another_card()
     {
         Write("lists/goals.yaml", "entries:\n  - title: Old\n    card: keys\n");

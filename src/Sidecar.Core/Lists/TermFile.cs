@@ -42,6 +42,8 @@ public sealed class TermFile(string game)
         if (File.Exists(PathOf)) Edit(p => { while (Find(p, name) is var at and >= 0) p.Remove(["terms", at]); });
     }
 
+    public void Forget(Term term) => Edit(p => { while (Find(p, term) is var at and >= 0) p.Remove(["terms", at]); });
+
     /// <summary>Follows a need that got another name. A page the new name has already stays.</summary>
     public void Rename(string from, string to)
     {

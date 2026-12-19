@@ -181,6 +181,45 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         }
     });
 
+    /// <summary>Moves an entry to the end of another list, as it's written, with where it stands in every playthrough.</summary>
+    public void MoveEntryTo(GameList list, string title, GameList to) => Whole(() =>
+    {
+        if (string.Equals(list.Path, to.Path, StringComparison.OrdinalIgnoreCase)) return;
+        if (!File.Exists(list.Path) || !File.Exists(to.Path)) throw new GameChangedException();
+        (list, to) = (ListFiles.LoadList(list.Path, list.Shared), ListFiles.LoadList(to.Path, to.Shared));
+        if (new[] { list, to }.FirstOrDefault(l => !l.Readable) is { } broken) throw new IOException($"{broken.Problems[0]} Fix that first; nothing was changed.");
+        var entry = list.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) ?? throw new GameChangedException();
+        if (to.Entries.Any(e => Names.Same(e.Title, title))) throw new ArgumentException($"\"{to.Name}\" already has an entry called \"{entry.Title}\".");
+        if (entry.Includes.Count > 0 || list.Entries.Any(e => e.Includes.Any(t => Names.Same(t, title))))
+            throw new ArgumentException($"\"{entry.Title}\" is together with another goal in \"{list.Name}\", and goals only include others in their own list. Take it out of what's included first, or give both a card in Reference.");
+        var (users, there) = (UsersOf(list), UsersOf(to));
+        if (users.Any(u => !there.Contains(u, StringComparer.OrdinalIgnoreCase))) throw new ArgumentException($"Not every playthrough that uses \"{list.Name}\" uses \"{to.Name}\" too, so the others would lose \"{entry.Title}\".");
+        RequireReadable(users);
+        (IReadOnlyList<string>, int) taken = default;
+        Edit(list, p => taken = p.Take(["entries", Entry(p, title)]));
+        Edit(to, p => p.Put(["entries"], taken));
+        foreach (var user in users)
+        {
+            var progress = ListFiles.LoadProgress(game, user);
+            var (from, into) = (new Tracker([list], progress), new Tracker([to], progress));
+            if (from.ProgressOf(list, entry) is { } was)
+            {
+                var finished = from.IsFinished(list, entry);
+                PutState(user, was with
+                {
+                    List = to.File, Title = entry.Title,
+                    Done = finished && to.Stages.Count == 0,
+                    Stage = to.Stages.Count == 0 ? null : finished ? to.Stages[^1] : was.Stage is { } stage && to.Stages.SkipLast(1).Any(s => Names.Same(s, stage)) ? stage : null,
+                    // Said in a list where nothing was started, it would put everything else there in Later.
+                    Working = into.HasSections(to) ? was.Working : null,
+                });
+            }
+            foreach (var part in PartsOf(progress, list.File, title)) SetHave(user, part with { List = to.File }, progress.Of(part), progress.DateOf(part));
+            ForgetEntry(user, list.File, title);
+            if (from.HasSections(list)) KeepSections(user, list, title);
+        }
+    });
+
     /// <summary>After the last thing that said a list has sections was forgotten, has another entry say it: the rest stay in Later.</summary>
     /// <param name="gone">An entry that isn't in the list anymore.</param>
     private void KeepSections(string user, GameList list, string gone)

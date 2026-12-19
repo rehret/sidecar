@@ -67,6 +67,47 @@ public sealed class GoalTests : IDisposable
     private static NeedRef Part(string goal, string name = "Blueprint") => new(name, "ships", goal);
 
     [Fact]
+    public void A_goal_moves_to_another_list_as_written_with_where_it_stands()
+    {
+        Write("lists/a.yaml", "name: A\nstages: [Plan, Build, Use]\nentries:\n  # why\n  - title: Bow\n    needs:\n      - name: Grip\n        part: true\n  - title: Other\n");
+        Write("lists/b.yaml", "name: B\nentries:\n  - title: There\n");
+        GameList A() => ListFiles.Lists(dir.Path, "main").Single(l => l.File == "a");
+        GameList B() => ListFiles.Lists(dir.Path, "main").Single(l => l.File == "b");
+        Editor().Start([(A(), "Bow")]);
+        Editor().SetHave(new NeedRef("Grip", "a", "Bow"), 1);
+        Editor().MoveEntryTo(A(), "Bow", B());
+        Assert.Equal("name: B\nentries:\n  - title: There\n  # why\n  - title: Bow\n    needs:\n      - name: Grip\n        part: true\n", Read("lists/b.yaml"));
+        var track = Track();
+        Assert.Equal(1, track.Have(new NeedRef("Grip", "b", "Bow")));
+        Assert.Equal(0, track.Have(new NeedRef("Grip", "a", "Bow")));
+        Assert.False(track.HasSections(B()));                                  // or "There" would be in Later
+        Assert.Equal(GoalPlace.Later, track.PlaceOf(A(), A().Entries[0]));     // and "Other" stays there
+        // Finished stays finished, whatever the stages.
+        Editor().Finish(B(), "Bow");
+        Editor().MoveEntryTo(B(), "Bow", A());
+        Assert.True(Track().IsFinished(A(), A().Entries[1]));
+        var before = (Read("lists/a.yaml"), Read("lists/b.yaml"), Read("playthroughs/main/progress.yaml"));
+        Write("lists/b.yaml", "name: B\nentries:\n  - title: bow\n");
+        Assert.Throws<ArgumentException>(() => Editor().MoveEntryTo(A(), "Bow", B()));
+        Assert.Throws<ArgumentException>(() => Editor().MoveEntryTo(ListFiles.Lists(dir.Path, "main").Single(l => l.File == "ships"), "Scout", A()));   // Fleet includes it
+        Assert.Equal((before.Item1, before.Item3), (Read("lists/a.yaml"), Read("playthroughs/main/progress.yaml")));
+        Assert.Equal(Ships.Replace("\r\n", "\n"), Read("lists/ships.yaml"));
+    }
+
+    [Fact]
+    public void A_goal_does_not_move_where_another_playthrough_would_lose_it()
+    {
+        Write("lists/a.yaml", "name: A\nentries:\n  - title: Bow\n");
+        Write("playthroughs/second/progress.yaml", "name: Second\n");
+        Write("playthroughs/main/lists/own.yaml", "name: Own\nentries:\n  - title: Mine\n");
+        GameList Of(string file) => ListFiles.Lists(dir.Path, "main").Single(l => l.File == file);
+        Assert.Throws<ArgumentException>(() => Editor().MoveEntryTo(Of("a"), "Bow", Of("own")));
+        Editor().MoveEntryTo(Of("own"), "Mine", Of("a"));
+        Assert.Equal(["Bow", "Mine"], Of("a").Entries.Select(e => e.Title));
+        Assert.Empty(Of("own").Entries);
+    }
+
+    [Fact]
     public void A_part_counts_for_its_goal_alone()
     {
         Editor().SetHave(Part("Scout"), 1);

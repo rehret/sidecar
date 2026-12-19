@@ -168,7 +168,20 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
         if (bigger.Entry is { } entry && smaller.Entry is { } part && entry.Includes.Any(t => Names.Same(t, part.Title))) lists.Exclude(bigger.List!, entry.Title, part.Title);
     });
 
-    // ---- deleting, and the sidebar ----
+    // ---- changing, deleting, and the sidebar ----
+
+    /// <summary>Changes a card. A new address goes for its place in the sidebar too, and for a link to the same page that its goals have.</summary>
+    public IReadOnlyList<FileChange> Update(ReferenceItem card, string title, string? group, string? source, string? url) => GameFiles.Change(game, () =>
+    {
+        files.Update(card, title, group, source, url);
+        if (card is not { Id: { } id, File: null, Url: { } old } || url?.Trim() is not { } now || now == old) return;
+        var pages = GameLibrary.LoadGame(game).Config?.Pages ?? [];
+        for (var i = 0; i < pages.Count; i++)
+            if (Same(pages[i].Card, id) && pages[i].Url == old) Sidebar.UpdatePage(Folder, i, pages[i], new PageConfig { Title = pages[i].Title, Url = now, Card = pages[i].Card });
+        foreach (var list in ListFiles.AllLists(game).Where(l => l.Readable))
+            foreach (var entry in list.Entries.Where(e => Same(e.Card, id) && !e.Links.Any(l => l.Url == now)))
+                if (entry.Links.FirstOrDefault(l => l.Url == old) is { } link) lists.UpdateLink(list, entry.Title, null, link, link with { Url = now });
+    });
 
     /// <summary>Deletes a card. Its goals stay, with what the card included, and its place in the sidebar goes.</summary>
     public IReadOnlyList<FileChange> Delete(ReferenceItem card)
