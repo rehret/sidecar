@@ -161,6 +161,7 @@ public sealed class PageHost : Panel
         if (!visits.TryGetValue(page, out var visit)) return;
         if (visit.At?.AbsoluteUri != page.Current.AbsoluteUri) (visit.At, visit.Since) = (page.Current, DateTime.UtcNow);
         if (takingPicture || visit.IsRefused || !IsEffectivelyVisible || DateTime.UtcNow - visit.Since < (visit.IsLoaded ? Settled : LongEnough)) return;
+        visit.Landed ??= page.Current;
         // A site can send a card's address on to another of its own.
         var sentOn = page.Current.AbsoluteUri == visit.Landed?.AbsoluteUri && SiteIcons.SiteOf(visit.Asked) == SiteIcons.SiteOf(page.Current);
         var address = PagePictures.AddressOf((sentOn ? visit.Asked : page.Current).AbsoluteUri);

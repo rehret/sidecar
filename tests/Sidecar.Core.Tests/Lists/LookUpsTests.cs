@@ -33,7 +33,8 @@ public sealed class LookUpsTests
         var looks = At(new Term("aim", "https://wiki.example/w/Aim"));
         Assert.Equal("Primed Regen", looks.Open(Link(Wiki.Replace("{name}", "Primed%20Regen"))).For);
         Assert.Equal(new OpenedLink(new ListLink("Aim", "https://wiki.example/w/Aim"), "Aim", "Wiki"), looks.Open(Link(Wiki.Replace("{name}", "Aim"))));
-        Assert.Equal("aim", looks.Open(Link("https://wiki.example/w/Aim")).For);
+        Assert.Null(looks.Open(Link("https://wiki.example/w/Aim")).For);   // written down, so not found by name
+        Assert.Equal("Aim", looks.Open(looks.Choose("Aim", [], [])[0]).For);
         Assert.Equal(new OpenedLink(Link("https://b.example/")), looks.Open(Link("https://b.example/")));
         Assert.Null(looks.NameIn("https://wiki.example/?search=&title=Special%3ASearch"));
     }
@@ -61,11 +62,27 @@ public sealed class LookUpsTests
     {
         var looks = AtBoth(new Term("Aim", "https://fans.example/wiki/Aim_(Mod)"), new Term("Aim", "https://c.example/aim", "Wiki"));
         Assert.Equal(["https://c.example/aim", "https://fans.example/wiki/Aim_(Mod)"], Urls(looks.Choose("Aim", [], [])));
-        Assert.Equal("Wiki", looks.Open(Link("https://c.example/aim")).Site);
+        Assert.Equal("Wiki", looks.Open(looks.Choose("Aim", [], [])[0]).Site);
         Assert.Equal("https://c.example/aim", looks.Kept("aim", "Wiki")!.Url);
         // The site is gone: it stands in for the main one.
         Assert.Equal(["https://c.example/aim"], Urls(At(new Term("Aim", "https://c.example/aim", "Old")).Choose("Aim", [], [])));
     }
+
+    [Fact]
+    public void A_found_page_keeps_its_own_name_whatever_its_address_looks_like()
+    {
+        LookUps looks = new([Site("Wiki", "https://w.example/wiki/{name}")], [new("Dante", "https://w.example/p/Frames"), new("Loki", "https://w.example/p/Frames"),
+            new("Aim", "https://w.example/wiki/Aim_(Mod)"), new("Dante Build", "https://w.example/wiki/Dante")]);
+        foreach (var (name, url) in new[] { ("Loki", "https://w.example/p/Frames"), ("Aim", "https://w.example/wiki/Aim_(Mod)"), ("Dante Build", "https://w.example/wiki/Dante") })
+        {
+            var opened = looks.Open(looks.Choose(name, [], []).Single());
+            Assert.Equal((name, url, "Wiki"), (opened.For, opened.Link.Url, opened.Site));
+        }
+    }
+
+    [Fact]
+    public void A_page_of_a_site_that_is_gone_gives_way_to_one_of_the_site_itself() =>
+        Assert.Equal(["https://wiki.example/w/Aim"], Urls(At(new Term("Aim", "https://wiki.example/w/Aim"), new Term("Aim", "https://fans.example/aim"), new Term("Aim", "https://wiki.example/else", "Fans")).Choose("Aim", [], [])));
 
     [Fact]
     public void Kept_pages_are_read_and_replaced_one_by_one()

@@ -32,7 +32,7 @@ public sealed class TermFile(string game)
         if (!GameLibrary.IsWebUrl(url)) throw new ArgumentException("An address starts with http:// or https://.");
         Edit(p =>
         {
-            while (instead is not null && Find(p, instead.Name, instead.Url) is var at and >= 0) p.Remove(["terms", at]);
+            while (instead is not null && Find(p, instead) is var at and >= 0) p.Remove(["terms", at]);
             p.Append(["terms"], [new("name", Names.Clean(name)), new("url", url), .. term.Site is { } site ? [new KeyValuePair<string, object?>("site", site)] : Array.Empty<KeyValuePair<string, object?>>()]);
         });
     }
@@ -59,9 +59,10 @@ public sealed class TermFile(string game)
         YamlFile.Edit(PathOf, edit);
     }
 
-    private static IReadOnlyList<int> All(YamlPatcher p, string name, string? url = null) => p.Node(["terms"]) is { Kind: YamlNodeKind.Sequence } list
-        ? list.Items.Select((item, at) => (item, at)).Where(i => ListFiles.Text(i.item, "name") is { } n && Names.Same(n, name) && (url is null || ListFiles.Text(i.item, "url")?.Trim() == url)).Select(i => i.at).ToList() : [];
+    private static IReadOnlyList<int> All(YamlPatcher p, string name, Term? exactly = null) => p.Node(["terms"]) is { Kind: YamlNodeKind.Sequence } list
+        ? list.Items.Select((item, at) => (item, at)).Where(i => ListFiles.Text(i.item, "name") is { } n && Names.Same(n, name) && (exactly is null || ListFiles.Text(i.item, "url")?.Trim() == exactly.Url && (ListFiles.Text(i.item, "site")?.Trim() ?? "") == (exactly.Site ?? ""))).Select(i => i.at).ToList() : [];
 
     /// <summary>The last one, which is the one that counts.</summary>
-    private static int Find(YamlPatcher p, string name, string? url = null) => All(p, name, url) is [.., var last] ? last : -1;
+    private static int Find(YamlPatcher p, string name) => All(p, name) is [.., var last] ? last : -1;
+    private static int Find(YamlPatcher p, Term term) => All(p, term.Name, term) is [.., var last] ? last : -1;
 }

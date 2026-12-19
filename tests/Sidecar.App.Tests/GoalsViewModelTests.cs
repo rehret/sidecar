@@ -227,7 +227,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Lists.UseLookupCommand.Execute(null);
         Assert.Null(screen.LookupOffer);
         Assert.Contains("url: https://wiki.example/?q={name}", Read("game.yaml"));
-        Assert.Equal(new ListLink("Wiki", "https://wiki.example/?q=Frame"), Lists.Needs.Single(n => n.Name == "Frame").Links.Single());
+        Assert.Equal(("Wiki", "https://wiki.example/?q=Frame"), Lists.Needs.Single(n => n.Name == "Frame").Links.Single() is var l ? (l.Title, l.Url) : default);
         Assert.Equal("https://wiki.example/?q=Long", Lists.Needs.Single(n => n.Name == "Long: Grip").Links.Single().Url);
         Assert.Equal("Wiki", Row("Long").Found.Single().Name);
     }
@@ -293,6 +293,43 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Lists.UseSearch("");
         Assert.Contains("couldn't tell", main.StatusMessage);
         Assert.Equal(before, Read("game.yaml"));
+    }
+
+    [Fact]
+    public void Fixing_a_page_changes_only_that_name_at_that_site()
+    {
+        Write("game.yaml", "name: One\nlookup:\n  - name: Wiki\n    url: https://w.example/?s={name}\n  - name: Builds\n    url: https://w.example/builds?q={name}\n");
+        Write("terms.yaml", "terms:\n  - name: Dante\n    url: https://w.example/p/Frames\n  - name: Loki\n    url: https://w.example/p/Frames\n");
+        Open("entries:\n  - title: Loki\n  - title: Dante\n");
+        string[] Of(int at) => Lists.GoalLinks(Lists.Track.Lists.Single().Entries[at]).Select(l => l.Url).ToArray();
+        void Fix(string name, string site, string url)
+        {
+            Lists.ShowList("goals");
+            Row(name).Found.Single(f => f.Name == site).FixCommand.Execute(null);
+            main.SelectedPage!.Check!.Keep(url);
+        }
+        Fix("Loki", "Wiki", "https://w.example/p/Loki");
+        Fix("Loki", "Builds", "https://w.example/builds/loki-1");
+        Assert.Equal(["https://w.example/p/Loki", "https://w.example/builds/loki-1"], Of(0));
+        Assert.Equal(["https://w.example/p/Frames", "https://w.example/builds?q=Dante"], Of(1));
+        Fix("Loki", "Wiki", "https://w.example/builds/loki-1");   // the same page for both
+        Fix("Loki", "Wiki", "https://w.example/p/Loki");
+        Assert.Equal(["https://w.example/p/Loki", "https://w.example/builds/loki-1"], Of(0));
+    }
+
+    [Fact]
+    public void Changing_the_sites_leaves_the_other_lines_in_the_file_alone()
+    {
+        const string Wiki = "  # main wiki\n  - name: Wiki\n    url: https://wiki.example/?s={name}\n", Broken = "  # fix me\n  - name: Typo\n    url: https://typo.example/\n", Fans = "  # fans\n  - name: Fans\n    url: https://fans.example/?q={name}\n    mine: yes\n";
+        Write("game.yaml", "name: One\nlookup:\n" + Broken + Wiki + Fans);
+        Open("entries:\n  - title: Long\n");
+        string Sites() => Read("game.yaml").Replace("\r\n", "\n").Split("lookup:\n")[1];
+        Lists.SetLookups(["https://fans.example/?q={name}", "https://wiki.example/?s={name}"]);
+        Assert.Equal(Broken + Fans + Wiki, Sites());
+        Lists.SetLookups(["https://fans.example/find/{name}"]);
+        Assert.Equal(Broken + Fans.Replace("?q=", "find/"), Sites());
+        Lists.UseSearch("""{"Form":"https://new.example/?s={name}","Text":"","At":"https://new.example/"}""");
+        Assert.StartsWith(Broken + Fans.Replace("?q=", "find/") + "  - name: new.example\n", Sites());
     }
 
     [Fact]

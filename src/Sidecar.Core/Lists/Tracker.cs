@@ -94,9 +94,10 @@ public sealed class Tracker
 
     public IReadOnlyList<OwnNeed> Required(ListEntry entry) => OwnNeeds(entry).Where(n => !n.Nice).ToList();
 
-    /// <summary>The goals it includes that have to be finished first. One that was put in Later doesn't hold it up.</summary>
+    /// <summary>The goals it includes that have to be finished first. One that was put in Later doesn't hold it up, nor does one that includes this one in turn.</summary>
     public IReadOnlyList<GoalNode> WaitsFor(ListEntry entry) =>
-        ListOf(entry) is { } list ? Counted(NodeOf(list, entry)).Where(n => n.Entry is not null && !IsFinished(n.List!, n.Entry)).ToList() : [];
+        ListOf(entry) is { } list ? Counted(NodeOf(list, entry)).Where(n => n.Entry is not null && !IsFinished(n.List!, n.Entry)
+            && !Counted(NodeOf(n.List!, n.Entry)).Any(m => m.List?.File == list.File && Names.Same(m.Entry!.Title, entry.Title))).ToList() : [];
 
     /// <summary>Nothing it needs or includes is in the way of finishing it. So too when there's nothing of either.</summary>
     public bool CanFinish(ListEntry entry) => Required(entry).All(n => Have(n.Need) >= n.Count) && WaitsFor(entry).Count == 0;

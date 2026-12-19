@@ -30,7 +30,8 @@ public sealed class PagePictures(string folder, HttpMessageHandler? handler = nu
           // What floats over the page, such as a video that follows along, or leads to another site is mostly ads.
           const isAd = e => {
             const link = e.closest('a[href]');
-            if (link && link.hostname && link.hostname.split('.').slice(-2).join('.') !== location.hostname.split('.').slice(-2).join('.')) return true;
+            const isPicture = link && /\.(png|jpe?g|webp|gif|avif)$/i.test(link.pathname);   // itself, only larger
+            if (link && !isPicture && link.hostname && link.hostname.split('.').slice(-2).join('.') !== location.hostname.split('.').slice(-2).join('.')) return true;
             if (e.closest('ins,[id*=google_ads],[class*=advert],[id*=advert],[aria-label*=dvertisement]')) return true;
             for (let p = e; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).position === 'fixed') return true;
             return false;

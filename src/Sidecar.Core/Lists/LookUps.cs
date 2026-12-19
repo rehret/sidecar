@@ -12,19 +12,31 @@ public sealed partial class LookUps(IReadOnlyList<LookupConfig> sites, IReadOnly
 
     public bool HasAddress => sites.Count > 0;
 
-    /// <summary>The site a kept page stands in for: the one it names, else its own, else the main one.</summary>
-    private LookupConfig? SiteOf(Term term) => (term.Site is { } named ? sites.FirstOrDefault(s => Names.Same(s.Name, named)) : null)
-        ?? sites.FirstOrDefault(s => s.IsAt(term.Url)) ?? sites.FirstOrDefault();
+    /// <summary>The site a kept page stands in for: the one it names, else its own, else the main one. One whose site is gone is only a guess.</summary>
+    private (LookupConfig? Site, bool IsGuess) SiteOf(Term term)
+    {
+        if (term.Site is { } named && sites.FirstOrDefault(s => Names.Same(s.Name, named)) is { } own) return (own, false);
+        return sites.FirstOrDefault(s => s.IsAt(term.Url)) is { } at ? (at, term.Site is not null) : (sites.FirstOrDefault(), true);
+    }
 
-    private Term? Kept(string name, LookupConfig? site) => terms.LastOrDefault(t => Names.Same(t.Name, name) && SiteOf(t) == site);
+    private Term? Kept(string name, LookupConfig? site) =>
+        terms.Where(t => Names.Same(t.Name, name)).Reverse().Select(t => (Term: t, Of: SiteOf(t))).Where(t => t.Of.Site == site).OrderBy(t => t.Of.IsGuess).FirstOrDefault().Term;
 
     /// <summary>The page kept for a name in the place of what a site finds.</summary>
     public Term? Kept(string name, string? site) => Kept(name, sites.FirstOrDefault(s => Names.Same(s.Name, site ?? "")) ?? sites.FirstOrDefault());
 
+    /// <summary>A page to keep for a name. It says which site it's for when that doesn't show from its address.</summary>
+    public Term TermFor(string name, string? site, string url)
+    {
+        var at = sites.FirstOrDefault(s => Names.Same(s.Name, site ?? "")) ?? sites.FirstOrDefault();
+        var term = new Term(name, url);
+        return at is null || SiteOf(term) == (at, false) ? term : term with { Site = at.Name };
+    }
+
     /// <summary>Where a name leads at each site.</summary>
     private IEnumerable<(LookupConfig? Site, ListLink Link)> All(string name) => sites.Count == 0
-        ? Kept(name, (LookupConfig?)null) is { } term ? [(null, new ListLink(name, term.Url))] : []
-        : sites.Select(s => ((LookupConfig?)s, new ListLink(s.Name, Kept(name, s)?.Url ?? s.Url.Replace(LookupConfig.Place, Uri.EscapeDataString(name)))));
+        ? Kept(name, (LookupConfig?)null) is { } term ? [(null, new ListLink(name, term.Url) { Found = (name, null) })] : []
+        : sites.Select(s => ((LookupConfig?)s, new ListLink(s.Name, Kept(name, s)?.Url ?? s.Url.Replace(LookupConfig.Place, Uri.EscapeDataString(name))) { Found = (name, s.Name) }));
 
     private (string Name, LookupConfig Site)? Match(string url)
     {
@@ -57,8 +69,8 @@ public sealed partial class LookUps(IReadOnlyList<LookupConfig> sites, IReadOnly
     /// <summary>Where a link leads now. A page that's found by name is called by that name.</summary>
     public OpenedLink Open(ListLink link)
     {
-        if (Match(link.Url) is var (name, site)) return new OpenedLink(new ListLink(name, Kept(name, site)?.Url ?? link.Url), name, site.Name);
-        return terms.FirstOrDefault(t => t.Url == link.Url) is { } kept ? new OpenedLink(link with { Title = kept.Name }, kept.Name, SiteOf(kept)?.Name) : new OpenedLink(link);
+        if (link.Found is var (found, at)) return new OpenedLink(new ListLink(found, link.Url), found, at);
+        return Match(link.Url) is var (name, site) ? new OpenedLink(new ListLink(name, Kept(name, site)?.Url ?? link.Url), name, site.Name) : new OpenedLink(link);
     }
 
     /// <summary>The form of an address that a search for some text led to. Null when the text isn't in it.</summary>

@@ -99,19 +99,42 @@ public sealed class GameEditor(string configFolder, IRecycleBin? recycleBin = nu
         p.Move(["pages"], from, to);
     });
 
-    /// <summary>Sets the sites names are looked up at, the main one first.</summary>
-    public void SetLookups(string folder, IReadOnlyList<LookupConfig> sites)
+    /// <summary>Sets the sites names are looked up at, the main one first. Each keeps its own lines and comments.</summary>
+    /// <param name="shown">The ones this is a change to. Others in the file, such as one with a mistake in it, stay.</param>
+    public void SetLookups(string folder, IReadOnlyList<LookupConfig> sites, IReadOnlyList<LookupConfig> shown)
     {
         if (sites.Any(s => !LookupConfig.IsUsable(s.Url))) throw new ArgumentException(LookupConfig.Wanted);
         Edit(folder, p =>
         {
-            var there = p.Node(["lookup"]) is { Kind: YamlNodeKind.Sequence } list ? list.Items.Count : 0;
-            for (var at = there - 1; at >= sites.Count; at--) p.Remove(["lookup", at]);
-            for (var at = 0; at < sites.Count; at++)
+            string? Written(int at, string key) => p.Node(["lookup", at, key])?.Value?.Trim();
+            var count = p.Node(["lookup"]) is { Kind: YamlNodeKind.Sequence } list ? list.Items.Count : 0;
+            // Which of the new sites each line in the file is: -1 for one that goes, null for one that's left alone.
+            var lines = Enumerable.Range(0, count).Select(at => shown.Any(s => s.Url.Trim() == Written(at, "url")) ? (int?)-1 : null).ToList();
+            for (var i = 0; i < sites.Count; i++)
+                if (lines.FindIndex(l => l == -1) >= 0 && Enumerable.Range(0, count).Where(at => lines[at] == -1 && Written(at, "url") == sites[i].Url.Trim()).Append(-1).First() is var same and >= 0) lines[same] = i;
+            for (var i = 0; i < sites.Count; i++)   // another address at a site that's there
+                if (!lines.Contains(i) && Enumerable.Range(0, count).Where(at => lines[at] == -1 && sites[i].IsAt(Written(at, "url")!.Replace(LookupConfig.Place, "x"))).Append(-1).First() is var changed and >= 0) lines[changed] = i;
+            for (var at = count - 1; at >= 0; at--)
+                if (lines[at] == -1) { p.Take(["lookup", at]); lines.RemoveAt(at); }
+            for (var at = 0; at < lines.Count; at++)
             {
-                if (at >= there) { p.Append(["lookup"], [new("name", sites[at].Name), new("url", sites[at].Url.Trim())]); continue; }
-                p.Set(["lookup", at, "name"], sites[at].Name);
-                p.Set(["lookup", at, "url"], sites[at].Url.Trim());
+                if (lines[at] is not { } i) continue;
+                if (Written(at, "name") != sites[i].Name) p.Set(["lookup", at, "name"], sites[i].Name);
+                if (Written(at, "url") != sites[i].Url.Trim()) p.Set(["lookup", at, "url"], sites[i].Url.Trim());
+            }
+            for (var i = 0; i < sites.Count; i++)
+            {
+                if (lines.Contains(i)) continue;
+                p.Append(["lookup"], [new("name", sites[i].Name), new("url", sites[i].Url.Trim())]);
+                lines.Add(i);
+            }
+            for (var i = 0; i < sites.Count; i++)
+            {
+                var (from, to) = (lines.IndexOf(i), lines.FindIndex(l => l >= i));   // those before it are in place
+                if (from == to) continue;
+                p.Move(["lookup"], from, to);
+                lines.RemoveAt(from);
+                lines.Insert(to, i);
             }
         });
     }

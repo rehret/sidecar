@@ -253,8 +253,18 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     {
         if (list.Path != to.Path)
         {
-            AddLink(to, target, null, link);
-            RemoveLink(list, title, need, link);
+            (IReadOnlyList<string>, int) taken = default;
+            Edit(list, p =>
+            {
+                var links = Owner(p, title, need).Append("links").ToList();
+                if (LinkIndex(p, links, link) is not (var at and >= 0)) throw new GameChangedException();
+                taken = p.Take([.. links, at]);
+            });
+            Edit(to, p =>
+            {
+                var goal = Owner(p, target, null).Append("links").ToList();
+                if (LinkIndex(p, goal, link) < 0) p.Put(goal, taken);
+            });
             return;
         }
         Edit(list, p =>

@@ -92,16 +92,26 @@ public sealed partial class YamlPatcher(string text)
         AppendText(listPath, (dash, offset) => ItemText(item, dash, offset));
 
     /// <summary>Moves an item, as it's written and with any comment right above it, to the end of another list.</summary>
-    internal void MoveTo(IReadOnlyList<object> itemPath, IReadOnlyList<object> listPath)
+    internal void MoveTo(IReadOnlyList<object> itemPath, IReadOnlyList<object> listPath) => Put(listPath, Take(itemPath));
+
+    /// <summary>Takes an item out, as it's written and with any comment right above it. Also says in which column its dash was.</summary>
+    internal (IReadOnlyList<string> Lines, int Dash) Take(IReadOnlyList<object> itemPath)
     {
         var (list, last) = ResolveParent(itemPath);
         var (line, end) = ItemLines(list!, (int)last, itemPath);
         var start = WithComments(list!, (int)last);
         var was = Text[line..].TakeWhile(c => c is ' ' or '\t').Count();
-        var lines = Text[start..end].TrimEnd('\r', '\n').Split('\n');
+        var lines = Text[start..end].TrimEnd('\r', '\n').Split('\n').Select(l => l.TrimEnd('\r')).ToList();
         RemoveRange(start, end);
+        return (lines, was);
+    }
+
+    /// <summary>Adds an item that was taken out of a list, here or in another file, to the end of one.</summary>
+    internal void Put(IReadOnlyList<object> listPath, (IReadOnlyList<string> Lines, int Dash) item)
+    {
+        var (lines, was) = item;
         // Every line by as much, which keeps what's inside where it was to the dash, also in a block of text.
-        AppendText(listPath, (dash, _) => string.Join('\n', lines.Select(l => l.Trim().Length == 0 ? l
+        AppendText(listPath, (dash, _) => string.Join(Newline, lines.Select(l => l.Trim().Length == 0 ? l
             : dash >= was ? Indent(dash - was) + l : l[Math.Min(was - dash, l.TakeWhile(c => c == ' ').Count())..])));
     }
 

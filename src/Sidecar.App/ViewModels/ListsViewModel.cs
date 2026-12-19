@@ -262,7 +262,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     /// <summary>The same from anywhere. Sites that stay keep their names.</summary>
     public static void SetLookups(GameEditor editor, string folder, IReadOnlyList<LookupConfig> now, IEnumerable<string> urls) =>
         editor.SetLookups(folder, Named(urls.Select(u => u.Trim()).Where(u => u.Length > 0).Distinct().Select(u => now.FirstOrDefault(l => l.Url == u)
-            ?? new LookupConfig { Url = u, Name = now.FirstOrDefault(l => l.IsAt(u.Replace(LookupConfig.Place, "x")))?.Name ?? "" }), keepAll: true));
+            ?? new LookupConfig { Url = u, Name = now.FirstOrDefault(l => l.IsAt(u.Replace(LookupConfig.Place, "x")))?.Name ?? "" }), keepAll: true), now);
 
     /// <summary>The sites that can be used, each with a name that no other has: kept pages go by it.</summary>
     private static List<LookupConfig> Named(IEnumerable<LookupConfig> sites, bool keepAll = false)
@@ -313,11 +313,8 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     }
 
     /// <summary>Keeps a page as the one for a name, instead of what a site finds for it.</summary>
-    public bool KeepPage(string name, string? site, string url)
-    {
-        var at = lookups.FirstOrDefault(l => Names.Same(l.Name, site ?? "")) ?? lookups.FirstOrDefault();
-        return Change(() => new TermFile(game!.FolderPath).Keep(new Term(name, url, at is null || at.IsAt(url) ? null : at.Name), Look.Kept(name, site))) is not { } failed || Told(failed);
-    }
+    public bool KeepPage(string name, string? site, string url) =>
+        Change(() => new TermFile(game!.FolderPath).Keep(Look.TermFor(name, site, url), Look.Kept(name, site))) is not { } failed || Told(failed);
 
     private void SyncEntries(ObservableCollection<OpenEntryViewModel> rows, List<(GameList List, ListEntry Entry)> items) =>
         Rows.Sync(rows, items, (r, i) => r.IsFor(i.List, i.Entry), i => new OpenEntryViewModel(this, i.List, i.Entry), (r, i) => r.Update(i.List, i.Entry));

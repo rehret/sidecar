@@ -95,6 +95,27 @@ public sealed class GoalSafetyTests : IDisposable
     }
 
     [Fact]
+    public void A_link_moves_to_another_list_as_it_was_written()
+    {
+        Write("lists/a.yaml", "entries:\n  - title: One\n    links:\n      # the good one\n      - title: Build   # v2\n        url: https://x.example/1\n        rating: 5\n      - https://x.example/2\n");
+        Write("lists/b.yaml", "entries:\n- title: Far\n");
+        var (link, to) = (List.Entries[0].Links[0], ListFiles.Lists(Game, "main").Single(l => l.File == "b"));
+        Editor.MoveLinkTo(List, "One", null, link, to, "Far");
+        Assert.Equal("entries:\n  - title: One\n    links:\n      - https://x.example/2\n", Read("lists/a.yaml"));
+        var moved = Read("lists/b.yaml");
+        Assert.Equal("entries:\n- title: Far\n  links:\n    # the good one\n    - title: Build   # v2\n      url: https://x.example/1\n      rating: 5\n", moved);
+        Assert.Throws<GameChangedException>(() => Editor.MoveLinkTo(List, "One", null, new ListLink(null, "https://x.example/gone"), to, "Far"));
+        Assert.Equal(moved, Read("lists/b.yaml"));
+    }
+
+    [Fact]
+    public void Goals_that_include_each_other_do_not_wait_forever()
+    {
+        Write("lists/a.yaml", "entries:\n  - title: One\n    includes: [Two]\n  - title: Two\n    includes: [One]\n  - title: Three\n    includes: [One]\n");
+        Assert.Equal([true, true, false], List.Entries.Select(Track.CanFinish));
+    }
+
+    [Fact]
     public void Forgetting_a_leftover_keeps_the_sections()
     {
         Write("lists/a.yaml", "entries:\n  - title: One\n  - title: Two\n");
