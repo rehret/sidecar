@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sidecar.App.Services;
@@ -257,12 +258,40 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     }
 
     /// <summary>Sets the addresses that names are looked up at, the main one first.</summary>
-    public bool SetLookups(IEnumerable<string> urls) => Change(() => SetLookups(new GameEditor(ConfigFolderOf(game!), recycleBin), game!.FolderName, lookups, urls)) is not { } failed || Told(failed);
+    public bool SetLookups(IEnumerable<string> lines) => Change(() => SetLookups(new GameEditor(ConfigFolderOf(game!), recycleBin), game!, lookups, lines)) is not { } failed || Told(failed);
 
-    /// <summary>The same from anywhere. Sites that stay keep their names.</summary>
-    public static void SetLookups(GameEditor editor, string folder, IReadOnlyList<LookupConfig> now, IEnumerable<string> urls) =>
-        editor.SetLookups(folder, Named(urls.Select(u => u.Trim()).Where(u => u.Length > 0).Distinct().Select(u => now.FirstOrDefault(l => l.Url == u)
-            ?? new LookupConfig { Url = u, Name = now.FirstOrDefault(l => l.IsAt(LookupConfig.Sample(u)))?.Name ?? "" }), keepAll: true), now);
+    /// <summary>The same from anywhere.</summary>
+    /// <param name="lines">An address each, with "Name: " before it or not. Without one, a site that's there keeps its name.</param>
+    public static void SetLookups(GameEditor editor, GameEntry game, IReadOnlyList<LookupConfig> now, IEnumerable<string> lines)
+    {
+        var known = Named(now, keepAll: true);
+        var typed = lines.Select(LookupLine).Where(l => l.Url.Length > 0).DistinctBy(l => l.Url).ToList();
+        if (typed.Where(l => l.Name is not null).GroupBy(l => Names.Key(l.Name!)).FirstOrDefault(g => g.Count() > 1) is { } twice)
+            throw new ArgumentException($"Two sites are called \"{twice.First().Name}\". Give each a name of its own.");
+        var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var sites = typed.Select(l =>
+        {
+            var was = known.FirstOrDefault(k => k.Url == l.Url) ?? known.FirstOrDefault(k => k.IsAt(LookupConfig.Sample(l.Url)));
+            if (was is not null && l.Name is { } name && name != was.Name) renamed.TryAdd(was.Name, name);
+            return new LookupConfig { Url = l.Url, Name = l.Name ?? was?.Name ?? "" };
+        }).ToList();
+        // Kept pages go by the site's name, so both files change or neither does.
+        GameFiles.Change(game.FolderPath, () =>
+        {
+            editor.SetLookups(game.FolderName, Named(sites, keepAll: true), now);
+            new TermFile(game.FolderPath).RenameSites(renamed);
+        });
+    }
+
+    /// <summary>"Wiki: https://..." or only the address.</summary>
+    private static (string? Name, string Url) LookupLine(string line) =>
+        LookupName().Match(line.Trim()) is { Success: true } m ? (m.Groups[1].Value, m.Groups[2].Value) : (null, line.Trim());
+
+    [GeneratedRegex(@"^(.*\S)\s*:\s+(\S+)$")]
+    private static partial Regex LookupName();
+
+    /// <summary>The sites the way they're typed, with the names their links have.</summary>
+    public static string LookupLines(IEnumerable<LookupConfig> sites) => string.Join("\n", Named(sites, keepAll: true).Select(s => s.Name.Length > 0 ? $"{s.Name}: {s.Url}" : s.Url));
 
     /// <summary>The sites that can be used, each with a name that no other has: kept pages go by it.</summary>
     private static List<LookupConfig> Named(IEnumerable<LookupConfig> sites, bool keepAll = false)
@@ -290,7 +319,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         var there = lookups.ToList().FindIndex(l => made.IsAt(LookupConfig.Sample(l.Url)));
         var first = lookups.Count == 0;
         if (SetLookups(there < 0 ? lookups.Select(l => l.Url).Append(url) : lookups.Select((l, i) => i == there ? url : l.Url)))
-            report($"Goals and needs {(first ? "now have a link" : there < 0 ? "now also have a link" : "now have their link")} to {HostOf(url)}, found by name. The game's settings have the address.");
+            report($"Goals and needs {(first ? "now have a link" : there < 0 ? "now also have a link" : "now have their link")} to {HostOf(url)}, found by name. The game's settings have its name and address.");
     }
 
     /// <summary>The address to look names up at, as a page shows it. Asks what the page is about when its address doesn't show that by itself.</summary>
@@ -695,13 +724,13 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     }
 
     /// <summary>What the dialog for changing the addresses by hand says.</summary>
-    public const string LookupHelp = $"Addresses that find a page by name, one per line, with {LookupConfig.Place} where the name goes. For a site that writes names its own way, type one of {LookupConfig.Others} instead. Every goal and need gets a link to each. The easy way to add one is to open the site in Sidecar, right-click its search box and pick \"{SearchBox.MenuText}\".";
+    public const string LookupHelp = $"Sites that find a page by name, one per line, like \"Wiki: https://wiki.example/{LookupConfig.Place}\". The first part is what its links are called, and {LookupConfig.Place} is where the name goes. For a site that writes names its own way, type one of {LookupConfig.Others} instead. Every goal and need gets a link to each. The easy way to add one is to open the site in Sidecar, right-click its search box and pick \"{SearchBox.MenuText}\".";
 
     /// <summary>Lets the addresses names are looked up at be changed by hand.</summary>
     [RelayCommand]
     private async Task EditLookup()
     {
-        if (Dialogs is not null && await Dialogs.EditText("Links by name", LookupHelp, lookups.Count > 0 ? string.Join("\n", lookups.Select(l => l.Url)) : OfferedLookup ?? "", lines: 4) is { } text) SetLookups(text.Split('\n'));
+        if (Dialogs is not null && await Dialogs.EditText("Links by name", LookupHelp, lookups.Count > 0 ? LookupLines(lookups) : OfferedLookup ?? "", lines: 4) is { } text) SetLookups(text.Split('\n'));
     }
 
     [RelayCommand] private Task NewList() => NewListWith(null);

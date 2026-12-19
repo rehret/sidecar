@@ -263,9 +263,9 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         found.RemoveAll(s => s.Cards.Count == 0);
         Rows.Sync(Sections, found, (r, s) => r.Title == s.Title, s => new ReferenceSectionViewModel(s.Title, () =>
         {
-            openedUp.Add(s.Title ?? "");
+            if (!openedUp.Remove(s.Title ?? "")) openedUp.Add(s.Title ?? "");
             ShowCards();
-        }), (r, s) => r.Update(s.Cards, whole || found.Count == 1 || openedUp.Contains(s.Title ?? "")));
+        }), (r, s) => r.Update(s.Cards, whole || found.Count == 1, openedUp.Contains(s.Title ?? "")));
     }
 
     private static bool InGroup(ReferenceCardViewModel card, string? group) =>

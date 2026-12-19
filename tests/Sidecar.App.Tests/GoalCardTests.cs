@@ -247,7 +247,12 @@ public sealed class GoalCardTests : IDisposable
         var builds = Reference.Sections.Single(s => s.Title == "Builds");
         Assert.Equal((6, "Show all 9"), (builds.Cards.Count, builds.ShowAllText));
         builds.ShowAllCommand.Execute(null);
-        Assert.Equal((9, null), (builds.Cards.Count, builds.ShowAllText));
+        Assert.Equal((9, "Show fewer"), (builds.Cards.Count, builds.ShowAllText));
+        builds.ShowAllCommand.Execute(null);
+        Assert.Equal((6, "Show all 9"), (builds.Cards.Count, builds.ShowAllText));
+        builds.ShowAllCommand.Execute(null);
+        Reference.Filter = "b";   // shows every match, so there's nothing to close
+        Assert.Null(Reference.Sections.Single(s => s.Title == "Builds").ShowAllText);
     }
 
     [Fact]

@@ -134,15 +134,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     // ---- links by name ----
 
     /// <summary>Where goals and needs get their links by name.</summary>
-    public string LookupText => SelectedGame?.Config?.Lookup is { Count: > 0 } sites ? string.Join("\n", sites.Select(s => s.Url))
+    public string LookupText => SelectedGame?.Config?.Lookup is { Count: > 0 } sites ? ListsViewModel.LookupLines(sites)
         : $"None yet. Open a wiki in Sidecar, right-click its search box and pick \"{SearchBox.MenuText}\".";
 
     [RelayCommand]
     private async Task EditLookup()
     {
         if (SelectedGame is not { Config: { } config } game || Dialogs is null) return;
-        if (await Dialogs.EditText("Links by name", ListsViewModel.LookupHelp, string.Join("\n", config.Lookup.Select(l => l.Url)), lines: 4) is { } text)
-            Apply(() => ListsViewModel.SetLookups(Editor, game.FolderName, config.Lookup, text.Split('\n')));
+        if (await Dialogs.EditText("Links by name", ListsViewModel.LookupHelp, ListsViewModel.LookupLines(config.Lookup), lines: 4) is { } text)
+            Apply(() => ListsViewModel.SetLookups(Editor, game, config.Lookup, text.Split('\n')));
     }
 
     // ---- config folder ----

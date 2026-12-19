@@ -467,6 +467,28 @@ public sealed partial class GoalsViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task A_site_gets_another_name_and_the_pages_kept_for_it_follow()
+    {
+        Write("game.yaml", "name: One\nlookup:\n  - name: Wiki # main\n    url: https://wiki.example/?s={name}\n  - url: https://shop.example/items/{some_name}\n");
+        Write("terms.yaml", "terms:\n  - name: Long Bow\n    url: https://else.example/bow\n    site: Wiki\n  - name: Long Bow\n    url: https://else.example/buy\n    site: shop.example\n");
+        Open("entries:\n  - title: Long Bow\n");
+        dialogs.Answers.Enqueue("Market: https://wiki.example/?s={name}\nWiki: https://shop.example/items/{some_name}");
+        await Lists.EditLookupCommand.ExecuteAsync(null);
+        Assert.Equal([("Market", "https://else.example/bow"), ("Wiki", "https://else.example/buy")], Row("Long Bow").Found.Select(f => (f.Name, f.Url)));
+        Assert.Contains("# main", Read("game.yaml"));
+        var settings = new SettingsViewModel(main.SettingsStore, "one") { Dialogs = dialogs };
+        Assert.Equal("Market: https://wiki.example/?s={name}\nWiki: https://shop.example/items/{some_name}", settings.LookupText);
+        var before = Read("game.yaml");
+        dialogs.Answers.Enqueue("Same: https://wiki.example/?s={name}\nsame: https://shop.example/items/{some_name}");
+        await settings.EditLookupCommand.ExecuteAsync(null);
+        Assert.Contains("Two sites are called", settings.Error);
+        Assert.Equal(before, Read("game.yaml"));
+        dialogs.Answers.Enqueue("https://wiki.example/find/{name}\nhttps://shop.example/items/{some_name}");   // no names: they stay
+        await settings.EditLookupCommand.ExecuteAsync(null);
+        Assert.Equal("Market: https://wiki.example/find/{name}\nWiki: https://shop.example/items/{some_name}", settings.LookupText);
+    }
+
+    [Fact]
     public async Task A_link_is_copied_or_moved_to_a_goal_picked_by_name()
     {
         Open("entries:\n  - title: One\n    links:\n      - https://x.example/1\n  - title: zeta\n  - title: Beta\n");

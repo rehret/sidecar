@@ -55,6 +55,19 @@ public sealed class TermFile(string game)
         });
     }
 
+    /// <summary>Follows look-up sites that got other names.</summary>
+    /// <param name="names">New names by the old ones, all at once: two sites can trade theirs.</param>
+    public void RenameSites(IReadOnlyDictionary<string, string> names)
+    {
+        if (names.Count == 0 || !File.Exists(PathOf)) return;
+        Edit(p =>
+        {
+            if (p.Node(["terms"]) is not { Kind: YamlNodeKind.Sequence } list) return;
+            var changes = list.Items.Select((item, at) => (at, To: ListFiles.Text(item, "site")?.Trim() is { } site ? names.FirstOrDefault(n => Names.Same(n.Key, site)).Value : null)).Where(c => c.To is not null).ToList();
+            foreach (var (at, to) in changes) p.Set(["terms", at, "site"], to!);
+        });
+    }
+
     private void Edit(Action<YamlPatcher> edit)
     {
         if (!Directory.Exists(game)) throw new DirectoryNotFoundException("The game's folder no longer exists; nothing was changed.");
