@@ -73,7 +73,7 @@ public sealed class GameEditor(string configFolder, IRecycleBin? recycleBin = nu
     public void AddPage(string folder, PageConfig page)
     {
         RequirePage(page);
-        Edit(folder, p => p.Append(["pages"], [new("title", page.Title.Trim()), new("url", page.Url.Trim())]));
+        Edit(folder, p => p.Append(["pages"], [new("title", page.Title.Trim()), new("url", page.Url.Trim() is { Length: > 0 } url ? url : null), new("card", page.Card)]));
     }
 
     public void UpdatePage(string folder, int index, PageConfig expected, PageConfig page)
@@ -98,6 +98,23 @@ public sealed class GameEditor(string configFolder, IRecycleBin? recycleBin = nu
         Expect(p, c => c.Pages, from, expected, Same);
         p.Move(["pages"], from, to);
     });
+
+    /// <summary>Sets the address names are looked up at, or with null takes it away.</summary>
+    public void SetLookup(string folder, string name, string? url)
+    {
+        if (url is not null && !LookupConfig.IsUsable(url)) throw new ArgumentException(LookupConfig.Wanted);
+        Edit(folder, p =>
+        {
+            var there = p.Node(["lookup"]) is { Kind: YamlNodeKind.Sequence, Items.Count: > 0 };
+            if (url is null) { if (there) p.Remove(["lookup", 0]); }
+            else if (!there) p.Append(["lookup"], [new("name", name), new("url", url.Trim())]);
+            else
+            {
+                p.Set(["lookup", 0, "name"], name);
+                p.Set(["lookup", 0, "url"], url.Trim());
+            }
+        });
+    }
 
     // ---- apps ----
 
@@ -164,7 +181,7 @@ public sealed class GameEditor(string configFolder, IRecycleBin? recycleBin = nu
             throw new GameChangedException();
     }
 
-    private static bool Same(PageConfig a, PageConfig b) => a.Title == b.Title && a.Url == b.Url;
+    private static bool Same(PageConfig a, PageConfig b) => a.Title == b.Title && a.Url == b.Url && a.Card == b.Card;
     private static bool Same(AppConfig a, AppConfig b) =>
         a.Name == b.Name && a.Path == b.Path && a.Autostart == b.Autostart && a.Args.SequenceEqual(b.Args);
 
@@ -175,7 +192,7 @@ public sealed class GameEditor(string configFolder, IRecycleBin? recycleBin = nu
 
     private static void RequirePage(PageConfig page)
     {
-        if (!GameLibrary.IsWebUrl(page.Url?.Trim())) throw new ArgumentException("A page's address must start with http:// or https://.");
+        if (!GameLibrary.IsWebUrl(page.Url?.Trim()) && !(page.Card is not null && string.IsNullOrWhiteSpace(page.Url))) throw new ArgumentException("A page's address must start with http:// or https://.");
     }
 
     private static void RequireApp(AppConfig app)

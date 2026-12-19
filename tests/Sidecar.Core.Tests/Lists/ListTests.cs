@@ -119,7 +119,7 @@ public sealed class ListTests : IDisposable
         Write("lists/builds.yaml", Builds);
         Write("playthroughs/main/progress.yaml", "have:\n  - name: Aloy\n    amount: 4\nentries:\n  - list: builds\n    title: Lnog\n    stage: Farming\n");
         var leftover = Assert.Single(Track().Leftovers(List()));
-        Assert.Equal(["Aloy"], Track().UnneededHave());
+        Assert.Equal(["Aloy"], Track().UnneededHave().Select(n => n.Name));
         Editor().Reattach(List(), leftover, "Long");
         Editor().ReattachHave("Aloy", "Alloy");
         Assert.Empty(Track().Leftovers(List()));

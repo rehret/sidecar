@@ -24,7 +24,7 @@ public sealed partial class MainViewModel : ObservableObject
         this.settingsStore = settingsStore;
         this.launcher = launcher;
         Notes = new NotesViewModel(msg => StatusMessage = msg);
-        Lists = new ListsViewModel(msg => StatusMessage = msg, OpenLink, clock: clock);
+        Lists = new ListsViewModel(msg => StatusMessage = msg, OpenLink, this.recycleBin, clock);
         Reference = new ReferenceViewModel(msg => StatusMessage = msg, OpenLink, () => SelectedPage is { } page ? new ListLink(page.Title, page.Current.AbsoluteUri) : null, this.recycleBin, clock);
         Plays = new PlaySessions(clock);
         Home = new HomeViewModel(this, Plays, clock);

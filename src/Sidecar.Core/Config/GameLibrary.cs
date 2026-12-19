@@ -69,6 +69,8 @@ public static class GameLibrary
             page.Url ??= "";
         }
         config.Name ??= "";
+        config.Lookup = (config.Lookup ?? []).Select(l => l ?? new LookupConfig()).ToList();
+        foreach (var lookup in config.Lookup) (lookup.Name, lookup.Url) = (lookup.Name ?? "", lookup.Url ?? "");
         return config;
     }
 
@@ -79,13 +81,14 @@ public static class GameLibrary
         for (var i = 0; i < config.Pages.Count; i++)
         {
             var page = config.Pages[i];
-            if (!IsWebUrl(page.Url)) problems.Add($"Page {i + 1} ({Label(page.Title)}): url must start with http:// or https://");
+            if (!IsWebUrl(page.Url) && !(page.Url.Length == 0 && !string.IsNullOrWhiteSpace(page.Card))) problems.Add($"Page {i + 1} ({Label(page.Title)}): url must start with http:// or https://");
         }
         for (var i = 0; i < config.Apps.Count; i++)
         {
             var app = config.Apps[i];
             if (string.IsNullOrWhiteSpace(app.Path)) problems.Add($"App {i + 1} ({Label(app.Name)}): path is missing");
         }
+        foreach (var lookup in config.Lookup.Where(l => !LookupConfig.IsUsable(l.Url))) problems.Add($"Look-up ({Label(lookup.Name)}): {LookupConfig.Wanted}");
         return problems;
     }
 

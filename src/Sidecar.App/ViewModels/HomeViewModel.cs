@@ -159,7 +159,7 @@ public sealed partial class HomeViewModel : ObservableObject
     {
         var track = Lists.Track;
         var finished = track.Lists.SelectMany(l => l.Entries.Where(e => track.IsFinished(l, e)).Select(e => (Name: e.Title, track.ProgressOf(l, e)?.Date, Finished: true)));
-        var got = track.State.Held.Select(n => (Name: n, Date: track.State.DateOf(n), Finished: false));
+        var got = track.State.Held.Select(n => (Name: n.Label, Date: track.State.DateOf(n), Finished: false));
         return finished.Concat(got).Where(x => x.Date >= from && x.Date <= to).OrderByDescending(x => x.Date)
             .Select(x => (new LatelyRow(x.Name, When.Day(x.Date!.Value, Today), x.Date.Value), x.Finished));
     }
@@ -183,7 +183,7 @@ public sealed partial class HomeViewModel : ObservableObject
     private void ShowGoals(string game)
     {
         var track = Lists.Track;
-        var goals = track.Unfinished().Select(u => (u.List, u.Entry, Share: track.Share(u.Entry))).OrderByDescending(g => g.Share ?? -1).ToList();
+        var goals = track.Active().Select(u => (u.List, u.Entry, Share: track.Share(u.Entry))).OrderByDescending(g => g.Share ?? -1).ToList();
         // The one opened up stays while it's being ticked off, also when another gets closer.
         var at = Top is null ? -1 : goals.FindIndex(g => new EntryId(g.List.File, g.Entry.Title) == Top.Id);
         if (goals.Count == 0) Top = null;
@@ -225,9 +225,9 @@ public sealed partial class HomeViewModel : ObservableObject
     private string Detail(GameList list, ListEntry entry)
     {
         var track = Lists.Track;
-        var needs = track.OwnNeeds(entry);
+        var needs = track.Total(track.NodeOf(list, entry));
         if (needs.Count == 0) return Lists.StageLabel(list, entry) ?? "Something to do";
-        var missing = needs.Select(n => (n.Name, n.Count, Left: n.Count - track.Have(n.Name))).Where(n => n.Left > 0).ToList();
+        var missing = needs.Select(n => (n.Need.Name, Count: n.Total, Left: n.Total - n.Have)).Where(n => n.Left > 0).ToList();
         if (missing.Count == 0) return "Has everything";
         return (needs.Count > 1 ? $"{needs.Count - missing.Count} of {needs.Count} · " : "") + "Needs " + Listed(missing.Select(n => n.Count > 1 ? $"{n.Left} {n.Name}" : n.Name).ToList());
     }

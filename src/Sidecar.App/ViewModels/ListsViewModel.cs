@@ -3,8 +3,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sidecar.App.Services;
 using Sidecar.Core.Config;
+using Sidecar.Core.IO;
 using Sidecar.Core.Lists;
 using Sidecar.Core.Notes;
+using Sidecar.Core.Reference;
 using Sidecar.Core.Yaml;
 
 namespace Sidecar.App.ViewModels;
@@ -13,7 +15,7 @@ namespace Sidecar.App.ViewModels;
 /// The game's lists: the sidebar section, the panel with what's still needed, and the list that's open.
 /// Every change is written right away, then everything is read again and the rows are updated in place.
 /// </summary>
-public sealed partial class ListsViewModel(Action<string> report, Action<ListLink> openLink, IRecycleBin? recycleBin = null, Func<DateTime>? clock = null) : ObservableObject, IDisposable
+public sealed partial class ListsViewModel(Action<string> report, Action<ListLink> openLink, IRecycleBin recycleBin, Func<DateTime> clock) : ObservableObject, IDisposable
 {
     private readonly Dictionary<string, EntryId> focusOf = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> chosen = new(StringComparer.OrdinalIgnoreCase);
@@ -41,6 +43,9 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
 
     /// <summary>Every list in the game, for what holds in all playthroughs: which needs there are, and their kind.</summary>
     public Tracker Everywhere { get; private set; } = Empty;
+
+    /// <summary>The game's reference material, which goals can be connected to.</summary>
+    public IReadOnlyList<ReferenceItem> Cards { get; private set; } = [];
     private static Tracker Empty => new([], new Progress("", new Dictionary<string, int>(), [], []));
 
     public ObservableCollection<PlaythroughInfo> Playthroughs { get; } = [];
@@ -117,9 +122,10 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
                 foreach (var p in found) Playthroughs.Add(p);
             }
             Playthrough = game is null ? null : InUse(game, Playthroughs);
+            Cards = game is null ? [] : new ReferenceFiles(game.FolderPath, recycleBin).Load().Items;
             Everywhere = game is null ? Empty : new Tracker(ListFiles.AllLists(game.FolderPath), Empty.State);
             Track = game is null || Playthrough is null ? Empty
-                : new Tracker(ListFiles.Lists(game.FolderPath, Playthrough.Folder), ListFiles.LoadProgress(game.FolderPath, Playthrough.Folder));
+                : new Tracker(ListFiles.Lists(game.FolderPath, Playthrough.Folder), ListFiles.LoadProgress(game.FolderPath, Playthrough.Folder), CardEditor.Includes(Cards));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -178,7 +184,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
         var shown = open.Where(o => !IsFocused || new EntryId(o.List.File, o.Entry.Title) == Focus!.Id).ToList();
         SyncEntries(Ready, shown.Where(o => Track.IsReady(o.Entry)).ToList());
         SyncEntries(Plain, shown.Where(o => o.Entry.Needs.Count == 0).ToList());
-        Rows.Sync(Needs, Track.Needs(Focus?.Id).OrderBy(n => n.Met).ToList(), (r, n) => Names.Same(r.Name, n.Name), n => new NeedRowViewModel(this, n), (r, n) => r.Update(n));
+        Rows.Sync(Needs, Track.Needs(Focus?.Id).OrderBy(n => n.Met).ToList(), (r, n) => r.Need == n.Need, n => new NeedRowViewModel(this, n), (r, n) => r.Update(n));
 
         var links = IsFocused && Ready.Count + Plain.Count == 0 ? shown.SelectMany(o => o.Entry.Links) : [];
         Rows.Keep(FocusLinks, LinkChipViewModel.For(links, game?.DisplayName ?? "", Open).ToList(), l => l.Shows);
@@ -192,7 +198,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
     }
 
     public IReadOnlyList<(GameList List, ListEntry Entry)> GoalsOf(OpenNeed need) =>
-        Track.Unfinished().Where(u => u.Entry.Needs.Any(n => Names.Same(n.Name, need.Name))).Select(u => (u.List, u.Entry)).ToList();
+        Track.Lists.SelectMany(l => l.Entries.Select(e => (List: l, Entry: e))).Where(u => need.For.Contains(u.Entry.Title) && u.Entry.Needs.Any(n => Track.RefOf(u.Entry, n) == need.Need)).Select(u => (u.List, u.Entry)).ToList();
 
     private void SyncEntries(ObservableCollection<OpenEntryViewModel> rows, List<(GameList List, ListEntry Entry)> items) =>
         Rows.Sync(rows, items, (r, i) => r.IsFor(i.List, i.Entry), i => new OpenEntryViewModel(this, i.List, i.Entry), (r, i) => r.Update(i.List, i.Entry));
@@ -236,7 +242,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
     {
         if (game is null || Playthrough is null) return "No game is open.";
         string? failed = null;
-        try { change(new ListEditor(game.FolderPath, Playthrough.Folder, recycleBin, DateOnly.FromDateTime(clock?.Invoke() ?? DateTime.Now))); }
+        try { change(new ListEditor(game.FolderPath, Playthrough.Folder, recycleBin, DateOnly.FromDateTime(clock()))); }
         catch (GameChangedException) { failed = "That changed outside Sidecar, so nothing was done. It's been read again; try again."; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or YamlPatchException or OperationCanceledException) { failed = e.Message; }
         if (failed is not null) ClearRows();   // a tick that didn't take has to come off again, so draw the rows afresh
@@ -255,17 +261,25 @@ public sealed partial class ListsViewModel(Action<string> report, Action<ListLin
 
     public void SetHave(OpenNeed need, int amount)
     {
-        var got = Track.State.DateOf(need.Name);
-        if (!Do(e => e.SetHave(need.Name, amount))) return;
+        if (need.ForFinished.Count > 0 && amount >= need.Total)
+        {
+            // It's used up on goals that are finished already, so it would leave the panel without a trace.
+            IReadOnlyList<FileChange> done = [];
+            if (Do(e => done = GameFiles.Change(game!.FolderPath, () => e.Spend(need, amount))))
+                Say($"{need.Name}: used on {string.Join(", ", need.ForFinished.Select(f => f.Title))}", _ => GameFiles.Undo(game!.FolderPath, done));
+            return;
+        }
+        var got = Track.State.DateOf(need.Need);
+        if (!Do(e => e.SetHave(need.Need, amount))) return;
         // One stray click shouldn't cost a count.
-        if (amount == 0 && need.Have > 1) Say($"{need.Name}: {need.Have} down to none", e => e.SetHave(need.Name, need.Have, got));
+        if (amount == 0 && need.Have > 1) Say($"{need.Name}: {need.Have} down to none", e => e.SetHave(need.Need, need.Have, got));
     }
 
     public void Finish(GameList list, string title)
     {
         Finished? finished = null;
         if (!Do(e => finished = e.Finish(list, title)) || finished is null) return;
-        var used = finished.Spent.Count == 0 ? "" : $". Used {string.Join(", ", finished.Spent.Select(s => $"{s.Amount} {s.Name}"))}";
+        var used = finished.Spent.Count == 0 ? "" : $". Used {string.Join(", ", finished.Spent.Select(s => $"{s.Amount} {s.Need.Label}"))}";
         Say($"{finished.Title}: {finished.List.Stages.LastOrDefault() ?? "Done"}{used}", e => e.Undo(finished));
     }
 

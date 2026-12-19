@@ -4,22 +4,28 @@ using Sidecar.Core.Lists;
 namespace Sidecar.App.ViewModels;
 
 /// <summary>Progress that matches nothing anymore: an entry's, or something had that no entry needs.</summary>
-public sealed partial class LeftoverViewModel(ListScreenViewModel screen, string name, EntryProgress? entry)
+public sealed partial class LeftoverViewModel(ListScreenViewModel screen, string name, EntryProgress? entry, NeedRef? have)
 {
+    private Tracker Track => screen.Owner.Track;
     public string Name => name;
-    public string Detail => entry is null ? "You have this, but nothing needs it" : $"{entry.Stage ?? "Done"}, but {(InThisList ? "it isn't in this list" : $"its list \"{entry.List}\" is gone")}";
+    public string Detail => entry is null ? "You have this, but nothing needs it" : $"{Stood(entry)}, but {(InThisList ? "it isn't in this list" : $"its list \"{entry.List}\" is gone")}";
+    private static string Stood(EntryProgress p) => p.Stage ?? (p.Done ? "Done" : p.Working == true ? "Being worked on" : "For later");
     private bool InThisList => string.Equals(entry?.List, screen.File, StringComparison.OrdinalIgnoreCase);
     public bool IsSame(LeftoverViewModel other) => name == other.Name && Detail == other.Detail;
 
+    private List<NeedRef> Needs() => Track.Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs.Select(n => Track.RefOf(e, n)))
+        .Distinct().OrderBy(n => n.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
+
     /// <summary>What it could belong to.</summary>
-    public IReadOnlyList<string> Candidates() => entry is null ? ListsViewModel.NamesIn(screen.Owner.Track)
-        : screen.List.Entries.Where(e => screen.Owner.Track.ProgressOf(screen.List, e) is null).Select(e => e.Title).ToList();
+    public IReadOnlyList<string> Candidates() => entry is null ? Needs().Select(n => n.Label).ToList()
+        : screen.List.Entries.Where(e => Track.ProgressOf(screen.List, e) is null).Select(e => e.Title).ToList();
 
     public void GiveTo(string target) => screen.Owner.Do(e =>
     {
-        if (entry is null) e.ReattachHave(name, target); else e.Reattach(screen.List, entry, target);
+        if (entry is not null) e.Reattach(screen.List, entry, target);
+        else if (Needs().FirstOrDefault(n => n.Label == target) is { } need) e.ReattachHave(have!, need);
     });
 
     [RelayCommand]
-    private void Remove() => screen.Owner.Do(e => { if (entry is null) e.SetHave(name, 0); else e.Forget(entry); });
+    private void Remove() => screen.Owner.Do(e => { if (entry is null) e.SetHave(have!, 0); else e.Forget(entry); });
 }

@@ -13,6 +13,23 @@ public sealed record ReferenceItem(string Title, string? File, string? Url = nul
     /// <summary>At most one for now; more are read, so a later version can offer them.</summary>
     public IReadOnlyList<string> Groups { get; init; } = [];
 
+    /// <summary>What other things refer to it by. Only there once something does, and never changed after.</summary>
+    public string? Id { get; init; }
+
+    /// <summary>The ids of items that are part of this one.</summary>
+    public IReadOnlyList<string> Includes { get; init; } = [];
+
+    /// <summary>What the player wrote about it.</summary>
+    public string? Notes { get; init; }
+
+    /// <summary>What was highlighted on a web page.</summary>
+    public string? Text { get; init; }
+
+    /// <summary>A file in the pictures folder, or <see cref="NoPicture"/>. Null leaves it to Sidecar.</summary>
+    public string? Picture { get; init; }
+
+    public const string NoPicture = "none";
+
     /// <summary>False for a file that's in the folder but not in the index.</summary>
     public bool IsListed { get; init; } = true;
 
@@ -36,7 +53,8 @@ public sealed record ReferenceItem(string Title, string? File, string? Url = nul
 
     /// <summary>Says the same in the index. Whether its file is there now doesn't matter.</summary>
     public bool IsSameEntry(ReferenceItem other) =>
-        (Title, File, Url, Source, AddedText, IsListed) == (other.Title, other.File, other.Url, other.Source, other.AddedText, other.IsListed) && Groups.SequenceEqual(other.Groups);
+        (Title, File, Url, Source, AddedText, IsListed) == (other.Title, other.File, other.Url, other.Source, other.AddedText, other.IsListed)
+        && (Id, Notes, Text, Picture) == (other.Id, other.Notes, other.Text, other.Picture) && Groups.SequenceEqual(other.Groups) && Includes.SequenceEqual(other.Includes);
 
     public bool Equals(ReferenceItem? other) => other is not null && IsSameEntry(other) && IsMissing == other.IsMissing;
     public override int GetHashCode() => HashCode.Combine(Title, File, Url);

@@ -5,4 +5,10 @@ public sealed record Need(string Name, int? Amount, bool UsedUp, IReadOnlyList<L
 {
     /// <summary>No amount means one.</summary>
     public int Count => Amount ?? 1;
+
+    /// <summary>Belongs to its entry alone, such as a "Blueprint" that each has its own of.</summary>
+    public bool Part { get; init; }
+
+    /// <summary>Nice to have: the entry can be finished without it.</summary>
+    public bool Nice { get; init; }
 }

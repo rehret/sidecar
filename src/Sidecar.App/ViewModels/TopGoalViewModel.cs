@@ -26,7 +26,7 @@ public sealed partial class TopGoalViewModel(ListsViewModel owner, GameList list
     {
         (list, entry) = (nowList, nowEntry);
         var needs = owner.Track.Needs(Id);
-        Rows.Sync(Needs, needs, (r, n) => Names.Same(r.Name, n.Name), n => new TopNeedViewModel(owner, n), (r, n) => r.Update(n, game));
+        Rows.Sync(Needs, needs, (r, n) => r.Need == n.Need, n => new TopNeedViewModel(owner, n), (r, n) => r.Update(n, game));
         Rows.Keep(Links, LinkChipViewModel.For(entry.Links, game, owner.Open), l => l.Shows);
         var left = needs.Count(n => !n.Met);
         Share = owner.Track.Share(entry) ?? 0;

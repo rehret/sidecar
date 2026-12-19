@@ -10,12 +10,18 @@ public sealed class GameConfig
 
     public List<PageConfig> Pages { get; set; } = [];
     public List<AppConfig> Apps { get; set; } = [];
+
+    /// <summary>Sites that names can be looked up on. The first is used.</summary>
+    public List<LookupConfig> Lookup { get; set; } = [];
 }
 
 public sealed class PageConfig
 {
     public string Title { get; set; } = "";
     public string Url { get; set; } = "";
+
+    /// <summary>The id of a reference card that's pinned here. One that isn't a web page has no address.</summary>
+    public string? Card { get; set; }
 }
 
 public sealed class AppConfig

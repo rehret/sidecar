@@ -69,9 +69,15 @@ public static class ListFiles
                 // A plain name is enough for something that's kept and needed once.
                 var name = need.Kind == YamlNodeKind.Scalar ? need.Value : Text(need, "name");
                 if (string.IsNullOrWhiteSpace(name)) { problems.Add($"{needLabel} has no name."); continue; }
-                needs.Add(new Need(name.Trim(), Amount(need, name, problems), Flag(need, "usedUp"), Links(need, $"\"{name}\"", problems)));
+                needs.Add(new Need(name.Trim(), Amount(need, name, problems), Flag(need, "usedUp"), Links(need, $"\"{name}\"", problems)) { Part = Flag(need, "part"), Nice = Flag(need, "nice") });
             }
-            entries.Add(new ListEntry(title.Trim(), Links(item, $"\"{title}\"", problems), Text(item, "notes") ?? "", needs));
+            entries.Add(new ListEntry(title.Trim(), Links(item, $"\"{title}\"", problems), Text(item, "notes") ?? "", needs)
+            {
+                List = file,
+                Card = Filled(item, "card"),
+                Lookup = Filled(item, "lookup"),
+                Includes = Strings(item, "includes", $"\"{title}\", included entry", problems),
+            });
         }
         var stages = Items(root, "stages", "Stage", problems).Select(s => s.Node.Value?.Trim() ?? "").Where(s => s.Length > 0)
             .DistinctBy(Names.Key).ToList();
@@ -92,7 +98,7 @@ public static class ListFiles
         var problems = new List<string>();
         var root = Read(path, problems, out var readable);
         var have = new Dictionary<string, int>();
-        var held = new List<string>();
+        var held = new List<NeedRef>();
         var dates = new Dictionary<string, DateOnly>();
         foreach (var (item, label) in Items(root, "have", "Have", problems))
         {
@@ -100,16 +106,23 @@ public static class ListFiles
             if (string.IsNullOrWhiteSpace(name)) { problems.Add($"{label} has no name."); continue; }
             if (Amount(item, name, problems, out var broken) is var amount && broken) continue;
             if (amount == 0) continue;
-            if (!have.ContainsKey(Names.Key(name))) held.Add(name.Trim());
-            have[Names.Key(name)] = amount ?? 1;
-            if (Date(item, name, problems) is { } day) dates[Names.Key(name)] = day; else dates.Remove(Names.Key(name));
+            if ((Filled(item, "list"), Filled(item, "goal")) is var (list, goal) && list is null != goal is null) { problems.Add($"\"{name}\": a part needs both a list and a goal."); continue; }
+            var need = new NeedRef(name.Trim(), list, goal);
+            if (!have.ContainsKey(need.Key)) held.Add(need);
+            have[need.Key] = amount ?? 1;
+            if (Date(item, name, problems) is { } day) dates[need.Key] = day; else dates.Remove(need.Key);
         }
         var entries = new List<EntryProgress>();
         foreach (var (item, label) in Items(root, "entries", "Entry", problems))
         {
             var (list, title) = (Text(item, "list"), Text(item, "title"));
             if (string.IsNullOrWhiteSpace(list) || string.IsNullOrWhiteSpace(title)) { problems.Add($"{label} needs a list and a title."); continue; }
-            entries.Add(new EntryProgress(list, title, Text(item, "stage"), Flag(item, "done"), Date(item, title, problems)));
+            entries.Add(new EntryProgress(list, title, Text(item, "stage"), Flag(item, "done"), Date(item, title, problems))
+            {
+                Working = string.IsNullOrWhiteSpace(Text(item, "working")) ? null : Flag(item, "working"),
+                Spent = Items(item, "spent", $"\"{title}\", spent", problems).Select(s => (Name: s.Node.Kind == YamlNodeKind.Scalar ? s.Node.Value : Text(s.Node, "name"), s.Node))
+                    .Where(s => !string.IsNullOrWhiteSpace(s.Name)).Select(s => new SpentNeed(s.Name!.Trim(), Amount(s.Node, s.Name, problems) ?? 1)).ToList(),
+            });
         }
         var name2 = Text(root, "name");
         return new Progress(string.IsNullOrWhiteSpace(name2) ? fallback : name2.Trim(), have, entries, problems, readable) { Held = held, Dates = dates };
@@ -139,7 +152,13 @@ public static class ListFiles
 
     internal static string? Text(YamlNodeInfo? node, string key) => Child(node, key) is { Kind: YamlNodeKind.Scalar } value ? value.Value : null;
 
-    private static bool Flag(YamlNodeInfo node, string key) => Text(node, key)?.Trim().ToLowerInvariant() is "true" or "yes" or "on";
+    internal static string? Filled(YamlNodeInfo node, string key) => Text(node, key)?.Trim() is { Length: > 0 } text ? text : null;
+
+    /// <summary>A list of plain values, each once.</summary>
+    internal static IReadOnlyList<string> Strings(YamlNodeInfo node, string key, string what, List<string> problems) =>
+        Items(node, key, what, problems).Select(i => i.Node.Kind == YamlNodeKind.Scalar ? i.Node.Value?.Trim() ?? "" : "").Where(t => t.Length > 0).DistinctBy(Names.Key).ToList();
+
+    internal static bool Flag(YamlNodeInfo node, string key) => Text(node, key)?.Trim().ToLowerInvariant() is "true" or "yes" or "on";
 
     internal static IEnumerable<(YamlNodeInfo Node, string Label)> Items(YamlNodeInfo? node, string key, string what, List<string> problems)
     {

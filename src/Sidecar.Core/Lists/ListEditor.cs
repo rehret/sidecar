@@ -90,7 +90,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         if (wanted.Count == 0 && list.Stages.Count > 0)
             foreach (var user in UsersOf(list))
                 foreach (var entry in ListFiles.LoadProgress(game, user).Entries.Where(e => string.Equals(e.List, list.File, StringComparison.OrdinalIgnoreCase) && e.Stage is not null && Names.Same(e.Stage, list.Stages[^1])).ToList())
-                    SetState(user, list.File, entry.Title, null, done: true, entry.Date);
+                    PutState(user, entry with { Stage = null, Done = true });
         Edit(list, p => { if (wanted.Count == 0) p.Remove(["stages"]); else p.Set(["stages"], wanted); });
         foreach (var (from, to) in renamed)
             foreach (var other in UsersOf(list))
@@ -104,7 +104,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     // ---- entries ----
 
     /// <summary>Adds an entry, with " 2", " 3"... when the title is taken. Returns the title it got.</summary>
-    public string AddEntry(GameList list, string title, ListLink? link = null)
+    public string AddEntry(GameList list, string title, ListLink? link = null, string? card = null, string? lookup = null)
     {
         Require(title, "An entry needs a title.");
         title = Names.Clean(title);
@@ -112,7 +112,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         Edit(list, p =>
         {
             for (var n = 2; Find(p, ["entries"], "title", unique) >= 0; n++) unique = $"{title} {n}";
-            p.Append(["entries"], [new("title", unique)]);
+            p.Append(["entries"], [new("title", unique), new("card", card), new("lookup", string.IsNullOrWhiteSpace(lookup) || Names.Same(lookup, unique) ? null : Names.Clean(lookup))]);
             if (link is not null) p.Append(["entries", Count(p, "entries") - 1, "links"], LinkItem(link));
         });
         return unique;
@@ -126,20 +126,90 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         RequireReadable(users);
         if (users.Count > 0 && list.Entries.Any(e => Names.Same(e.Title, newTitle))) throw new ArgumentException($"There's already an entry called \"{newTitle}\".");
         foreach (var user in users)
-            if (ListFiles.LoadProgress(game, user).Entries.FirstOrDefault(e => Matches(e, list.File, title)) is { } old)
-                SetState(user, list.File, newTitle, old.Stage, old.Done, old.Date);
-        Edit(list, p => p.Set(["entries", Entry(p, title), "title"], newTitle));
+        {
+            var progress = ListFiles.LoadProgress(game, user);
+            if (progress.Entries.LastOrDefault(e => Matches(e, list.File, title)) is { } old) PutState(user, old with { List = list.File, Title = newTitle });
+            foreach (var part in PartsOf(progress, list.File, title)) SetHave(user, part with { Goal = newTitle }, progress.Of(part), progress.DateOf(part));
+        }
+        Edit(list, p =>
+        {
+            p.Set(["entries", Entry(p, title), "title"], newTitle);
+            EveryInclude(p, title, newTitle);
+        });
         foreach (var user in users) ForgetEntry(user, list.File, title);
     }
 
-    /// <summary>Takes the entry out, along with where it stood. What the player holds stays.</summary>
+    private static List<NeedRef> PartsOf(Progress progress, string list, string title) =>
+        progress.Held.Where(n => n.IsPart && string.Equals(n.List, list, StringComparison.OrdinalIgnoreCase) && Names.Same(n.Goal!, title)).ToList();
+
+    /// <summary>Renames an entry in what includes it, or takes it out.</summary>
+    private static void EveryInclude(YamlPatcher p, string title, string? newTitle)
+    {
+        for (var i = 0; i < Count(p, "entries"); i++)
+        {
+            var titles = IncludesOf(p, i);
+            if (titles.Any(t => Names.Same(t, title)))
+                SetIncludes(p, i, titles.Select(t => Names.Same(t, title) ? newTitle : t).OfType<string>().DistinctBy(Names.Key).ToList());
+        }
+    }
+
+    private static List<string> IncludesOf(YamlPatcher p, int entry) =>
+        p.Node(["entries", entry, "includes"]) is { Kind: YamlNodeKind.Sequence } list ? list.Items.Select(i => i.Value?.Trim() ?? "").Where(t => t.Length > 0).ToList() : [];
+
+    private static void SetIncludes(YamlPatcher p, int entry, IReadOnlyList<string> titles)
+    {
+        if (titles.Count == 0) p.Remove(["entries", entry, "includes"]); else p.Set(["entries", entry, "includes"], titles);
+    }
+
+    /// <summary>
+    /// Takes the entry out, along with where it stood and its parts. What else the player holds stays. When it was the
+    /// only one ever started, the rest stay in Later rather than all being open again.
+    /// </summary>
     public void RemoveEntry(GameList list, string title)
     {
         var users = UsersOf(list);
         RequireReadable(users);
-        Edit(list, p => p.Remove(["entries", Entry(p, title)]));
-        foreach (var user in users) ForgetEntry(user, list.File, title);
+        Edit(list, p =>
+        {
+            p.Remove(["entries", Entry(p, title)]);
+            EveryInclude(p, title, null);
+        });
+        foreach (var user in users)
+        {
+            var track = new Tracker([list], ListFiles.LoadProgress(game, user));
+            ForgetEntry(user, list.File, title);
+            if (track.HasSections(list) && !new Tracker([list], ListFiles.LoadProgress(game, user)).HasSections(list)
+                && list.Entries.FirstOrDefault(e => !Names.Same(e.Title, title)) is { } other)
+                PutState(user, (track.ProgressOf(list, other) ?? new EntryProgress(list.File, other.Title, null, false)) with { Working = false });
+        }
     }
+
+    /// <summary>Connects an entry to a card, or with null takes the connection away.</summary>
+    public void SetCard(GameList list, string title, string? card) => SetOrRemove(list, title, "card", card);
+
+    /// <summary>Sets the name the entry is looked up by. Its own title needs no mention.</summary>
+    public void SetLookup(GameList list, string title, string? name) =>
+        SetOrRemove(list, title, "lookup", string.IsNullOrWhiteSpace(name) || Names.Same(name, title) ? null : Names.Clean(name));
+
+    private static void SetOrRemove(GameList list, string title, string key, string? value) => Edit(list, p =>
+    {
+        object[] path = ["entries", Entry(p, title), key];
+        if (value is null) p.Remove(path); else p.Set(path, value);
+    });
+
+    /// <summary>Makes one entry part of another in the same list.</summary>
+    public void Include(GameList list, string title, string smaller) => Edit(list, p =>
+    {
+        var (at, name) = (Entry(p, title), Value(p, "entries", Entry(p, smaller), "title")!);
+        var titles = IncludesOf(p, at);
+        if (!titles.Any(t => Names.Same(t, smaller))) SetIncludes(p, at, [.. titles, name]);
+    });
+
+    public void Exclude(GameList list, string title, string smaller) => Edit(list, p =>
+    {
+        var at = Entry(p, title);
+        SetIncludes(p, at, IncludesOf(p, at).Where(t => !Names.Same(t, smaller)).ToList());
+    });
 
     public void MoveEntry(GameList list, string title, int by) => Edit(list, p =>
     {
@@ -203,19 +273,22 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
 
     // ---- needs ----
 
-    /// <summary>Adds a need. Its kind is the one the name already has in this game, if any.</summary>
-    public void AddNeed(GameList list, string title, string name, int? amount, bool usedUp)
+    /// <summary>Adds a need. Its kind is the one the name already has in this game, if any. A part has its own.</summary>
+    public void AddNeed(GameList list, string title, string name, int? amount, bool usedUp, bool part = false, bool nice = false)
     {
         Require(name, "A need has to have a name.");
         RequireAmount(amount);
-        usedUp = KindOf(name) ?? usedUp;
+        if (!part) usedUp = KindOf(name) ?? usedUp;
         Edit(list, p =>
         {
             var entry = Entry(p, title);
             if (NeedIndex(p, entry, name) >= 0) throw new ArgumentException($"\"{title}\" already needs \"{name.Trim()}\". Change its amount instead.");
-            p.Append(["entries", entry, "needs"], [new("name", name.Trim()), new("amount", amount), new("usedUp", usedUp ? true : null)]);
+            p.Append(["entries", entry, "needs"], NeedItem(new Need(name, amount, usedUp, []) { Part = part, Nice = nice }));
         });
     }
+
+    private static KeyValuePair<string, object?>[] NeedItem(Need need) =>
+        [new("name", need.Name.Trim()), new("amount", need.Amount), new("part", need.Part ? true : null), new("nice", need.Nice ? true : null), new("usedUp", need.UsedUp ? true : null)];
 
     private bool? KindOf(string name) => new Tracker(ListFiles.AllLists(game), NoProgress).IsUsedUp(name);
 
@@ -239,13 +312,95 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         if (to != from) p.Move(needs, from, to);
     });
 
-    public void RemoveNeed(GameList list, string title, string need) => Edit(list, p => p.Remove(NeedPath(p, title, need)));
+    /// <summary>Takes a need out. What's had of it stays, except for a part, which is nothing without its entry.</summary>
+    public void RemoveNeed(GameList list, string title, string need)
+    {
+        var users = NeedOf(list, title, need).Part ? UsersOf(list) : [];
+        RequireReadable(users);
+        Edit(list, p => p.Remove(NeedPath(p, title, need)));
+        MoveHave(users, new NeedRef(need, list.File, title), null);
+    }
+
+    /// <summary>As the file is now.</summary>
+    private static Need NeedOf(GameList list, string title, string need)
+    {
+        if (!File.Exists(list.Path)) throw new GameChangedException();
+        return ListFiles.LoadList(list.Path, list.Shared).Entries.FirstOrDefault(e => Names.Same(e.Title, title))?.Needs.FirstOrDefault(n => Names.Same(n.Name, need)) ?? throw new GameChangedException();
+    }
+
+    /// <summary>Gives what's had of one thing to another, or drops it.</summary>
+    private void MoveHave(IEnumerable<string> users, NeedRef from, NeedRef? to)
+    {
+        foreach (var user in from == to ? [] : users)
+        {
+            var progress = ListFiles.LoadProgress(game, user);
+            if (progress.Of(from) == 0) continue;
+            EditProgress(user, p =>
+            {
+                if (to is not null) PutHave(p, to, Math.Max(progress.Of(from), progress.Of(to)), Day.Later(progress.DateOf(from), progress.DateOf(to)));
+                PutHave(p, from, 0, null);
+            });
+        }
+    }
+
+    /// <summary>Sets whether the entry can be finished without it.</summary>
+    public void SetNice(GameList list, string title, string need, bool nice) => Edit(list, p => Mark(p, NeedPath(p, title, need), "nice", nice));
+
+    private static void Mark(YamlPatcher p, object[] path, string key, bool on)
+    {
+        if (on) p.Set([.. path, key], true); else p.Remove([.. path, key]);
+    }
+
+    /// <summary>
+    /// Makes a need a part of its entry alone, or one that's shared by name again. What's had goes along, unless another
+    /// entry needs the name too: then it was had for that one as well, and stays where it is.
+    /// </summary>
+    public void SetPart(GameList list, string title, string need, bool part)
+    {
+        var now = NeedOf(list, title, need);
+        if (now.Part == part) return;
+        var users = UsersOf(list);
+        RequireReadable(users);
+        var others = ListFiles.AllLists(game).Any(l => l.Entries.Any(e => !(string.Equals(l.Path, list.Path, StringComparison.OrdinalIgnoreCase) && Names.Same(e.Title, title)) && e.Needs.Any(n => !n.Part && Names.Same(n.Name, need))));
+        var kind = KindOf(need);
+        Edit(list, p =>
+        {
+            var path = NeedPath(p, title, need);
+            Mark(p, path, "part", part);
+            if (kind is { } usedUp) Mark(p, path, "usedUp", usedUp);
+        });
+        NeedRef own = new(now.Name, list.File, title), shared = now.Name;
+        if (!part) MoveHave(users, own, shared);
+        else if (!others) MoveHave(users, shared, own);
+    }
+
+    /// <summary>Moves a need, with its links, to another entry of the same list.</summary>
+    public void MoveNeedTo(GameList list, string title, string need, string target)
+    {
+        var moving = NeedOf(list, title, need);
+        if (Names.Same(title, target)) return;
+        var users = moving.Part ? UsersOf(list) : [];
+        RequireReadable(users);
+        Edit(list, p =>
+        {
+            var to = Entry(p, target);
+            if (NeedIndex(p, to, need) >= 0) throw new ArgumentException($"\"{target}\" already needs \"{moving.Name}\".");
+            p.Append(["entries", to, "needs"], NeedItem(moving));
+            foreach (var link in moving.Links) p.Append([.. NeedPath(p, target, need), "links"], LinkItem(link));
+            p.Remove(NeedPath(p, title, need));
+        });
+        MoveHave(users, new NeedRef(moving.Name, list.File, title), new NeedRef(moving.Name, list.File, target));
+    }
 
     /// <summary>Changes whether something is used up, everywhere it's needed. One name is one thing across the game.</summary>
-    public void SetUsedUp(string name, bool usedUp) => EveryNeed(name, (p, path) =>
+    public void SetUsedUp(string name, bool usedUp) => EveryNeed(name, (p, path) => Mark(p, path, "usedUp", usedUp));
+
+    /// <summary>The same for one entry's need: a part has a kind of its own.</summary>
+    public void SetUsedUp(GameList list, string title, string need, bool usedUp)
     {
-        if (usedUp) p.Set([.. path, "usedUp"], true); else p.Remove([.. path, "usedUp"]);
-    });
+        if (NeedOf(list, title, need).Part) Edit(list, p => Mark(p, NeedPath(p, title, need), "usedUp", usedUp));
+        else SetUsedUp(need, usedUp);
+    }
 
     /// <summary>Renames something in every list of the game, and in what each playthrough has. Returns how many entries changed.</summary>
     public int RenameNeed(string name, string newName)
@@ -263,28 +418,55 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         {
             var progress = ListFiles.LoadProgress(game, user);
             // The new name may be held already, left over from something nothing needs.
-            if (progress.Have.TryGetValue(Names.Key(name), out var amount))
-                SetHave(user, newName, Math.Max(amount, progress.Have.GetValueOrDefault(Names.Key(newName))), Day.Later(progress.DateOf(name), progress.DateOf(newName)));
+            if (progress.Of(name) is var amount and > 0)
+                SetHave(user, newName, Math.Max(amount, progress.Of(newName)), Day.Later(progress.DateOf(name), progress.DateOf(newName)));
         }
         var changed = EveryNeed(name, (p, path) => p.Set([.. path, "name"], newName));
-        foreach (var user in users.Where(u => ListFiles.LoadProgress(game, u).Have.ContainsKey(Names.Key(name)))) SetHave(user, name, 0, null);
+        foreach (var user in users)
+        {
+            if (ListFiles.LoadProgress(game, user).Of(name) > 0) SetHave(user, name, 0, null);
+            RenameSpent(user, name, newName);
+        }
+        new TermFile(game).Rename(name, newName);
         return changed;
     }
 
-    /// <summary>Renames a need in one entry only, which makes it another thing: the new name's kind applies, and what's had stays with the old name.</summary>
+    /// <summary>In what was used up on finished entries, except where the name is the entry's own part.</summary>
+    private void RenameSpent(string user, string name, string newName)
+    {
+        var lists = ListFiles.Lists(game, user);
+        foreach (var state in ListFiles.LoadProgress(game, user).Entries.Where(e => e.Spent.Any(s => Names.Same(s.Name, name))))
+        {
+            var needs = lists.FirstOrDefault(l => string.Equals(l.File, state.List, StringComparison.OrdinalIgnoreCase))?.Entries.FirstOrDefault(e => Names.Same(e.Title, state.Title))?.Needs;
+            if (needs?.Any(n => n.Part && Names.Same(n.Name, name)) != true) PutState(user, Respent(state, name, newName));
+        }
+    }
+
+    private static EntryProgress Respent(EntryProgress state, string name, string newName) =>
+        state with { Spent = state.Spent.Select(s => Names.Same(s.Name, name) ? s with { Name = newName } : s).ToList() };
+
+    /// <summary>
+    /// Renames a need in one entry only, which makes it another thing: the new name's kind applies, and what's had stays
+    /// with the old name. A part stays what it is, with what's had of it.
+    /// </summary>
     public void RenameNeedHere(GameList list, string title, string name, string newName)
     {
         Require(newName, "A need has to have a name.");
         newName = newName.Trim();
-        var kind = KindOf(newName);
+        var part = NeedOf(list, title, name).Part;
+        var kind = part ? null : KindOf(newName);
+        var users = UsersOf(list);
+        RequireReadable(users);
         Edit(list, p =>
         {
             if (!Names.Same(name, newName) && NeedIndex(p, Entry(p, title), newName) >= 0) throw new ArgumentException($"\"{title}\" already needs \"{newName}\".");
             var path = NeedPath(p, title, name);
             p.Set([.. path, "name"], newName);
-            if (kind == true) p.Set([.. path, "usedUp"], true);
-            else if (kind == false) p.Remove([.. path, "usedUp"]);
+            if (kind is { } usedUp) Mark(p, path, "usedUp", usedUp);
         });
+        if (part) MoveHave(users, new NeedRef(name, list.File, title), new NeedRef(newName, list.File, title));
+        foreach (var user in users)
+            if (ListFiles.LoadProgress(game, user).Entries.LastOrDefault(e => Matches(e, list.File, title)) is { Spent.Count: > 0 } state) PutState(user, Respent(state, name, newName));
     }
 
     /// <summary>
@@ -304,6 +486,8 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         var moving = now.Entries.Where(e => titles.Any(t => Names.Same(t, e.Title))).ToList();
         if (moving.Count != titles.Count) throw new GameChangedException();
         if (moving.FirstOrDefault(e => e.Needs.Count > 0) is { } nested) throw new ArgumentException($"\"{nested.Title}\" has needs of its own, so it can't become one.");
+        if (moving.FirstOrDefault(e => e.Card is not null) is { } carded) throw new ArgumentException($"\"{carded.Title}\" has a card in Reference, so it can't become a need. Include it in the goal instead.");
+        if (moving.FirstOrDefault(e => e.Includes.Count > 0) is { } bigger) throw new ArgumentException($"\"{bigger.Title}\" includes other goals, so it can't become a need.");
         var users = UsersOf(now);
         RequireReadable(users);
         var kinds = moving.ToDictionary(e => e, e => KindOf(e.Title));
@@ -339,7 +523,11 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
                 object[] path = ["entries", Entry(p, goal), "notes"];
                 p.Set(path, string.Join("\n", notes.Prepend(Value(p, path)?.Trim() ?? "").Where(n => n.Length > 0)).Replace("\r\n", "\n"));
             }
-            foreach (var entry in moving) p.Remove(["entries", Entry(p, entry.Title)]);
+            foreach (var entry in moving)
+            {
+                p.Remove(["entries", Entry(p, entry.Title)]);
+                EveryInclude(p, entry.Title, null);
+            }
         });
         foreach (var user in users) foreach (var entry in moving) ForgetEntry(user, list.File, entry.Title);
         return new Grouped(goal, paths.Select((path, i) => (path, before[i], File.ReadAllBytes(path))).ToList());
@@ -356,7 +544,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         }
     }
 
-    private static bool Needs(GameList list, string name) => list.Entries.Any(e => e.Needs.Any(n => Names.Same(n.Name, name)));
+    private static bool Needs(GameList list, string name) => list.Entries.Any(e => e.Needs.Any(n => !n.Part && Names.Same(n.Name, name)));
 
     private int EveryNeed(string name, Action<YamlPatcher, object[]> change)
     {
@@ -369,7 +557,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
                     var any = false;
                     for (var n = 0; n < CountAt(p, ["entries", e, "needs"]); n++)
                     {
-                        if (!Names.Same(NeedName(p, e, n), name)) continue;
+                        if (!Names.Same(NeedName(p, e, n), name) || p.Node(["entries", e, "needs", n]) is { } node && ListFiles.Flag(node, "part")) continue;
                         change(p, MappingNeed(p, e, n));
                         any = true;
                     }
@@ -382,36 +570,44 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     // ---- progress ----
 
     /// <summary>Sets how many are had. Going up is dated today; going down leaves the date.</summary>
-    public void SetHave(string name, int amount)
+    public void SetHave(NeedRef need, int amount)
     {
         var before = ListFiles.LoadProgress(game, playthrough);
-        SetHave(name, amount, amount > before.Have.GetValueOrDefault(Names.Key(name)) ? Today : before.DateOf(name));
+        SetHave(need, amount, amount > before.Of(need) ? Today : before.DateOf(need));
     }
 
     /// <summary>Sets how many are had, and the day that was, to put back what was there.</summary>
-    public void SetHave(string name, int amount, DateOnly? date) => SetHave(playthrough, name, amount, date);
+    public void SetHave(NeedRef need, int amount, DateOnly? date) => SetHave(playthrough, need, amount, date);
 
-    private void SetHave(string user, string name, int amount, DateOnly? date) => EditProgress(user, p => PutHave(p, name, amount, date));
+    private void SetHave(string user, NeedRef need, int amount, DateOnly? date) => EditProgress(user, p => PutHave(p, need, amount, date));
 
-    private static void PutHave(YamlPatcher p, string name, int amount, DateOnly? date)
+    private static void PutHave(YamlPatcher p, NeedRef need, int amount, DateOnly? date)
     {
         var count = Count(p, "have");
         var found = -1;
         for (var i = count - 1; i >= 0; i--)
         {
-            if (p.Node(["have", i]) is not { } node || !Names.Same(node.Kind == YamlNodeKind.Scalar ? node.Value ?? "" : Value(p, "have", i, "name") ?? "", name)) continue;
-            // One line per name: a repeat, a plain name, or something no longer had comes out.
+            if (p.Node(["have", i]) is not { } node || HaveAt(node) != need) continue;
+            // One line per thing: a repeat, a plain name, or something no longer had comes out.
             if (found >= 0 || amount <= 0 || node.Kind == YamlNodeKind.Scalar) p.Remove(["have", i]);
             else found = i;
         }
         if (amount <= 0) return;
-        if (found < 0) p.Append(["have"], [new("name", name.Trim()), new("amount", amount == 1 ? null : amount), new("date", date is { } day ? Day.Text(day) : null)]);
+        if (found < 0) p.Append(["have"], [new("name", need.Name.Trim()), new("list", need.List), new("goal", need.Goal?.Trim()), new("amount", amount == 1 ? null : amount), new("date", date is { } day ? Day.Text(day) : null)]);
         else
         {
-            if (amount > 1) p.Set(["have", FindHave(p, name), "amount"], amount);
-            else p.Remove(["have", FindHave(p, name), "amount"]);
-            PutDate(p, ["have", FindHave(p, name), "date"], date);
+            if (amount > 1) p.Set(["have", FindHave(p, need), "amount"], amount);
+            else p.Remove(["have", FindHave(p, need), "amount"]);
+            PutDate(p, ["have", FindHave(p, need), "date"], date);
         }
+    }
+
+    /// <summary>What a line says is had. Null for one that's written wrong.</summary>
+    private static NeedRef? HaveAt(YamlNodeInfo node)
+    {
+        var name = node.Kind == YamlNodeKind.Scalar ? node.Value : ListFiles.Text(node, "name");
+        var (list, goal) = (ListFiles.Filled(node, "list"), ListFiles.Filled(node, "goal"));
+        return string.IsNullOrWhiteSpace(name) || list is null != goal is null ? null : new NeedRef(name.Trim(), list, goal);
     }
 
     private static void PutDate(YamlPatcher p, object[] path, DateOnly? date)
@@ -420,58 +616,82 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         else if (p.Node(path) is not null) p.Remove(path);
     }
 
-    private static int FindHave(YamlPatcher p, string name) => Find(p, ["have"], "name", name);
+    private static int FindHave(YamlPatcher p, NeedRef need) => p.Node(["have"])!.Items.ToList().FindIndex(i => HaveAt(i) == need);
 
-    /// <summary>Records where an entry stands. The first stage, not done, is what nothing recorded means.</summary>
+    /// <summary>
+    /// Records where an entry stands. The first stage, not done, is what nothing recorded means. Being worked on or in Later
+    /// stays as it was. An entry that isn't finished anymore needs everything again, also what it used up.
+    /// </summary>
     public void SetState(GameList list, string title, string? stage, bool done)
     {
-        var before = ListFiles.LoadProgress(game, playthrough).Entries.LastOrDefault(e => Matches(e, list.File, title));
+        var progress = ListFiles.LoadProgress(game, playthrough);
+        var before = progress.Entries.LastOrDefault(e => Matches(e, list.File, title));
         var same = before is not null && before.Done == done && (before.Stage is null ? stage is null : stage is not null && Names.Same(before.Stage, stage));
-        SetState(playthrough, list.File, title, stage, done, same ? before!.Date : Today);
+        var finished = list.Stages.Count == 0 || stage is null ? done : Names.Same(stage, list.Stages[^1]);
+        PutState(playthrough, (before ?? new EntryProgress(list.File, title, null, false)) with
+        {
+            Stage = stage, Done = done, Date = same ? before!.Date : Today, Spent = finished && before is not null ? before.Spent : [],
+            // In a list with sections, a stage by itself doesn't start a goal, and says so.
+            Working = before?.Working ?? (stage is not null && new Tracker([list], progress).HasSections(list) ? false : null),
+        });
     }
 
-    private void SetState(string user, string list, string title, string? stage, bool done, DateOnly? date) =>
-        EditProgress(user, p => PutState(p, list, title, stage, done, date));
+    private void PutState(string user, EntryProgress state) => EditProgress(user, p => PutState(p, state));
 
-    private static void PutState(YamlPatcher p, string list, string title, string? stage, bool done, DateOnly? date)
+    private static void PutState(YamlPatcher p, EntryProgress state)
     {
-        var keep = stage is not null || done;
         var found = -1;
         for (var i = Count(p, "entries") - 1; i >= 0; i--)
         {
-            if (!IsFor(p, i, list, title)) continue;
-            if (found >= 0) p.Remove(["entries", found]);   // the later of two, which is the one that counted
-            found = i;
+            if (!IsFor(p, i, state.List, state.Title)) continue;
+            if (found >= 0) { p.Remove(["entries", i]); found--; }   // the later of two is the one that counts
+            else found = i;
         }
-        if (found >= 0 && !keep) p.Remove(["entries", found]);
-        else if (found >= 0)
+        if (state.IsEmpty)
+        {
+            if (found >= 0) p.Remove(["entries", found]);
+            return;
+        }
+        if (found < 0)
+        {
+            p.Append(["entries"], [new("list", state.List), new("title", state.Title.Trim()), new("stage", state.Stage), new("done", state.Done ? true : null), new("working", state.Working), new("date", state.Date is { } day ? Day.Text(day) : null)]);
+            found = Count(p, "entries") - 1;
+        }
+        else
         {
             // In place, so a comment on it stays.
-            if (stage is null) p.Remove(["entries", found, "stage"]); else p.Set(["entries", found, "stage"], stage);
-            if (done) p.Set(["entries", found, "done"], true); else p.Remove(["entries", found, "done"]);
-            PutDate(p, ["entries", found, "date"], date);
+            if (state.Stage is null) p.Remove(["entries", found, "stage"]); else p.Set(["entries", found, "stage"], state.Stage);
+            if (state.Done) p.Set(["entries", found, "done"], true); else p.Remove(["entries", found, "done"]);
+            if (state.Working is { } working) p.Set(["entries", found, "working"], working); else p.Remove(["entries", found, "working"]);
+            PutDate(p, ["entries", found, "date"], state.Date);
         }
-        else if (keep) p.Append(["entries"], [new("list", list), new("title", title.Trim()), new("stage", stage), new("done", done ? true : null), new("date", date is { } day ? Day.Text(day) : null)]);
+        object[] spent = ["entries", found, "spent"];
+        if (p.Node(spent) is not null) p.Remove(spent);
+        foreach (var s in state.Spent) p.Append(spent, [new("name", s.Name), new("amount", s.Amount)]);
     }
 
-    /// <summary>Puts an entry in the last stage, or ticks it, and takes what it uses up off what's had. One write, so it's all or nothing.</summary>
+    /// <summary>Puts an entry in the last stage, or ticks it, and takes what it requires and uses up off what's had. One write, so it's all or nothing.</summary>
     public Finished Finish(GameList list, string title)
     {
-        var track = new Tracker(ListFiles.Lists(game, playthrough), ListFiles.LoadProgress(game, playthrough));
-        var current = track.Lists.FirstOrDefault(l => string.Equals(l.Path, list.Path, StringComparison.OrdinalIgnoreCase));
-        if (current?.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) is not { } entry) throw new GameChangedException();
-        var spent = track.IsFinished(current, entry) ? []
-            : track.OwnNeeds(entry).Where(n => track.IsUsedUp(n.Name) == true)
-                .Select(n => (n.Name, Amount: Math.Min(n.Count, track.Have(n.Name)), Date: track.State.DateOf(n.Name))).Where(n => n.Amount > 0).ToList();
+        var track = Read();
+        var (current, entry) = EntryIn(track, list, title);
         var before = track.ProgressOf(current, entry);
-        var date = track.IsFinished(current, entry) ? before?.Date : Today;
+        if (track.IsFinished(current, entry)) return new Finished(current, entry.Title, [], before);
+        var spent = track.Required(entry).Where(n => n.UsedUp)
+            .Select(n => (n.Need, Amount: Math.Min(n.Count, track.Have(n.Need)), Date: track.State.DateOf(n.Need))).Where(n => n.Amount > 0).ToList();
         EditProgress(playthrough, p =>
         {
-            foreach (var (name, amount, got) in spent) PutHave(p, name, track.Have(name) - amount, got);
-            PutState(p, list.File, entry.Title, current.Stages.LastOrDefault(), done: current.Stages.Count == 0, date);
+            foreach (var (need, amount, got) in spent) PutHave(p, need, track.Have(need) - amount, got);
+            PutState(p, (before ?? new EntryProgress(current.File, entry.Title, null, false)) with { Stage = current.Stages.LastOrDefault(), Done = current.Stages.Count == 0, Date = Today });
         });
         return new Finished(current, entry.Title, spent, before);
     }
+
+    private Tracker Read() => new(ListFiles.Lists(game, playthrough), ListFiles.LoadProgress(game, playthrough));
+
+    private static (GameList List, ListEntry Entry) EntryIn(Tracker track, GameList list, string title) =>
+        track.Lists.FirstOrDefault(l => string.Equals(l.Path, list.Path, StringComparison.OrdinalIgnoreCase)) is { } current
+        && current.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) is { } entry ? (current, entry) : throw new GameChangedException();
 
     /// <summary>Gives back what finishing took. What was had or spent since still counts.</summary>
     public void Undo(Finished finished)
@@ -479,36 +699,113 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         var now = ListFiles.LoadProgress(game, playthrough);
         EditProgress(playthrough, p =>
         {
-            foreach (var (name, amount, date) in finished.Spent)
-                PutHave(p, name, (int)Math.Min(int.MaxValue, (long)now.Have.GetValueOrDefault(Names.Key(name)) + amount), Day.Later(date, now.DateOf(name)));
-            PutState(p, finished.List.File, finished.Title, finished.Before?.Stage, finished.Before?.Done ?? false, finished.Before?.Date);
+            foreach (var (need, amount, date) in finished.Spent)
+                PutHave(p, need, (int)Math.Min(int.MaxValue, (long)now.Of(need) + amount), Day.Later(date, now.DateOf(need)));
+            PutState(p, finished.Before ?? new EntryProgress(finished.List.File, finished.Title, null, false));
         });
     }
 
-    /// <summary>Gives progress that matched no entry to one that's in the list.</summary>
-    public void Reattach(GameList list, EntryProgress leftover, string title) => EditProgress(playthrough, p =>
+    /// <summary>
+    /// Got something that's nice to have for goals that are finished: it's used up on them, and what's left of the
+    /// amount is had.
+    /// </summary>
+    public void Spend(OpenNeed need, int amount)
     {
-        PutState(p, leftover.List, leftover.Title, null, false, null);
-        PutState(p, list.File, title, leftover.Stage, leftover.Done, leftover.Date);
-    });
-
-    /// <summary>Gives something had that nothing needs to a need under another name.</summary>
-    public void ReattachHave(string name, string need)
-    {
-        var now = ListFiles.LoadProgress(game, playthrough);
+        var progress = ListFiles.LoadProgress(game, playthrough);
         EditProgress(playthrough, p =>
         {
-            PutHave(p, name, 0, null);
-            PutHave(p, need, Math.Max(now.Have.GetValueOrDefault(Names.Key(name)), now.Have.GetValueOrDefault(Names.Key(need))), Day.Later(now.DateOf(name), now.DateOf(need)));
+            var left = amount;
+            foreach (var (list, title, takes) in need.ForFinished)
+            {
+                var state = progress.Entries.LastOrDefault(e => Matches(e, list.File, title)) ?? throw new GameChangedException();
+                var before = state.Spent.Where(s => Names.Same(s.Name, need.Need.Name)).Sum(s => s.Amount);
+                PutState(p, state with { Spent = [.. state.Spent.Where(s => !Names.Same(s.Name, need.Need.Name)), new SpentNeed(need.Need.Name, before + takes)] });
+                left -= takes;
+            }
+            PutHave(p, need.Need, Math.Max(0, left), left > progress.Of(need.Need) ? Today : progress.DateOf(need.Need));
         });
     }
+
+    /// <summary>Takes back that something was used up on a finished entry, for a tick that was a mistake.</summary>
+    public void Unspend(GameList list, string title, string need)
+    {
+        if (ListFiles.LoadProgress(game, playthrough).Entries.LastOrDefault(e => Matches(e, list.File, title)) is { } state)
+            PutState(playthrough, state with { Spent = state.Spent.Where(s => !Names.Same(s.Name, need)).ToList() });
+    }
+
+    // ---- working on, later ----
+
+    /// <summary>
+    /// Starts entries. The first time in a list, the ones with a stage recorded were being worked on already, so they
+    /// start too; from then on, anything that wasn't started is for later.
+    /// </summary>
+    public Started Start(IReadOnlyList<(GameList List, string Title)> goals)
+    {
+        var track = Read();
+        int along = 0, later = 0;
+        var changes = GameFiles.Change(game, () => EditProgress(playthrough, p =>
+        {
+            foreach (var group in goals.GroupBy(g => g.List.Path, StringComparer.OrdinalIgnoreCase))
+            {
+                var wanted = group.Select(g => EntryIn(track, g.List, g.Title)).ToList();
+                var list = wanted[0].List;
+                foreach (var entry in list.Entries)
+                {
+                    var asked = wanted.Any(w => ReferenceEquals(w.Entry, entry));
+                    if (!asked && (track.HasSections(list) || track.IsFinished(list, entry))) continue;
+                    var state = track.ProgressOf(list, entry) ?? new EntryProgress(list.File, entry.Title, null, false);
+                    if (asked || state.Stage is not null) PutState(p, state with { Working = true });
+                    if (asked) continue;
+                    if (state.Stage is not null) along++; else later++;
+                }
+            }
+        }));
+        return new Started(along, later, changes);
+    }
+
+    /// <summary>Puts an entry in Later.</summary>
+    public void PutInLater(GameList list, string title)
+    {
+        var track = Read();
+        var (current, entry) = EntryIn(track, list, title);
+        PutState(playthrough, (track.ProgressOf(current, entry) ?? new EntryProgress(current.File, entry.Title, null, false)) with { Working = false });
+    }
+
+    /// <summary>Drops the sections: everything unfinished in the list is open again.</summary>
+    public void ShowEverything(GameList list)
+    {
+        var states = ListFiles.LoadProgress(game, playthrough).Entries.Where(e => e.Working is not null && string.Equals(e.List, list.File, StringComparison.OrdinalIgnoreCase)).ToList();
+        EditProgress(playthrough, p => { foreach (var state in states) PutState(p, state with { Working = null }); });
+    }
+
+    /// <summary>Gives progress that matched no entry to one that's in the list, with the parts it had.</summary>
+    public void Reattach(GameList list, EntryProgress leftover, string title)
+    {
+        var parts = PartsOf(ListFiles.LoadProgress(game, playthrough), leftover.List, leftover.Title);
+        EditProgress(playthrough, p =>
+        {
+            PutState(p, new EntryProgress(leftover.List, leftover.Title, null, false));
+            PutState(p, leftover with { List = list.File, Title = title });
+        });
+        foreach (var part in parts) MoveHave([playthrough], part, part with { List = list.File, Goal = title });
+    }
+
+    /// <summary>Gives something had that nothing needs to another need.</summary>
+    public void ReattachHave(NeedRef have, NeedRef need) => MoveHave([playthrough], have, need);
 
     /// <summary>Drops progress that matches no entry.</summary>
     public void Forget(EntryProgress leftover) => ForgetEntry(playthrough, leftover.List, leftover.Title);
 
     private void ForgetEntry(string user, string list, string title)
     {
-        if (ListFiles.LoadProgress(game, user).Entries.Any(e => Matches(e, list, title))) SetState(user, list, title, null, false, null);
+        var progress = ListFiles.LoadProgress(game, user);
+        var parts = PartsOf(progress, list, title);
+        if (parts.Count == 0 && !progress.Entries.Any(e => Matches(e, list, title))) return;
+        EditProgress(user, p =>
+        {
+            PutState(p, new EntryProgress(list, title, null, false));
+            foreach (var part in parts) PutHave(p, part, 0, null);
+        });
     }
 
     private static bool Matches(EntryProgress e, string list, string title) =>
