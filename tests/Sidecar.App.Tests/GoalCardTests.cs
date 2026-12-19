@@ -231,6 +231,30 @@ public sealed class GoalCardTests : IDisposable
     }
 
     [Fact]
+    public async Task A_picture_is_wanted_for_a_web_page_card_unless_one_was_chosen_or_none_is_wanted()
+    {
+        Reference.Pictures = new PagePictures(Path.Combine(folder, "pictures"));
+        Assert.Null(Reference.PictureWanted("https://b.example/else"));
+        Assert.Equal(0, Reference.PictureWanted("https://b.example/boss"));
+        Card("Boss").RemovePictureCommand.Execute(null);
+        Assert.Null(Reference.PictureWanted("https://b.example/boss"));
+
+        using var image = new SkiaSharp.SKBitmap(20, 10);
+        var picked = Path.Combine(folder, "picked.png");
+        File.WriteAllBytes(picked, image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100).ToArray());
+        dialogs.Answers.Enqueue(picked);
+        await Card("Boss").ChoosePictureCommand.ExecuteAsync(null);
+        Assert.Equal("Boss.png", Card("Boss").Item.Picture);
+        Assert.True(File.Exists(Path.Combine(Game, "reference", "pictures", "Boss.png")));
+        Assert.Null(Reference.PictureWanted("https://b.example/boss"));
+
+        Card("Boss").TakePictureAgainCommand.Execute(null);
+        Assert.Null(Card("Boss").Item.Picture);
+        Assert.Equal(1, Reference.PictureWanted("https://b.example/boss"));
+        Assert.Equal("https://b.example/boss", main.SelectedPage!.Url.AbsoluteUri);
+    }
+
+    [Fact]
     public void The_page_that_links_open_in_can_be_closed()
     {
         Card("Boss").OpenCommand.Execute(null);

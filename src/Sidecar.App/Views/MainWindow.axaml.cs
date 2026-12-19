@@ -44,6 +44,8 @@ public partial class MainWindow : Window
         PageList.AddHandler(KeyDownEvent, OnPageKey, RoutingStrategies.Tunnel);   // the list itself swallows Enter
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         Host.SearchWanted += OpenSearch;
+        Host.PictureWanted = address => ViewModel.Reference.PictureWanted(address);
+        Host.PictureTaken += () => ViewModel.Reference.ShowPictures();
         Width = layout.Width;
         Height = layout.Height;
         if (layout.PlaceOn(Screens.All.Select(s => (s.WorkingArea.X, s.WorkingArea.Y, s.WorkingArea.Width, s.WorkingArea.Height))) is { } place)

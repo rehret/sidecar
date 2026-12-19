@@ -68,8 +68,11 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
     public string? Text => Item.Text ?? (Preview?.Text is { } text ? Plain(text, Item.IsMarkdown) : null);
     /// <summary>Instead of a preview, when there's nothing to preview.</summary>
     public string? Instead => Item.IsMissing ? $"{Item.File} isn't in the reference folder anymore. Open this to pick the file it is now, or to remove it."
-        : Preview is { Picture: null, Table: null, Text: null } ? "No preview" : null;
+        : !IsPage && Preview is { Picture: null, Table: null, Text: null } ? "No preview" : null;
     public bool IsPage => Item.Kind == ReferenceKind.Page;
+    /// <summary>Highlighted text goes below a picture, not over it.</summary>
+    public bool ShowsText => Text is not null && Picture is null;
+    public bool ShowsQuote => Text is not null && Picture is not null;
     public bool ShowsAddress => IsPage && Picture is null && Text is null;
     public string? Site => IsPage ? LinkLabel.Short(Item.Url!, "") : null;
     public string? Address => IsPage ? Item.Url : null;
@@ -106,6 +109,9 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
     [RelayCommand] private void OpenWebPage() => owner.OpenWebPage(Item);
     [RelayCommand] private Task Start() => owner.StartGoal(Item);
     [RelayCommand] private Task Include() => owner.Include(Item);
+    [RelayCommand] private Task ChoosePicture() => owner.ChoosePicture(Item);
+    [RelayCommand] private void TakePictureAgain() => owner.TakePictureAgain(Item);
+    [RelayCommand] private void RemovePicture() => owner.RemovePicture(Item);
     [RelayCommand] private void SwitchPin() => owner.SwitchPin(Item);
     [RelayCommand] private Task Edit() => owner.Edit(Item);
     [RelayCommand] private void Delete() => owner.Delete(Item);

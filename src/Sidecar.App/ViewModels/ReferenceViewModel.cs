@@ -159,12 +159,57 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
     private ReferenceCardViewModel? CardFor(string file) => all.FirstOrDefault(c => string.Equals(c.Item.File, file, StringComparison.OrdinalIgnoreCase));
 
+    // ---- pictures of web pages ----
+
+    /// <summary>The pictures taken of web pages. Null takes none.</summary>
+    public PagePictures? Pictures { get; set; }
+
+    private string? PathOfPreview(ReferenceFiles files, ReferenceItem item) => item switch
+    {
+        { File: { } file } => files.PathOf(file),
+        { Picture: ReferenceItem.NoPicture } => null,
+        { Picture: { } chosen } when Path.GetFileName(chosen) == chosen => files.PathOfPicture(chosen),
+        _ => Pictures?.Find(item.Url!),
+    };
+
+    /// <summary>Whether a picture should be taken of a page: how often it was asked for again, or null when no card needs one.</summary>
+    public int? PictureWanted(string address) => Pictures is { } pictures && pictures.Find(address) is null
+        && all.Any(c => c.IsPage && c.Item.Picture is null && PagePictures.AddressOf(c.Item.Url!) == PagePictures.AddressOf(address)) ? pictures.AskedAgain(address) : null;
+
+    /// <summary>Shows pictures that were just taken.</summary>
+    public void ShowPictures() => Reading = ReadPreviews(++round);
+
+    public async Task ChoosePicture(ReferenceItem item)
+    {
+        if (Dialogs is null || game is not { } of || await Dialogs.PickPicture($"A picture for {item.Name}") is not { } path || game?.FolderPath != of.FolderPath) return;
+        byte[] data;
+        try { data = ReferenceFiles.Read(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            report($"Couldn't read {Path.GetFileName(path)}: {e.Message}");
+            return;
+        }
+        if (ImageFile.ExtensionOf(data) is not { } extension || !CanKeep(new PasteChoice(ReferenceKind.Picture, extension, data))) { report("That isn't a picture Sidecar can show."); return; }
+        Do(f => f.SetPicture(item, extension, data), $"Changed the picture of \"{item.Name}\"");
+    }
+
+    public void RemovePicture(ReferenceItem item) => Do(f => f.SetPicture(item, ReferenceItem.NoPicture), $"\"{item.Name}\" has no picture now");
+
+    /// <summary>Opens the page, where a new picture is taken once it has settled.</summary>
+    public void TakePictureAgain(ReferenceItem item)
+    {
+        if (item.Picture is not null && !Do(f => f.SetPicture(item, null), $"Sidecar takes the picture of \"{item.Name}\" again")) return;
+        Pictures?.Forget(item.Url!);
+        ShowPictures();
+        OpenWebPage(item);
+    }
+
     private async Task ReadPreviews(int mine)
     {
         if (Files is not { } files) return;
-        foreach (var card in all.Where(c => c.Item.File is not null).ToList())
+        foreach (var card in all.ToList())
         {
-            var path = files.PathOf(card.Item.File!);
+            if (PathOfPreview(files, card.Item) is not { } path) { card.Show(null); continue; }
             var info = new FileInfo(path);
             if (!info.Exists) { card.Show(null); continue; }
             if (!previews.TryGetValue(path, out var known) || known.Changed != info.LastWriteTimeUtc || known.Size != info.Length)

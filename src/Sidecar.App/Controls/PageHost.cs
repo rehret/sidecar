@@ -49,6 +49,12 @@ public sealed class PageHost : Panel
     /// <summary>Ctrl+K was typed in the page that's shown.</summary>
     public event Action? SearchWanted;
 
+    /// <summary>Whether a card's page has no picture yet: how often it was asked for again, or null when none is wanted.</summary>
+    public Func<string, int?>? PictureWanted { get; set; }
+
+    /// <summary>A card's page was kept a picture of.</summary>
+    public event Action? PictureTaken;
+
     private readonly Dictionary<PageViewModel, NativeWebView> views = [];
     private readonly DispatcherTimer addressTimer = new() { Interval = TimeSpan.FromSeconds(1) };
 
@@ -78,6 +84,7 @@ public sealed class PageHost : Panel
         {
             Children.Remove(views[gone]);
             views.Remove(gone);
+            visits.Remove(gone);
         }
         foreach (var page in wanted.Where(p => p is { Icon: null, IsLinked: false, IsCard: false })) page.Icon = LoadIcon(icons.Find(page.Url));
         ShowSelected();
@@ -90,14 +97,67 @@ public sealed class PageHost : Panel
         {
             var view = CreateView(page.Current);
             view.Background = Brushes.White;   // what browsers put behind a page that sets no color of its own
-            page.Going += uri => { if (views.TryGetValue(page, out var open) && open == view) open.Navigate(uri); };
-            view.NavigationStarted += (_, _) => Track(page, view);
-            view.NavigationCompleted += (_, e) => { Track(page, view); if (e.IsSuccess) _ = TakeIcon(page, view); };
+            var visit = visits[page] = new Visit { Asked = page.Current };
+            page.Going += uri =>
+            {
+                if (!views.TryGetValue(page, out var open) || open != view) return;
+                (visit.Asked, visit.Landed) = (uri, null);
+                open.Navigate(uri);
+            };
+            view.NavigationStarted += (_, _) => { Track(page, view); visit.IsLoaded = false; };
+            view.NavigationCompleted += (_, e) =>
+            {
+                Track(page, view);
+                (visit.IsLoaded, visit.At) = (e.IsSuccess, null);
+                if (!e.IsSuccess) return;
+                visit.Landed ??= page.Current;
+                _ = TakeIcon(page, view);
+            };
             view.WebMessageReceived += (_, e) => { if (e.Body == SearchMessage && IsVisible && SelectedPage == page) SearchWanted?.Invoke(); };
             views[page] = view;
             Children.Add(view);
         }
         foreach (var (open, view) in views) view.IsVisible = ReferenceEquals(open, SelectedPage);
+    }
+
+    /// <summary>Where a view is, as far as taking a picture of it goes.</summary>
+    private sealed class Visit
+    {
+        /// <summary>The address it was sent to, and where that led.</summary>
+        public Uri Asked = null!;
+        public Uri? Landed;
+        /// <summary>Its last page loaded. One that a site refuses, or puts a check in front of, doesn't.</summary>
+        public bool IsLoaded;
+        public Uri? At;
+        public DateTime Since;
+        public (string, int)? Tried;
+    }
+
+    private readonly Dictionary<PageViewModel, Visit> visits = [];
+    private static readonly TimeSpan Settled = TimeSpan.FromSeconds(3);
+    private bool takingPicture;
+
+    /// <summary>Takes a picture for the card whose own page this is, once it has been there for a moment.</summary>
+    private async Task TakePicture(PageViewModel page, NativeWebView view)
+    {
+        if (!visits.TryGetValue(page, out var visit)) return;
+        if (visit.At != page.Current) (visit.At, visit.Since) = (page.Current, DateTime.UtcNow);
+        if (takingPicture || !visit.IsLoaded || !IsEffectivelyVisible || DateTime.UtcNow - visit.Since < Settled) return;
+        // A site can send a card's address on to another of its own.
+        var sentOn = page.Current == visit.Landed && SiteIcons.SiteOf(visit.Asked) == SiteIcons.SiteOf(page.Current);
+        var address = PagePictures.AddressOf((sentOn ? visit.Asked : page.Current).AbsoluteUri);
+        if (PictureWanted?.Invoke(address) is not { } asked || visit.Tried == (address, asked)) return;
+        takingPicture = true;
+        try
+        {
+            if (await view.InvokeScript(PagePictures.Script) is not { } answer || answer.Trim('"').Length == 0) return;   // still loading
+            visit.Tried = (address, asked);
+            var shown = page.Current;
+            if (await PageSnapshot.Take(view) is not { } snapshot || page.Current != shown || !visit.IsLoaded) return;
+            if (await PagePictures.ForThisMachine.Take(address, answer, snapshot)) PictureTaken?.Invoke();
+        }
+        catch (Exception) { }   // closing; the card does without
+        finally { takingPicture = false; }
     }
 
     private readonly SiteIcons icons = SiteIcons.ForThisMachine;
@@ -185,6 +245,7 @@ public sealed class PageHost : Panel
             if (address is not null && GameLibrary.IsWebUrl(address)) page.Current = new Uri(address);
             page.CanGoBack = view.CanGoBack;
             page.CanGoForward = view.CanGoForward;
+            _ = TakePicture(page, view);
         }
         catch (Exception) { }   // not ready yet, or closing; the next tick asks again
     }

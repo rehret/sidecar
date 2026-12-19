@@ -25,6 +25,11 @@
             <MenuItem Header="Include another..." Command="{Binding IncludeCommand}" />
             <MenuItem Header="{Binding PinText}" Command="{Binding SwitchPinCommand}" />
             <Separator />
+            <MenuItem Header="Picture" IsVisible="{Binding IsPage}">
+              <MenuItem Header="Choose one..." Command="{Binding ChoosePictureCommand}" />
+              <MenuItem Header="Take it again" Command="{Binding TakePictureAgainCommand}" />
+              <MenuItem Header="None" Command="{Binding RemovePictureCommand}" />
+            </MenuItem>
             <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
             <MenuItem Header="Delete" Command="{Binding DeleteCommand}" />
           </MenuFlyout>
@@ -39,7 +44,10 @@
             <Panel>
               <Image Source="{Binding Picture}" Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality" />
               <c:TablePreview Rows="{Binding Rows}" VerticalAlignment="Top" />
-              <TextBlock Text="{Binding Text}" FontSize="12" LineHeight="18" Margin="16,12" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
+              <TextBlock Text="{Binding Text}" IsVisible="{Binding ShowsText}" FontSize="12" LineHeight="18" Margin="16,12" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
+              <Border Background="{DynamicResource PanelBrush}" Opacity="0.94" VerticalAlignment="Bottom" Padding="16,7" IsVisible="{Binding ShowsQuote}">
+                <TextBlock Text="{Binding Text}" FontSize="12" LineHeight="17" MaxLines="3" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+              </Border>
               <TextBlock Classes="hint" Text="{Binding Instead}" Margin="16,14" IsVisible="{Binding Instead, Converter={x:Static ObjectConverters.IsNotNull}}" />
               <StackPanel Margin="16,14" Spacing="6" IsVisible="{Binding ShowsAddress}">
                 <StackPanel Orientation="Horizontal" Spacing="8">

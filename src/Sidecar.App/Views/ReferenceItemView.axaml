@@ -27,6 +27,11 @@
               <MenuItem Header="Title, group and source..." Command="{Binding EditCommand}" />
               <MenuItem Header="{Binding NotesText}" Command="{Binding EditNotesCommand}" />
               <MenuItem Header="Include another..." Command="{Binding IncludeCommand}" />
+              <MenuItem Header="Picture" IsVisible="{Binding IsPage}">
+                <MenuItem Header="Choose one..." Command="{Binding ChoosePictureCommand}" />
+                <MenuItem Header="Take it again" Command="{Binding TakePictureAgainCommand}" />
+                <MenuItem Header="None" Command="{Binding RemovePictureCommand}" />
+              </MenuItem>
               <MenuItem Header="{Binding PinText}" Command="{Binding SwitchPinCommand}" />
               <MenuItem Header="Replace with what you copied" Click="OnReplaceByPaste" IsVisible="{Binding !IsPage}" />
               <MenuItem Header="Replace with a file..." Command="{Binding ReplaceWithFileCommand}" IsVisible="{Binding !IsPage}" />

@@ -4,7 +4,7 @@ namespace Sidecar.Core.Lists;
 /// <param name="Counted">Worth showing as a count rather than only a tick.</param>
 public sealed record OpenNeed(NeedRef Need, int Have, int Total, bool Counted, bool UsedUp, IReadOnlyList<ListLink> Links, IReadOnlyList<string> For)
 {
-    public string Name => Need.Label;
+    public string Name => Need.Shown;
     public bool Met => Have >= Total;
     public bool Nice { get; init; }
 

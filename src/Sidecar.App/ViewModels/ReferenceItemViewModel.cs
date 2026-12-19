@@ -125,6 +125,9 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     [RelayCommand] private Task EditNotes() => owner.EditNotes(Item);
     [RelayCommand] private void RemoveHighlighted() => owner.RemoveText(Item);
     [RelayCommand] private Task Include() => owner.Include(Item);
+    [RelayCommand] private Task ChoosePicture() => owner.ChoosePicture(Item);
+    [RelayCommand] private void TakePictureAgain() => owner.TakePictureAgain(Item);
+    [RelayCommand] private void RemovePicture() => owner.RemovePicture(Item);
     [RelayCommand] private void SwitchPin() => owner.SwitchPin(Item);
 
     private void Read()

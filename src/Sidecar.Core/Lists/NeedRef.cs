@@ -12,6 +12,9 @@ public sealed record NeedRef(string Name, string? List = null, string? Goal = nu
     /// <summary>A name like "Blueprint" says little without its goal.</summary>
     public string Label => Goal is null ? Name : $"{Goal}: {Name}";
 
+    /// <summary>The same for reading only, without saying the goal twice: "Scout Blueprint" of "Scout" has it already.</summary>
+    public string Shown => Goal is not null && Names.Key(Name).StartsWith(Names.Key(Goal) + " ", StringComparison.Ordinal) ? Name : Label;
+
     public static implicit operator NeedRef(string name) => new(name);
     public bool Equals(NeedRef? other) => other is not null && Key == other.Key;
     public override int GetHashCode() => Key.GetHashCode();
