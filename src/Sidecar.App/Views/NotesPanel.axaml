@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Sidecar.App.ViewModels"
+             xmlns:c="using:Sidecar.App.Controls"
              x:Class="Sidecar.App.Views.NotesPanel"
              x:DataType="vm:NotesViewModel">
   <DockPanel IsVisible="{Binding HasGame}" Background="{DynamicResource PanelBrush}">
@@ -31,7 +32,11 @@
           <Button.Flyout>
             <Flyout Placement="BottomEdgeAlignedLeft" Opened="OnPickerOpened">
               <DockPanel x:Name="PickerContent" Width="320">
-                <TextBox x:Name="NoteFilter" DockPanel.Dock="Top" Text="{Binding Picker.Filter}" PlaceholderText="Find a note" Margin="0,0,0,8" />
+                <TextBox x:Name="NoteFilter" DockPanel.Dock="Top" Text="{Binding Picker.Filter}" PlaceholderText="Find a note" Margin="0,0,0,8">
+            <TextBox.InnerRightContent>
+              <c:ClearButton Classes="quiet small" Margin="0,0,6,0"><Path Classes="icon" Data="{StaticResource IconClose}" /></c:ClearButton>
+            </TextBox.InnerRightContent>
+          </TextBox>
                 <TextBlock DockPanel.Dock="Top" Classes="hint" Text="No notes match." Margin="10,4" IsVisible="{Binding Picker.NoMatches}" />
                 <ListBox x:Name="NoteMatches" MaxHeight="380" ItemsSource="{Binding Picker.Matches}" SelectedItem="{Binding Picker.Highlighted}" Tapped="OnMatchTapped">
                   <ListBox.ItemTemplate>

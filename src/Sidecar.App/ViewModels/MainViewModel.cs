@@ -170,7 +170,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ---- searching everything ----
 
-    public SearchViewModel NewSearch() => new(Games.OrderByDescending(g => g == SelectedGame).Select(g => new SearchGame(g, Lists.PlaythroughIn(g))).ToList(), SelectedGame?.FolderName, OpenFound);
+    public SearchViewModel NewSearch() => new(Games.OrderByDescending(g => g == SelectedGame).Select(g => new SearchGame(g, Lists.PlaythroughIn(g))).ToList(), SelectedGame?.FolderName, name => Lists.Look.AtSites(name), OpenFound);
 
     /// <summary>Goes to what was found. Its game's apps don't start: looking something up isn't picking a game to play.</summary>
     public void OpenFound(SearchItem item)
@@ -202,6 +202,9 @@ public sealed partial class MainViewModel : ObservableObject
             case SearchKind.List or SearchKind.Entry or SearchKind.Need:
                 if (Lists.Track.Lists.FirstOrDefault(l => l.File == item.File) is { } list && list.Entries.FirstOrDefault(e => e.Title == item.Entry) is { } entry) Lists.OpenGoal(list, entry);
                 else Lists.ShowList(item.File!, item.Entry);
+                break;
+            case SearchKind.Site:
+                OpenLink(new ListLink(item.Context, item.Url!));
                 break;
             case SearchKind.Journal:
                 GoHome();
@@ -457,6 +460,14 @@ public sealed partial class MainViewModel : ObservableObject
         var here = ShowsPage ? SelectedPage?.Current : null;
         var start = here is null || Pages.Any(p => !p.IsLinked && p.Url.AbsoluteUri == here.AbsoluteUri) ? null : new PageConfig { Url = here.ToString() };
         await Change(s => s.AddPageCommand.ExecuteAsync(start));
+        if (Pages.Except(before).FirstOrDefault() is { } added) SelectedPage = added;
+    }
+
+    /// <summary>Keeps the page that list links open in among the game's own.</summary>
+    public async Task KeepLinked(PageViewModel page)
+    {
+        var before = Pages.ToList();
+        await Change(s => s.AddPageCommand.ExecuteAsync(new PageConfig { Title = page.Title, Url = page.Current.AbsoluteUri }));
         if (Pages.Except(before).FirstOrDefault() is { } added) SelectedPage = added;
     }
 

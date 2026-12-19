@@ -119,5 +119,6 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, ListE
     [RelayCommand] private void MoveDown() => Move(1);
     [RelayCommand] private void ReorderLinks(Reorder move) => LinkRowViewModel.Drop(move);
 
+    [RelayCommand] private void CopyName() => Owner.CopyName(Name);
     [RelayCommand] private void Remove() => Owner.Do(e => e.RemoveNeed(screen.List, title, Name));
 }

@@ -29,7 +29,7 @@
   </UserControl.Styles>
   <UserControl.Resources>
     <DataTemplate x:Key="Entry" x:DataType="vm:JournalRowViewModel">
-      <Border Classes="rule" Padding="0,10"><DockPanel>
+      <Border Classes="rule" Padding="0,10"><DockPanel Background="Transparent" c:RowMenu.Opens="True">
         <TextBlock DockPanel.Dock="Left" Classes="hint" Width="104" Text="{Binding Day}" Margin="0,1,10,0" VerticalAlignment="Top" />
         <DockPanel>
           <Button DockPanel.Dock="Right" Classes="quiet small" VerticalAlignment="Top" ToolTip.Tip="Change this entry" AutomationProperties.Name="Journal entry actions">
@@ -50,6 +50,15 @@
     </DataTemplate>
     <DataTemplate x:Key="Chip" x:DataType="vm:LinkChipViewModel">
       <Button Classes="chip" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}">
+                <Button.ContextFlyout>
+                  <MenuFlyout>
+                    <MenuItem Header="Open" Command="{Binding OpenCommand}" />
+                    <MenuItem Header="Open in your browser" Command="{Binding OpenInBrowserCommand}" />
+                    <MenuItem Header="Copy link" Command="{Binding CopyCommand}" />
+                    <MenuItem Header="Change the address..." Command="{Binding EditCommand}" IsVisible="{Binding CanEdit}" />
+                    <MenuItem Header="Wrong page? Pick another..." Command="{Binding FixCommand}" IsVisible="{Binding IsFound}" />
+                  </MenuFlyout>
+                </Button.ContextFlyout>
         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
       </Button>
     </DataTemplate>
@@ -134,7 +143,7 @@
             <Border Classes="card" DataContext="{Binding Home.Top}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" x:DataType="vm:TopGoalViewModel">
               <StackPanel>
                 <TextBlock Classes="section" Text="Closest to done" />
-                <DockPanel Margin="0,0,0,14">
+                <DockPanel Margin="0,0,0,14" Background="Transparent" ContextRequested="OnTopMenu">
                   <Panel DockPanel.Dock="Left" Width="64" Height="64" Margin="0,0,20,0">
                     <c:ProgressRing Thickness="5" Value="{Binding Share}" Track="{DynamicResource StrongLineBrush}" Fill="{DynamicResource AccentBrush}" />
                     <TextBlock Text="{Binding RingText}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -151,7 +160,7 @@
                 <ItemsControl ItemsSource="{Binding Needs}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:TopNeedViewModel">
-                      <Border Classes="rule" Padding="0,9" MinHeight="54">
+                      <Border Classes="rule" Padding="0,9" MinHeight="54" Background="Transparent" ContextRequested="OnNeedMenu">
                         <DockPanel>
                           <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Met, Mode=OneWay}" Command="{Binding ToggleCommand}" MinWidth="0" MinHeight="0" Padding="0" Margin="2,0,14,0" VerticalAlignment="Center" ToolTip.Tip="Have it" AutomationProperties.Name="{Binding Name}" />
                           <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Chip}" VerticalAlignment="Center" MaxWidth="460">
@@ -198,7 +207,7 @@
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding $parent[v:HomeView].GoalColumns}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:GoalViewModel">
-                  <Button Classes="goal" Margin="12,8" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Title}" ToolTip.Tip="{Binding Detail}">
+                  <Button Classes="goal" Margin="12,8" ContextRequested="OnGoalMenu" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Title}" ToolTip.Tip="{Binding Detail}">
                     <DockPanel>
                       <c:ProgressRing DockPanel.Dock="Left" Width="44" Height="44" Thickness="4" Margin="0,0,16,0" Value="{Binding Share}" Track="{DynamicResource StrongLineBrush}" Fill="{DynamicResource AccentBrush}" />
                       <StackPanel VerticalAlignment="Center" Spacing="2">

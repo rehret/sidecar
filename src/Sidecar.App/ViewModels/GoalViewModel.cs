@@ -7,6 +7,7 @@ public sealed partial class GoalViewModel(string file, string title, string deta
 {
     /// <summary>Everything that makes this row differ from another.</summary>
     public object Shows => (file, title, detail, share);
+    public string File => file;
     public string Title => title;
     public string Detail => detail;
     public double Share => share;

@@ -6,6 +6,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Sidecar.App.Services;
 using Sidecar.App.ViewModels;
@@ -46,7 +47,12 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         Host.SearchWanted += OpenSearch;
         Host.SearchChosen += answer => _ = ViewModel.Lists.UseSearch(answer);
-        DataContextChanged += (_, _) => { if (DataContext is MainViewModel main) main.Lists.CopyText = text => _ = Clipboard?.SetTextAsync(text); };
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is not MainViewModel main) return;
+            main.Lists.CopyText = text => _ = Clipboard?.SetTextAsync(text);
+            main.Lists.OpenOutside = address => _ = address.IsFile ? Launcher.LaunchFileInfoAsync(new FileInfo(address.LocalPath)) : Launcher.LaunchUriAsync(address);
+        };
         Host.PictureWanted = address => ViewModel.Reference.PictureWanted(address);
         Host.PictureTaken += () => ViewModel.Reference.ShowPictures();
         Width = layout.Width;
@@ -317,21 +323,56 @@ public partial class MainWindow : Window
     private void OnPageMenu(object? sender, ContextRequestedEventArgs e)
     {
         if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { DataContext: PageViewModel page } row) return;
+        var items = new List<Control> { Menus.Item("Open", () => ViewModel.OpenPage(page)) };
+        if (!page.IsCard) items.AddRange(AddressItems(page));
+        items.Add(new Separator());
         if (page.IsLinked)
         {
-            var close = new MenuItem { Header = "Close" };
-            close.Click += (_, _) => ViewModel.CloseLinked();
-            new MenuFlyout { Items = { close } }.ShowAt(row, showAtPointer: e.TryGetPosition(row, out _));
-            e.Handled = true;
-            return;
+            items.Add(Menus.Item("Keep it in the sidebar...", () => _ = ViewModel.KeepLinked(page)));
+            items.Add(Menus.Item("Close", ViewModel.CloseLinked));
         }
-        var edit = new MenuItem { Header = "Edit..." };
-        var remove = new MenuItem { Header = "Remove..." };
-        edit.Click += async (_, _) => await ViewModel.EditPage(page);
-        remove.Click += async (_, _) => await ViewModel.RemovePage(page);
-        var card = page.CardId is { } id ? Menus.Item("Open its card", () => ViewModel.Reference.OpenCard(id)) : Menus.Item("Move to Reference", () => ViewModel.Reference.TakeFromSidebar(page.Config!));
-        new MenuFlyout { Items = { card, edit, remove } }.ShowAt(row, showAtPointer: e.TryGetPosition(row, out _));
-        e.Handled = true;
+        else
+        {
+            items.Add(page.CardId is { } id ? Menus.Item("Open its card", () => ViewModel.Reference.OpenCard(id)) : Menus.Item("Move to Reference", () => ViewModel.Reference.TakeFromSidebar(page.Config!)));
+            items.Add(Menus.Item("Edit...", () => _ = ViewModel.EditPage(page)));
+            items.Add(Menus.Item("Remove...", () => _ = ViewModel.RemovePage(page)));
+        }
+        Menus.Show(row, e, items);
+    }
+
+    /// <summary>For where a page is now.</summary>
+    private IEnumerable<Control> AddressItems(PageViewModel page)
+    {
+        yield return Menus.Item("Open in your browser", () => ViewModel.Lists.OpenInBrowser(page.Current.AbsoluteUri));
+        yield return Menus.Item("Copy link", () => ViewModel.Lists.CopyAddress(page.Current.AbsoluteUri));
+    }
+
+    private void OnAddressMenu(object? sender, ContextRequestedEventArgs e)
+    {
+        if (ViewModel.SelectedPage is { } page) Menus.Show((Control)sender!, e, AddressItems(page));
+    }
+
+    private void OnListMenu(object? sender, ContextRequestedEventArgs e)
+    {
+        if (ItemOf<ListItemViewModel>(sender) is not { } row) return;
+        var list = new ListScreenViewModel(ViewModel.Lists, row.List);
+        List<Control> items =
+        [
+            Menus.Item("Open", () => row.OpenCommand.Execute(null)), new Separator(),
+            Menus.Item("Rename...", () => list.RenameCommand.Execute(null)), Menus.Item("Stages...", () => list.EditStagesCommand.Execute(null)),
+        ];
+        if (list.HasSections) items.Add(Menus.Item("Show everything, without Later", () => list.ShowEverythingCommand.Execute(null)));
+        if (list.CanMakeOwn) items.Add(Menus.Item(list.MakeOwnText, () => list.MakeOwnCommand.Execute(null)));
+        if (list.CanMakeShared) items.Add(Menus.Item("Use it in every playthrough", () => list.MakeSharedCommand.Execute(null)));
+        items.Add(Menus.Item("Delete...", () => list.DeleteCommand.Execute(null)));
+        Menus.Show((Control)sender!, e, items);
+    }
+
+    private void OnAppFolder(object? sender, RoutedEventArgs e)
+    {
+        if (ItemOf<AppButtonViewModel>(sender) is not { } app) return;
+        if (Path.GetDirectoryName(app.App.Path) is { Length: > 0 } folder && Directory.Exists(folder)) _ = Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(folder));
+        else ViewModel.StatusMessage = $"The folder of {app.Name} isn't there.";
     }
 
     private async void OnEditApp(object? sender, RoutedEventArgs e) { if (ItemOf<AppButtonViewModel>(sender) is { } app) await ViewModel.EditApp(app); }

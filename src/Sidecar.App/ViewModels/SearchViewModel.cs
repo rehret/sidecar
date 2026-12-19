@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Sidecar.Core.Lists;
 using Sidecar.Core.Search;
 
 namespace Sidecar.App.ViewModels;
@@ -12,11 +13,14 @@ public sealed partial class SearchViewModel : ObservableObject
     private readonly string? current;
     private readonly Dictionary<string, string> names;
     private readonly Action<SearchItem> open;
+    private readonly Func<string, IReadOnlyList<ListLink>> sites;
     private SearchIndex? index;
 
     /// <param name="current">The folder of the game that's open.</param>
-    public SearchViewModel(IReadOnlyList<SearchGame> games, string? current, Action<SearchItem> open)
+    /// <param name="sites">Where a name leads at each site the open game looks names up at.</param>
+    public SearchViewModel(IReadOnlyList<SearchGame> games, string? current, Func<string, IReadOnlyList<ListLink>> sites, Action<SearchItem> open)
     {
+        this.sites = sites;
         this.current = current;
         this.open = open;
         names = games.ToDictionary(g => g.Game.FolderName, g => g.Game.DisplayName, StringComparer.OrdinalIgnoreCase);
@@ -29,7 +33,7 @@ public sealed partial class SearchViewModel : ObservableObject
     public bool HasRows => Rows.Count > 0;
     public string? Hint => index is null ? "Reading your games..."
         : string.IsNullOrWhiteSpace(Query) ? "Reference material, notes, lists, pages and the journal, in every game."
-        : Rows.Count == 0 ? "Nothing has all of those words." : null;
+        : Rows.All(r => r.Item.Kind == SearchKind.Site) ? "Nothing in Sidecar has all of those words." : null;
 
     public Task Reading { get; }
 
@@ -48,6 +52,10 @@ public sealed partial class SearchViewModel : ObservableObject
         if (index is not null)
             foreach (var game in index.Find(words, i => i.Game == current, MostHere).Concat(index.Find(words, i => i.Game != current, MostElsewhere)).GroupBy(i => i.Game))
                 foreach (var (item, i) in game.Select((item, i) => (item, i))) Rows.Add(new SearchRowViewModel(item, i == 0 ? names[game.Key] : null, words));
+        // Last, so Enter still opens what's in Sidecar when there's anything.
+        if (index is not null && current is not null && words.Trim() is { Length: > 0 } name)
+            foreach (var (link, i) in sites(name).Select((link, i) => (link, i)))
+                Rows.Add(new SearchRowViewModel(new SearchItem(current, SearchKind.Site, $"Look up \"{name}\" on {link.Title}", name, "") { Url = link.Url }, i == 0 ? "On the web" : null, words));
         Highlighted = Rows.FirstOrDefault();
         OnPropertyChanged(nameof(HasRows));
         OnPropertyChanged(nameof(Hint));

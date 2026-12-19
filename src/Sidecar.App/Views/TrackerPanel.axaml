@@ -6,7 +6,7 @@
              x:DataType="vm:ListsViewModel">
   <UserControl.Resources>
     <DataTemplate x:Key="OpenEntry" x:DataType="vm:OpenEntryViewModel">
-      <Border Classes="line">
+      <Border Classes="line" Background="Transparent" ContextRequested="OnGoalMenu">
         <DockPanel>
           <Button DockPanel.Dock="Right" Classes="quiet small" Click="OnStages" IsVisible="{Binding OffersStages}" ToolTip.Tip="Other stages" AutomationProperties.Name="Other stages">
             <Path Classes="icon" Data="{StaticResource IconChevron}" />
@@ -22,7 +22,7 @@
       </Border>
     </DataTemplate>
     <DataTemplate x:Key="NeedRow" x:DataType="vm:NeedRowViewModel">
-      <Border Classes="line">
+      <Border Classes="line" Background="Transparent" ContextRequested="OnNeedMenu">
         <DockPanel>
           <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Met, Mode=OneWay}" Command="{Binding ToggleCommand}" MinWidth="0" MinHeight="0" Padding="0" Margin="0,0,10,0"
                     VerticalAlignment="Center" ToolTip.Tip="Have it" AutomationProperties.Name="{Binding Name}" />
@@ -95,6 +95,15 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:LinkChipViewModel">
               <Button Classes="chip" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}">
+                <Button.ContextFlyout>
+                  <MenuFlyout>
+                    <MenuItem Header="Open" Command="{Binding OpenCommand}" />
+                    <MenuItem Header="Open in your browser" Command="{Binding OpenInBrowserCommand}" />
+                    <MenuItem Header="Copy link" Command="{Binding CopyCommand}" />
+                    <MenuItem Header="Change the address..." Command="{Binding EditCommand}" IsVisible="{Binding CanEdit}" />
+                    <MenuItem Header="Wrong page? Pick another..." Command="{Binding FixCommand}" IsVisible="{Binding IsFound}" />
+                  </MenuFlyout>
+                </Button.ContextFlyout>
                 <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
               </Button>
             </DataTemplate>

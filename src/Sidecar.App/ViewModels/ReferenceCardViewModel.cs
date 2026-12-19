@@ -30,9 +30,15 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
     public bool CanStart { get; private set; } = true;
     public string PinText => owner.IsPinned(Item) ? "Take out of the sidebar" : "Pin to the sidebar";
 
+    public bool HasGoal { get; private set; }
+    public bool HasSource => !IsPage && Item.Source is not null;
+    public bool CanOpenFile => owner.CanOpenFile(Item);
+    public string EditText => IsPage ? "Title, group and address..." : "Title, group and source...";
+    public string NotesText => Item.Notes is null ? "Add notes..." : "Edit notes...";
+
     private void ReadGoal()
     {
-        (Standing, Share, IsFinished, CanStart) = (null, 0, false, owner.Lists is not null);
+        (Standing, Share, IsFinished, CanStart, HasGoal) = (null, 0, false, owner.Lists is not null, false);
         if (owner.Lists is not { } lists || Item.Id is not { } id) return;
         var track = lists.Track;
         var node = track.NodeOfCard(id);
@@ -43,6 +49,7 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
             Standing = includes;
             return;
         }
+        HasGoal = true;
         var place = track.PlaceOf(node.List!, goal);
         var needs = track.Total(node);
         var wanted = track.OwnNeeds(goal).Count(n => n.Nice && !track.IsMet(node.List!, goal, n));
@@ -107,6 +114,12 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
     [RelayCommand] private void Open() => owner.OpenItem(Item);
     [RelayCommand] private void OpenOwnPage() => owner.OpenOwnPage(Item);
     [RelayCommand] private void OpenWebPage() => owner.OpenWebPage(Item);
+    [RelayCommand] private void OpenInBrowser() => owner.OpenInBrowser(Item);
+    [RelayCommand] private void CopyLink() => owner.CopyLink(Item);
+    [RelayCommand] private void OpenFile() => owner.OpenFile(Item);
+    [RelayCommand] private Task EditNotes() => owner.EditNotes(Item);
+    [RelayCommand] private void ShowInList() => owner.ShowInList(Item);
+    [RelayCommand] private void OpenSource() => owner.OpenSource(Item);
     [RelayCommand] private Task Start() => owner.StartGoal(Item);
     [RelayCommand] private Task Include() => owner.Include(Item);
     [RelayCommand] private Task ChoosePicture() => owner.ChoosePicture(Item);

@@ -4,24 +4,19 @@
                     xmlns:c="using:Sidecar.App.Controls">
   <!-- Rows of a goal, also used on a card's own page -->
   <DataTemplate x:Key="Link" x:DataType="vm:LinkRowViewModel">
-    <DockPanel Background="Transparent">
-      <DockPanel.ContextFlyout>
-        <MenuFlyout>
-          <MenuItem Header="Copy link" Command="{Binding CopyCommand}" />
-          <MenuItem Header="Copy to another goal..." Command="{Binding CopyToCommand}" />
-          <MenuItem Header="Move to another goal..." Command="{Binding MoveToCommand}" />
-        </MenuFlyout>
-      </DockPanel.ContextFlyout>
+    <DockPanel Background="Transparent" c:RowMenu.Opens="True">
       <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconGlobe}" Margin="0,0,8,0" />
       <Button DockPanel.Dock="Right" Classes="quiet small" ToolTip.Tip="Change this link" AutomationProperties.Name="Link actions">
         <Path Classes="icon dots" Data="{StaticResource IconMore}" />
         <Button.Flyout>
           <MenuFlyout Placement="BottomEdgeAlignedRight">
+            <MenuItem Header="Open" Command="{Binding OpenCommand}" />
+            <MenuItem Header="Open in your browser" Command="{Binding OpenInBrowserCommand}" />
             <MenuItem Header="Copy link" Command="{Binding CopyCommand}" />
-            <MenuItem Header="Copy to another goal..." Command="{Binding CopyToCommand}" />
-            <MenuItem Header="Move to another goal..." Command="{Binding MoveToCommand}" />
             <Separator />
             <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
+            <MenuItem Header="Copy to another goal..." Command="{Binding CopyToCommand}" />
+            <MenuItem Header="Move to another goal..." Command="{Binding MoveToCommand}" />
             <MenuItem Header="Move up" Command="{Binding MoveUpCommand}" />
             <MenuItem Header="Move down" Command="{Binding MoveDownCommand}" />
             <MenuItem Header="Remove" Command="{Binding RemoveCommand}" />
@@ -35,7 +30,10 @@
     <Button Classes="web" Margin="6,0,0,0" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}">
       <Button.ContextFlyout>
         <MenuFlyout>
+          <MenuItem Header="Open" Command="{Binding OpenCommand}" />
+          <MenuItem Header="Open in your browser" Command="{Binding OpenInBrowserCommand}" />
           <MenuItem Header="Copy link" Command="{Binding CopyCommand}" />
+          <MenuItem Header="Change the address..." Command="{Binding EditCommand}" IsVisible="{Binding CanEdit}" />
           <MenuItem Header="Wrong page? Pick another..." Command="{Binding FixCommand}" IsVisible="{Binding IsFound}" />
         </MenuFlyout>
       </Button.ContextFlyout>
@@ -48,7 +46,7 @@
   <ItemsPanelTemplate x:Key="Across"><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
   <DataTemplate x:Key="Need" x:DataType="vm:EntryNeedViewModel">
     <StackPanel>
-      <DockPanel Background="Transparent">
+      <DockPanel Background="Transparent" c:RowMenu.Opens="True">
         <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsMet, Mode=OneWay}" Command="{Binding ToggleCommand}" IsEnabled="{Binding CanTick}" MinWidth="0" MinHeight="0" Padding="0" Margin="0,0,10,0"
                   VerticalAlignment="Center" ToolTip.Tip="Have it" AutomationProperties.Name="{Binding Name}" />
         <Button DockPanel.Dock="Right" Classes="quiet small" ToolTip.Tip="Change this need" AutomationProperties.Name="Need actions">
@@ -61,6 +59,7 @@
               <MenuItem Header="{Binding PartText}" Command="{Binding SwitchPartCommand}" />
               <MenuItem Header="{Binding NiceText}" Command="{Binding SwitchNiceCommand}" />
               <MenuItem Header="Add link..." Command="{Binding AddLinkCommand}" />
+              <MenuItem Header="Copy name" Command="{Binding CopyNameCommand}" />
               <Separator />
               <MenuItem Header="Move to another goal..." Command="{Binding MoveToGoalCommand}" />
               <MenuItem Header="Move up" Command="{Binding MoveUpCommand}" />
@@ -83,11 +82,16 @@
   <DataTemplate x:Key="Included" x:DataType="vm:IncludedViewModel">
     <Border BorderThickness="2,0,0,0" BorderBrush="{DynamicResource StrongLineBrush}" Padding="12,2,0,2" Margin="0,2,0,6">
       <StackPanel Spacing="2">
-        <DockPanel>
+        <DockPanel Background="Transparent" c:RowMenu.Opens="True">
           <Button DockPanel.Dock="Right" Classes="quiet small" ToolTip.Tip="Change what's included" AutomationProperties.Name="Included actions">
             <Path Classes="icon dots" Data="{StaticResource IconMore}" />
             <Button.Flyout>
-              <MenuFlyout Placement="BottomEdgeAlignedRight"><MenuItem Header="Take it out" Command="{Binding TakeOutCommand}" /></MenuFlyout>
+              <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuItem Header="Open" Command="{Binding OpenCommand}" />
+                <MenuItem Header="Start working on this" Command="{Binding StartCommand}" IsVisible="{Binding CanStart}" />
+                <MenuItem Header="Copy name" Command="{Binding CopyNameCommand}" />
+                <MenuItem Header="Take it out" Command="{Binding TakeOutCommand}" />
+              </MenuFlyout>
             </Button.Flyout>
           </Button>
           <Button DockPanel.Dock="Right" Padding="8,3" Margin="6,0,0,0" Content="Start" Command="{Binding StartCommand}" IsVisible="{Binding CanStart}" />

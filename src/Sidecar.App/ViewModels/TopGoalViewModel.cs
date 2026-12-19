@@ -13,6 +13,8 @@ public sealed partial class TopGoalViewModel(ListsViewModel owner, GameList list
 
     public EntryId Id => new(list.File, entry.Title);
     public string Title => entry.Title;
+    public GameList List => list;
+    public ListEntry Entry => entry;
     public string Detail { get; private set; } = "";
     public double Share { get; private set; }
     public string RingText { get; private set; } = "";

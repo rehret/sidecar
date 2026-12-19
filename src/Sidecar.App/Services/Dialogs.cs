@@ -243,6 +243,8 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         // There's only something to choose when more than one thing was copied.
         if (form.Choices.Count > 1) rows.Insert(0, ("Add it as", kind));
         if (form.HasSource) rows.Add(("Came from", source));
+        var url = new TextBox { Text = form.Url ?? "", PlaceholderText = "https://" };
+        if (form.Url is not null) rows.Add(("Address", url));
         var keeps = new CheckBox { IsChecked = true, Content = new TextBlock { Text = "Keep: " + (form.Highlighted?.ReplaceLineEndings(" ") ?? ""), MaxLines = 3, MaxWidth = 380, TextWrapping = Avalonia.Media.TextWrapping.Wrap, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis } };
         if (!string.IsNullOrWhiteSpace(form.Highlighted)) rows.Add(("Highlighted", keeps));
         kind.SelectionChanged += (_, _) => source.IsEnabled = form.Choices[kind.SelectedIndex].Kind != ReferenceKind.Page;
@@ -254,19 +256,20 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         {
             var isFile = form.HasSource && source.IsEnabled;
             var wrong = string.IsNullOrWhiteSpace(title.Text) ? "Give it a title first."
-                : isFile && !string.IsNullOrWhiteSpace(source.Text) && source.Text.Trim() != form.Source && !GameLibrary.IsWebUrl(source.Text.Trim()) ? "Where it came from has to be a web address, or empty." : null;
+                : isFile && !string.IsNullOrWhiteSpace(source.Text) && source.Text.Trim() != form.Source && !GameLibrary.IsWebUrl(source.Text.Trim()) ? "Where it came from has to be a web address, or empty."
+                : form.Url is not null && url.Text?.Trim() != form.Url && !GameLibrary.IsWebUrl(url.Text?.Trim()) ? "The address has to start with http:// or https://." : null;
             problem.Text = wrong;
             problem.IsVisible = wrong is not null;
             return wrong is null;
         }
 
         ReferenceAnswer? result = null;
-        var message = form.Note ?? (form.Choices.Count == 1 ? Describe(form.Choices[0]) : form.Choices.Count == 0 ? "Its title, group and where it came from." : "What you copied can be added in more than one way.");
+        var message = form.Note ?? (form.Choices.Count == 1 ? Describe(form.Choices[0]) : form.Choices.Count == 0 ? form.Url is null ? "Its title, group and where it came from." : "Its title, group and address." : "What you copied can be added in more than one way.");
         var window = Build(form.Heading, message, new StackPanel { Spacing = 10, Children = { Form([.. rows]), problem } }, [(form.Choices.Count > 0 ? "Add" : "OK", true), ("Cancel", false)], ok =>
         {
             if (!ok) return;
             string? Filled(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
-            result = new ReferenceAnswer(Math.Max(0, kind.SelectedIndex), title.Text ?? "", form.CanGroup ? Filled(group.Text) : null, form.HasSource && source.IsEnabled ? Filled(source.Text) : null) { KeepsText = keeps.IsChecked == true };
+            result = new ReferenceAnswer(Math.Max(0, kind.SelectedIndex), title.Text ?? "", form.CanGroup ? Filled(group.Text) : null, form.HasSource && source.IsEnabled ? Filled(source.Text) : null) { KeepsText = keeps.IsChecked == true, Url = form.Url is null ? null : url.Text?.Trim() };
         }, IsFilledIn);
         window.Opened += (_, _) => { title.Focus(); title.SelectAll(); };
         await window.ShowDialog(owner);

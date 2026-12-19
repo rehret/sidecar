@@ -10,11 +10,16 @@ public sealed partial class LinkChipViewModel(string name, ListLink link, ListsV
     public object Shows => (name, link);
     public string Name => name;
     public string Url => link.Url;
-    public string Tip => link.Title is null ? link.Url : $"{link.Title}\n{link.Url}";
+    public string Tip => $"{(link.Title is null ? link.Url : $"{link.Title}\n{link.Url}")}\nRight-click for more";
     /// <summary>It was found by name, so it can be the wrong page.</summary>
     public bool IsFound => owner.Look.Open(link).For is not null;
 
+    /// <summary>Its address is kept somewhere that isn't a goal's own links: with its card, or with the name.</summary>
+    public bool CanEdit => IsFound || owner.CardAt(link) is not null;
+
     [RelayCommand] private void Open() => owner.Open(link);
+    [RelayCommand] private void OpenInBrowser() => owner.OpenInBrowser(link);
+    [RelayCommand] private Task Edit() => owner.EditAddress(link);
     [RelayCommand] private void Copy() => owner.CopyAddress(link);
     [RelayCommand] private void Fix() => owner.Fix(link);
 

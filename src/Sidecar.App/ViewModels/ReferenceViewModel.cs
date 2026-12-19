@@ -362,6 +362,21 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
     public void OpenSource(ReferenceItem item) { if (item.Source is { } source) OpenAddress(source); }
 
+    public void OpenInBrowser(ReferenceItem item) { if (item.Url is { } url) Lists?.OpenInBrowser(url); }
+
+    public void CopyLink(ReferenceItem item)
+    {
+        if (item.Url is not { } url) return;
+        Lists?.CopyText?.Invoke(url);
+        (Notice, undo, CanUndo) = ("Copied the link", null, false);
+    }
+
+    /// <summary>Only what Sidecar shows itself: another file could be a program.</summary>
+    public bool CanOpenFile(ReferenceItem item) => item is { File: not null, IsMissing: false, Kind: not ReferenceKind.Other };
+    public void OpenFile(ReferenceItem item) { if (CanOpenFile(item) && Files is { } files) Lists?.OpenOutside?.Invoke(new Uri(files.PathOf(item.File!))); }
+
+    public void ShowInList(ReferenceItem item) { if (Lists is { } lists && lists.Track.GoalOf(item.Id) is { } goal) lists.ShowList(goal.List.File, goal.Entry.Title); }
+
     public void OpenAddress(string url) { if (GameLibrary.IsWebUrl(url)) openLink(new ListLink(null, url)); }
 
     // ---- changing ----
@@ -521,6 +536,14 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     private string GroupToOffer() => !string.IsNullOrEmpty(group) ? group : lastGroup ?? all.FirstOrDefault(c => c.Item.IsListed)?.Item.Groups.FirstOrDefault() ?? "";
 
     [RelayCommand]
+    private async Task AddAddress()
+    {
+        if (Dialogs is null || await Dialogs.AskText("Add a web page", "Its address:", "https://") is not { } url) return;
+        if (!GameLibrary.IsWebUrl(url) || new Uri(url).Host.Length == 0) { report("An address starts with http:// or https://."); return; }
+        await Add([new PasteChoice(ReferenceKind.Page, "", [], url)], LinkLabel.Short(url, ""), fromHere: false);
+    }
+
+    [RelayCommand]
     private async Task AddFiles()
     {
         if (Dialogs is null) return;
@@ -550,9 +573,11 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     public async Task Edit(ReferenceItem item)
     {
         if (Dialogs is null || game is not { } of) return;
-        var form = new ReferenceForm("Edit", [], item.Name, string.Join(", ", item.Groups), item.Source, Groups) { CanGroup = item.Groups.Count < 2, HasSource = item.File is not null };
+        var form = new ReferenceForm("Edit", [], item.Name, string.Join(", ", item.Groups), item.Source, Groups) { CanGroup = item.Groups.Count < 2, HasSource = item.File is not null, Url = item.File is null ? item.Url : null };
         if (await Dialogs.EditReference(form) is not { } answer || game?.FolderPath != of.FolderPath) return;
-        Do(f => f.Update(item, answer.Title, answer.Group, item.File is null ? item.Source : answer.Source), $"Changed \"{Names.Clean(answer.Title)}\"");
+        var source = item.File is null ? item.Source : answer.Source;
+        if (Lists?.PlaythroughFolder is null) Do(f => f.Update(item, answer.Title, answer.Group, source, answer.Url), $"Changed \"{Names.Clean(answer.Title)}\"");
+        else DoCards(c => c.Update(item, answer.Title, answer.Group, source, answer.Url), () => $"Changed \"{Names.Clean(answer.Title)}\"");
     }
 
     public void Delete(ReferenceItem item)

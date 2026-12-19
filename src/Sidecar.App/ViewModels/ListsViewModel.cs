@@ -594,10 +594,56 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     /// <summary>Puts text on the clipboard.</summary>
     public Action<string>? CopyText { get; set; }
 
-    public void CopyAddress(ListLink link)
+    public void CopyAddress(ListLink link) => CopyAddress(Look.Open(link).Link.Url);
+
+    public void CopyAddress(string url)
     {
-        CopyText?.Invoke(Look.Open(link).Link.Url);
+        CopyText?.Invoke(url);
         Say("Copied the link", null);
+    }
+
+    public void CopyName(string name)
+    {
+        CopyText?.Invoke(name);
+        Say($"Copied \"{name}\"", null);
+    }
+
+    /// <summary>Opens a web address, or a file, in the program that Windows has for it.</summary>
+    public Action<Uri>? OpenOutside { get; set; }
+
+    public void OpenInBrowser(ListLink link) => OpenInBrowser(Look.Open(link).Link.Url);
+    public void OpenInBrowser(string url) { if (GameLibrary.IsWebUrl(url)) OpenOutside?.Invoke(new Uri(url)); }
+
+    /// <summary>The card a link stands for, when it's the page of one.</summary>
+    public ReferenceItem? CardAt(ListLink link) => link.Found is null ? Cards.FirstOrDefault(c => c.File is null && c.Url == link.Url && c.Name == link.Title) : null;
+
+    /// <summary>Changes where a card's page is, or where a name leads at a site.</summary>
+    public async Task EditAddress(ListLink link)
+    {
+        if (Dialogs is null || game is not { } of) return;
+        if (CardAt(link) is { } card)
+        {
+            if (await Dialogs.AskText("Change the address", $"The web page of \"{card.Name}\" in Reference:", card.Url!) is not { } to || to == card.Url || game?.FolderPath != of.FolderPath) return;
+            DoWithCards(c => c.Update(card, card.Name, card.Groups.Count == 1 ? card.Groups[0] : null, card.Source, to), () => $"{card.Name} has another address now");
+        }
+        else if (Look.Open(link) is { For: { } name } opened)
+        {
+            if (await Dialogs.EditText("Change the address", $"The page for \"{name}\"{(opened.Site is null ? "" : $" at {opened.Site}")}. Leave it empty to go back to what's found by name.", opened.Link.Url, lines: 1) is not { } typed || game?.FolderPath != of.FolderPath) return;
+            if (typed.Trim() == opened.Link.Url) return;
+            if (typed.Trim().Length > 0) KeepPage(name, opened.Site, typed.Trim());
+            else if (Look.Kept(name, opened.Site) is { } kept && Change(() => new TermFile(of.FolderPath).Forget(kept)) is { } failed) Told(failed);
+        }
+    }
+
+    /// <summary>Puts a goal in another list, with where it stands.</summary>
+    public async Task MoveToList(GameList list, string title)
+    {
+        if (Dialogs is null || game is not { } of) return;
+        var others = Names.InOrder(Track.Lists.Where(l => l.Readable && l.Path != list.Path), l => l.Name);
+        if (others.Count == 0) { await Dialogs.Inform("Move to another list", "There is no other list yet."); return; }
+        if (await Dialogs.Pick("Move to another list", $"Which list gets \"{title}\"?", others.Select(l => l.Name).ToList()) is not { } at || game?.FolderPath != of.FolderPath) return;
+        IReadOnlyList<FileChange> done = [];
+        if (Do(e => done = GameFiles.Change(of.FolderPath, () => e.MoveEntryTo(list, title, others[at])))) SayWithUndo($"{title} is in {others[at].Name} now", done);
     }
 
     /// <summary>Puts a link in another goal, and with <paramref name="moves"/> takes it from where it is.</summary>

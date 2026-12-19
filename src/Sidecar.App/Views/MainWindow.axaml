@@ -98,7 +98,7 @@
             <ItemsControl ItemsSource="{Binding Lists.Lists}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ListItemViewModel">
-                  <Button Classes="quiet row" Classes.current="{Binding IsOpen}" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+                  <Button Classes="quiet row" Classes.current="{Binding IsOpen}" Command="{Binding OpenCommand}" ContextRequested="OnListMenu" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
                     <DockPanel>
                       <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconList}" Margin="0,0,10,0" />
                       <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding CountText}" VerticalAlignment="Center" IsVisible="{Binding !HasProblems}" />
@@ -121,6 +121,9 @@
                   <Button Classes="quiet row" Command="{Binding LaunchCommand}" ToolTip.Tip="{Binding ToolTip}" AutomationProperties.Name="{Binding Name}">
                     <Button.ContextFlyout>
                       <MenuFlyout>
+                        <MenuItem Header="Start" Command="{Binding LaunchCommand}" />
+                        <MenuItem Header="Open its folder" Click="OnAppFolder" />
+                        <Separator />
                         <MenuItem Header="Edit..." Click="OnEditApp" />
                         <MenuItem Header="Remove..." Click="OnRemoveApp" />
                       </MenuFlyout>
@@ -199,7 +202,7 @@
           </StackPanel>
           <Panel>
             <TextBlock Classes="hint" Text="{Binding SelectedPage.Address}" IsVisible="{Binding ShowsPageBar}"
-                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0" />
+                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0" Background="Transparent" ContextRequested="OnAddressMenu" />
             <TextBlock Classes="heading" Text="{Binding Lists.OpenList.Name}" IsVisible="{Binding Lists.IsListOpen}"
                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0" />
           </Panel>

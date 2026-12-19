@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -8,6 +9,7 @@ using Avalonia.Media.Imaging;
 using Sidecar.App.Services;
 using Sidecar.App.ViewModels;
 using Sidecar.Core.Config;
+using Sidecar.Core.Lists;
 
 namespace Sidecar.App.Views;
 
@@ -36,6 +38,24 @@ public partial class HomeView : UserControl
             if (home is not null) home.PropertyChanged += OnHomeChanged;
             Arrange();
         };
+    }
+
+    private ListsViewModel? Lists => (DataContext as MainViewModel)?.Lists;
+
+    private void OnTopMenu(object? sender, ContextRequestedEventArgs e)
+    {
+        if (Lists is { } lists && sender is Control { DataContext: TopGoalViewModel goal } at) Menus.Show(at, e, RowMenus.ForGoal(lists, goal.List, goal.Entry));
+    }
+
+    private void OnNeedMenu(object? sender, ContextRequestedEventArgs e)
+    {
+        if (Lists is { } lists && sender is Control { DataContext: TopNeedViewModel need } at) Menus.Show(at, e, RowMenus.ForNeed(lists, need.Open));
+    }
+
+    private void OnGoalMenu(object? sender, ContextRequestedEventArgs e)
+    {
+        if (Lists is { } lists && sender is Control { DataContext: GoalViewModel goal } at && lists.Track.Lists.FirstOrDefault(l => l.File == goal.File) is { } list
+            && list.Entries.FirstOrDefault(x => Names.Same(x.Title, goal.Title)) is { } entry) Menus.Show(at, e, RowMenus.ForGoal(lists, list, entry));
     }
 
     /// <summary>Raised when the page under the window's top bar moved.</summary>

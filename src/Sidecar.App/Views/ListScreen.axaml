@@ -9,13 +9,17 @@
     <DataTemplate x:Key="Entry" x:DataType="vm:EntryRowViewModel">
       <Border Classes="card" Padding="8,6" Margin="0,0,0,6">
         <StackPanel>
-          <DockPanel>
+          <DockPanel Background="Transparent" c:RowMenu.Opens="True">
             <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsFinished, Mode=OneWay}" Command="{Binding ToggleDoneCommand}" IsVisible="{Binding !HasStages}"
                       MinWidth="0" MinHeight="0" Padding="0" Margin="6,0,4,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding Title}" />
             <Button DockPanel.Dock="Right" Classes="quiet" ToolTip.Tip="Change this entry" AutomationProperties.Name="Entry actions">
               <Path Classes="icon dots" Data="{StaticResource IconMore}" />
               <Button.Flyout>
                 <MenuFlyout Placement="BottomEdgeAlignedRight">
+                  <MenuItem Header="Open its card" Command="{Binding OpenCardCommand}" IsVisible="{Binding HasCard}" />
+                  <MenuItem Header="Open its page" Command="{Binding OpenCardPageCommand}" IsVisible="{Binding HasCardPage}" />
+                  <MenuItem Header="Change its page's address..." Command="{Binding EditCardPageCommand}" IsVisible="{Binding HasCardPage}" />
+                  <Separator IsVisible="{Binding HasCard}" />
                   <MenuItem Header="Add link..." Command="{Binding AddLinkCommand}" />
                   <MenuItem Header="Add need" Command="{Binding AddNeedCommand}" />
                   <MenuItem Header="Notes..." Command="{Binding EditNotesCommand}" />
@@ -24,8 +28,12 @@
                   <Separator />
                   <MenuItem Header="Start working on this" Command="{Binding StartCommand}" IsVisible="{Binding CanStart}" />
                   <MenuItem Header="Put in Later" Command="{Binding PutInLaterCommand}" IsVisible="{Binding IsWorking}" />
+                  <MenuItem Header="{Binding DoneText}" Command="{Binding ToggleDoneCommand}" />
+                  <Separator />
                   <MenuItem Header="Disconnect from its card" Command="{Binding DisconnectCommand}" IsVisible="{Binding HasCard}" />
                   <MenuItem Header="Rename..." Command="{Binding RenameCommand}" />
+                  <MenuItem Header="Copy name" Command="{Binding CopyNameCommand}" />
+                  <MenuItem Header="Move to another list..." Command="{Binding MoveToListCommand}" />
                   <MenuItem Header="Move up" Command="{Binding MoveUpCommand}" />
                   <MenuItem Header="Move down" Command="{Binding MoveDownCommand}" />
                   <MenuItem Header="Delete..." Command="{Binding DeleteCommand}" />

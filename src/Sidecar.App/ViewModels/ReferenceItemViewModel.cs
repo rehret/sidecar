@@ -119,6 +119,11 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     }
 
     [RelayCommand] private void OpenWebPage() => owner.OpenWebPage(Item);
+    [RelayCommand] private void OpenInBrowser() => owner.OpenInBrowser(Item);
+    [RelayCommand] private void CopyLink() => owner.CopyLink(Item);
+    [RelayCommand] private void OpenFile() => owner.OpenFile(Item);
+    public bool CanOpenFile => owner.CanOpenFile(Item);
+    public string EditLabel => IsPage ? "Title, group and address..." : "Title, group and source...";
     [RelayCommand] private Task Start() => owner.StartGoal(Item);
     [RelayCommand] private void Finish() => Goal?.ToggleDoneCommand.Execute(null);
     [RelayCommand] private void ShowInList() { if (Goal is not null) owner.Lists!.ShowList(goalScreen!.File, Goal.Title); }

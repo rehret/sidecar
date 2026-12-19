@@ -26,6 +26,7 @@ public sealed class SearchRowViewModel(SearchItem item, string? heading, string 
         SearchKind.File => "File",
         SearchKind.Note => "Note",
         SearchKind.Journal => "Journal",
+        SearchKind.Site => "Web page",
         _ => "List",
     };
 

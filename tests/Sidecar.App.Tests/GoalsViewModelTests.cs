@@ -296,6 +296,63 @@ public sealed partial class GoalsViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task An_address_found_by_name_can_be_typed_and_given_back()
+    {
+        Write("game.yaml", "name: One\nlookup:\n  - name: Wiki\n    url: https://wiki.example/?s={name}\n");
+        Open("entries:\n  - title: Long\n    links: [https://builds.example/long]\n");
+        Assert.True(Row("Long").Found.Single().CanEdit);
+        dialogs.Answers.Enqueue("https://wiki.example/w/Long_(Bow)");
+        await Row("Long").Found.Single().EditCommand.ExecuteAsync(null);
+        Assert.Equal("https://wiki.example/w/Long_(Bow)", Row("Long").Found.Single().Url);
+        dialogs.Answers.Enqueue("nowhere");
+        await Row("Long").Found.Single().EditCommand.ExecuteAsync(null);
+        Assert.Equal("https://wiki.example/w/Long_(Bow)", Row("Long").Found.Single().Url);
+        dialogs.Answers.Enqueue("");
+        await Row("Long").Found.Single().EditCommand.ExecuteAsync(null);
+        Assert.Equal("https://wiki.example/?s=Long", Row("Long").Found.Single().Url);
+        var opened = new List<Uri>();
+        Lists.OpenOutside = opened.Add;
+        Row("Long").Links.Single().OpenInBrowserCommand.Execute(null);
+        Row("Long").Found.Single().OpenInBrowserCommand.Execute(null);
+        Assert.Equal(["https://builds.example/long", "https://wiki.example/?s=Long"], opened.Select(u => u.AbsoluteUri));
+    }
+
+    [Fact]
+    public async Task A_goal_is_moved_to_a_list_picked_by_name_and_back_with_undo()
+    {
+        Write("lists/else.yaml", "name: Else\n");
+        Open("entries:\n  - title: Long\n  - title: Short\n");
+        dialogs.Answers.Enqueue("Else");
+        await Row("Long").MoveToListCommand.ExecuteAsync(null);
+        Assert.Equal(["Else"], dialogs.Pickable);
+        Assert.Equal("Short", Titles(Lists.OpenList!.Entries));
+        Assert.Contains("title: Long", Read("lists/else.yaml"));
+        Lists.UndoCommand.Execute(null);
+        Assert.Equal("Long Short", Titles(Lists.OpenList!.Entries));
+    }
+
+    [Fact]
+    public async Task Search_offers_the_sites_that_names_are_looked_up_at_after_what_it_found()
+    {
+        Write("game.yaml", "name: One\nlookup:\n  - name: Wiki\n    url: https://wiki.example/?s={name}\n  - name: Shop\n    url: https://shop.example/items/{some_name}\n");
+        Open("entries:\n  - title: Long Bow\n");
+        var search = main.NewSearch();
+        await search.Reading;
+        Assert.Empty(search.Rows);
+        search.Query = "long bow";
+        Assert.Equal(["Long Bow", "Look up \"long bow\" on Wiki", "Look up \"long bow\" on Shop"], search.Rows.Select(r => r.Text));
+        Assert.Equal("Long Bow", search.Highlighted!.Text);
+        Assert.Null(search.Hint);
+        search.Query = "dark alloy";
+        Assert.Equal(2, search.Rows.Count);
+        Assert.Contains("Nothing in Sidecar", search.Hint);
+        search.MoveHighlight(1);
+        Assert.True(search.Open());
+        Assert.Equal("https://shop.example/items/dark_alloy", main.SelectedPage!.Url.AbsoluteUri);
+        Assert.False(main.CanFixPage);   // a search isn't a goal's page
+    }
+
+    [Fact]
     public async Task A_page_about_one_thing_shows_how_its_site_writes_names()
     {
         Open("entries:\n  - title: Long Bow\n    needs: [Dark Alloy]\n");

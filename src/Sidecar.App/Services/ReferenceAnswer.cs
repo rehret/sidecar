@@ -5,6 +5,9 @@ namespace Sidecar.App.Services;
 /// <param name="Group">Null for none, and when the form didn't let it be changed.</param>
 public sealed record ReferenceAnswer(int Choice, string Title, string? Group, string? Source)
 {
+    /// <summary>A web page's address, when the form asked for it.</summary>
+    public string? Url { get; init; }
+
     /// <summary>Keeps what was highlighted.</summary>
     public bool KeepsText { get; init; } = true;
 }

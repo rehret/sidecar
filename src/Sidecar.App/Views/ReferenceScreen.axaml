@@ -19,9 +19,14 @@
         <Button.ContextFlyout>
           <MenuFlyout>
             <MenuItem Header="Open the page" Command="{Binding OpenWebPageCommand}" IsVisible="{Binding IsPage}" />
+            <MenuItem Header="Open in your browser" Command="{Binding OpenInBrowserCommand}" IsVisible="{Binding IsPage}" />
+            <MenuItem Header="Copy link" Command="{Binding CopyLinkCommand}" IsVisible="{Binding IsPage}" />
+            <MenuItem Header="Open in another program" Command="{Binding OpenFileCommand}" IsVisible="{Binding CanOpenFile}" />
+            <MenuItem Header="Open where it came from" Command="{Binding OpenSourceCommand}" IsVisible="{Binding HasSource}" />
             <MenuItem Header="Notes, goal and includes" Command="{Binding OpenOwnPageCommand}" />
             <Separator />
             <MenuItem Header="Start working on this" Command="{Binding StartCommand}" IsVisible="{Binding CanStart}" />
+            <MenuItem Header="Show its goal in its list" Command="{Binding ShowInListCommand}" IsVisible="{Binding HasGoal}" />
             <MenuItem Header="Include another..." Command="{Binding IncludeCommand}" />
             <MenuItem Header="{Binding PinText}" Command="{Binding SwitchPinCommand}" />
             <Separator />
@@ -30,7 +35,8 @@
               <MenuItem Header="Take it again" Command="{Binding TakePictureAgainCommand}" />
               <MenuItem Header="None" Command="{Binding RemovePictureCommand}" />
             </MenuItem>
-            <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
+            <MenuItem Header="{Binding EditText}" Command="{Binding EditCommand}" />
+            <MenuItem Header="{Binding NotesText}" Command="{Binding EditNotesCommand}" />
             <MenuItem Header="Delete" Command="{Binding DeleteCommand}" />
           </MenuFlyout>
         </Button.ContextFlyout>
@@ -86,6 +92,7 @@
                 <Button.Flyout>
                   <MenuFlyout Placement="BottomEdgeAlignedRight">
                     <MenuItem Header="What you copied" InputGesture="Ctrl+V" Click="OnPaste" />
+                    <MenuItem Header="Web address..." Command="{Binding AddAddressCommand}" />
                     <MenuItem Header="Files..." Command="{Binding AddFilesCommand}" />
                   </MenuFlyout>
                 </Button.Flyout>
@@ -103,7 +110,11 @@
             <TextBlock Classes="hint" FontSize="13" Text="Copy a picture, a table, some text or a web address, then press Ctrl+V here. With a page open, the bookmark in its bar adds the page." />
           </StackPanel>
 
-          <TextBox x:Name="FilterBox" Text="{Binding Filter}" PlaceholderText="{Binding FilterHint}" IsVisible="{Binding HasItems}" MinHeight="42" FontSize="15" Padding="14,9" CornerRadius="10" AutomationProperties.Name="Find in reference" />
+          <TextBox x:Name="FilterBox" Text="{Binding Filter}" PlaceholderText="{Binding FilterHint}" IsVisible="{Binding HasItems}" MinHeight="42" FontSize="15" Padding="14,9" CornerRadius="10" AutomationProperties.Name="Find in reference">
+            <TextBox.InnerRightContent>
+              <c:ClearButton Classes="quiet small" Margin="0,0,6,0"><Path Classes="icon" Data="{StaticResource IconClose}" /></c:ClearButton>
+            </TextBox.InnerRightContent>
+          </TextBox>
           <DockPanel IsVisible="{Binding HasItems}" Margin="0,0,0,-8">
           <Button DockPanel.Dock="Right" VerticalAlignment="Top" Classes="quiet" ToolTip.Tip="Put the cards under headings" AutomationProperties.Name="Sections">
             <StackPanel Orientation="Horizontal" Spacing="4">

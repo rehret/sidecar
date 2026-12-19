@@ -59,6 +59,16 @@ public partial class TrackerPanel : UserControl
         else Menus.Show(at, links.Select(l => Menus.Item(l.Label, () => open(l))));
     }
 
+    private void OnGoalMenu(object? sender, ContextRequestedEventArgs e)
+    {
+        if (DataContext is ListsViewModel lists && RowOf<OpenEntryViewModel>(sender) is { } row) Menus.Show((Control)sender!, e, RowMenus.ForGoal(lists, row.List, row.Entry));
+    }
+
+    private void OnNeedMenu(object? sender, ContextRequestedEventArgs e)
+    {
+        if (DataContext is ListsViewModel lists && RowOf<NeedRowViewModel>(sender) is { } row) Menus.Show((Control)sender!, e, RowMenus.ForNeed(lists, row.Open));
+    }
+
     private void OnStages(object? sender, RoutedEventArgs e)
     {
         if (RowOf<OpenEntryViewModel>(sender) is { } row) Menus.Show((Control)sender!, row.List.Stages.Select(s => Menus.Item(s, () => row.SetStage(s))));

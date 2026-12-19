@@ -11,6 +11,7 @@ public sealed partial class TopNeedViewModel(ListsViewModel owner, OpenNeed need
     private OpenNeed need = need;
 
     public NeedRef Need => need.Need;
+    public OpenNeed Open => need;
     public string Name => need.Name;
     public bool Met => need.Met;
     public bool CanAddOne => need.Counted && !need.Met;

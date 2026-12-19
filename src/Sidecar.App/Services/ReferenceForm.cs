@@ -14,6 +14,9 @@ public sealed record ReferenceForm(string Heading, IReadOnlyList<PasteChoice> Ch
     /// <summary>A web page is its own source.</summary>
     public bool HasSource { get; init; } = true;
 
+    /// <summary>The address of a web page that's there, which can be changed.</summary>
+    public string? Url { get; init; }
+
     /// <summary>What was highlighted on the page, which can be kept with it.</summary>
     public string? Highlighted { get; init; }
 }

@@ -52,5 +52,6 @@ public sealed partial class IncludedViewModel(ListsViewModel owner, GoalNode big
     }
 
     [RelayCommand] private void Start() { if (node.Entry is not null) owner.Start(node.List!, node.Entry.Title); }
+    [RelayCommand] private void CopyName() => owner.CopyName(Name);
     [RelayCommand] private void TakeOut() => owner.Exclude(bigger, node);
 }

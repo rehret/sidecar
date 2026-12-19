@@ -82,6 +82,42 @@ public sealed class GoalCardTests : IDisposable
     }
 
     [Fact]
+    public async Task The_address_of_a_web_page_card_can_be_changed_from_the_card_and_from_its_goal()
+    {
+        dialogs.Answers.Enqueue(new ReferenceAnswer(0, "Boss", "Builds", null) { Url = "https://b.example/boss-2" });
+        await Reference.Cards.Single(c => c.Name == "Boss").EditCommand.ExecuteAsync(null);
+        Assert.Equal("https://b.example/boss", dialogs.Reference!.Url);
+        Assert.Equal("https://b.example/boss-2", Reference.Cards.Single(c => c.Name == "Boss").Address);
+        Reference.UndoCommand.Execute(null);
+        Assert.Equal("https://b.example/boss", Reference.Cards.Single(c => c.Name == "Boss").Address);
+
+        Write("lists/goals.yaml", "name: Goals\nentries:\n  - title: Boss\n    card: boss\n");
+        Write("reference.yaml", Index.Replace("title: Boss\n", "title: Boss\n    id: boss\n").Replace("title: Boss\r\n", "title: Boss\r\n    id: boss\r\n"));
+        Lists.Reload();
+        Lists.ShowList("goals");
+        var row = Lists.OpenList!.Entries.Single();
+        Assert.True(row.HasCardPage);
+        dialogs.Answers.Enqueue("https://b.example/boss-3");
+        await row.EditCardPageCommand.ExecuteAsync(null);
+        Assert.Equal("https://b.example/boss-3", Reference.Cards.Single(c => c.Name == "Boss").Address);
+        Assert.Equal("Builds", Reference.Cards.Single(c => c.Name == "Boss").Item.Groups.Single());
+        Assert.Equal("https://b.example/boss-3", Lists.GoalLinks(Lists.Track.Lists.Single().Entries[0])[0].Url);
+        Assert.True(LinkChipViewModel.For(Lists.GoalLinks(Lists.Track.Lists.Single().Entries[0]), "", Lists)[0].CanEdit);
+    }
+
+    [Fact]
+    public async Task A_web_page_is_added_to_reference_by_typing_its_address()
+    {
+        dialogs.Answers.Enqueue("not one");
+        await Reference.AddAddressCommand.ExecuteAsync(null);
+        Assert.Contains("http://", main.StatusMessage);
+        dialogs.Answers.Enqueue("https://b.example/typed");
+        dialogs.Answers.Enqueue(new ReferenceAnswer(0, "Typed", null, null));
+        await Reference.AddAddressCommand.ExecuteAsync(null);
+        Assert.Equal("https://b.example/typed", Reference.Cards.Single(c => c.Name == "Typed").Address);
+    }
+
+    [Fact]
     public async Task A_plain_web_page_opens_the_website_until_there_is_more_to_the_card()
     {
         Card("Boss").OpenCommand.Execute(null);

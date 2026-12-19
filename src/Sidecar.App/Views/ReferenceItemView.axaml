@@ -24,7 +24,7 @@
           <Path Classes="icon dots" Data="{StaticResource IconMore}" />
           <Button.Flyout>
             <MenuFlyout Placement="BottomEdgeAlignedRight">
-              <MenuItem Header="Title, group and source..." Command="{Binding EditCommand}" />
+              <MenuItem Header="{Binding EditLabel}" Command="{Binding EditCommand}" />
               <MenuItem Header="{Binding NotesText}" Command="{Binding EditNotesCommand}" />
               <MenuItem Header="Include another..." Command="{Binding IncludeCommand}" />
               <MenuItem Header="Picture" IsVisible="{Binding IsPage}">
@@ -33,6 +33,9 @@
                 <MenuItem Header="None" Command="{Binding RemovePictureCommand}" />
               </MenuItem>
               <MenuItem Header="{Binding PinText}" Command="{Binding SwitchPinCommand}" />
+              <MenuItem Header="Open in your browser" Command="{Binding OpenInBrowserCommand}" IsVisible="{Binding IsPage}" />
+              <MenuItem Header="Copy link" Command="{Binding CopyLinkCommand}" IsVisible="{Binding IsPage}" />
+              <MenuItem Header="Open in another program" Command="{Binding OpenFileCommand}" IsVisible="{Binding CanOpenFile}" />
               <MenuItem Header="Replace with what you copied" Click="OnReplaceByPaste" IsVisible="{Binding !IsPage}" />
               <MenuItem Header="Replace with a file..." Command="{Binding ReplaceWithFileCommand}" IsVisible="{Binding !IsPage}" />
               <MenuItem Header="Delete" Command="{Binding DeleteCommand}" />
@@ -67,6 +70,12 @@
             <Button Classes="accent" Content="Open the page" Command="{Binding OpenWebPageCommand}" ToolTip.Tip="{Binding Address}" />
             <Button Content="{Binding PinText}" Command="{Binding SwitchPinCommand}" />
           </StackPanel>
+          <DockPanel HorizontalAlignment="Left" Margin="0,-8,0,0">
+            <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding EditCommand}" ToolTip.Tip="Change the address" AutomationProperties.Name="Change the address" Margin="4,0,0,0">
+              <Path Classes="icon" Data="{StaticResource IconEdit}" />
+            </Button>
+            <TextBlock Classes="hint" Text="{Binding Address}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Address}" />
+          </DockPanel>
           <v:CardDetails />
         </StackPanel>
       </ScrollViewer>
@@ -85,7 +94,11 @@
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
           <Button DockPanel.Dock="Right" Content="Add row" Command="{Binding Table.AddRowCommand, FallbackValue={x:Null}}" Margin="8,0,0,0" />
           <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding Table.CountText, FallbackValue=''}" VerticalAlignment="Center" Margin="12,0,4,0" />
-          <TextBox Text="{Binding Table.Filter, FallbackValue=''}" PlaceholderText="Narrow this table" AutomationProperties.Name="Narrow this table" />
+          <TextBox Text="{Binding Table.Filter, FallbackValue=''}" PlaceholderText="Narrow this table" AutomationProperties.Name="Narrow this table">
+            <TextBox.InnerRightContent>
+              <c:ClearButton Classes="quiet small" Margin="0,0,6,0"><Path Classes="icon" Data="{StaticResource IconClose}" /></c:ClearButton>
+            </TextBox.InnerRightContent>
+          </TextBox>
         </DockPanel>
         <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True" VerticalAlignment="Top">
           <Panel>

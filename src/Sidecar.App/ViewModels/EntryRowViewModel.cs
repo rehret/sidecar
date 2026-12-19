@@ -108,6 +108,16 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
         Owner.Do(e => e.SetLookup(screen.List, Title, name));
     }
 
+    /// <summary>The goal's card is a web page, whose address is kept with the card.</summary>
+    public bool HasCardPage => Owner.CardPage(entry) is not null;
+    public string DoneText => IsFinished ? "Not finished after all" : screen.List.Stages.LastOrDefault() ?? "Done";
+
+    [RelayCommand] private void OpenCard() => Owner.OpenCard?.Invoke(entry.Card!);
+    [RelayCommand] private void OpenCardPage() { if (Owner.CardPage(entry) is { } page) Owner.Open(page); }
+    [RelayCommand] private Task EditCardPage() => Owner.CardPage(entry) is { } page ? Owner.EditAddress(page) : Task.CompletedTask;
+    [RelayCommand] private void CopyName() => Owner.CopyName(Title);
+    [RelayCommand] private Task MoveToList() => Owner.MoveToList(screen.List, Title);
+
     [RelayCommand] private void Disconnect() => Owner.DoWithCards(c => c.Disconnect(screen.List, Title), () => $"{Title} isn't connected to its card anymore");
 
     [RelayCommand]
