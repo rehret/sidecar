@@ -18,7 +18,15 @@ public static class YamlFile
     /// </summary>
     public static void Edit(string path, Action<YamlPatcher> edit)
     {
-        var (text, format) = File.Exists(path) ? TextFile.Read(path) : ("", TextFormat.Default);
+        var (before, after) = Preview(path, edit);
+        if (!before.SameAs(after)) WholeFile.Write(path, after!);
+    }
+
+    /// <summary>The file as it is and as the edit would leave it, without writing. Null is no file.</summary>
+    internal static (byte[]? Before, byte[]? After) Preview(string path, Action<YamlPatcher> edit)
+    {
+        var before = File.Exists(path) ? File.ReadAllBytes(path) : null;
+        var (text, format) = before is null ? ("", TextFormat.Default) : TextFile.Decode(before);
         YamlPatcher patcher;
         try
         {
@@ -29,12 +37,12 @@ public static class YamlFile
         {
             throw new YamlPatchException($"{Path.GetFileName(path)} has a mistake in it that needs fixing first ({e.Message}); nothing was written.");
         }
-        if (patcher.Text == text) return;
+        if (patcher.Text == text) return (before, before);
         try { YamlTree.Parse(patcher.Text); }
         catch (YamlDotNet.Core.YamlException e)
         {
             throw new YamlPatchException($"The edit would have left {Path.GetFileName(path)} invalid ({e.Message}); nothing was written.");
         }
-        TextFile.Write(path, patcher.Text, format);
+        return (before, TextFile.Encode(patcher.Text, format));
     }
 }

@@ -1,3 +1,5 @@
+using Sidecar.Core.IO;
+
 namespace Sidecar.Core.Notes;
 
 /// <summary>A game's notes: the .md files in its notes folder, titled by file name.</summary>
@@ -15,21 +17,14 @@ public static class NoteFiles
 
     public static string Title(string path) => Path.GetFileNameWithoutExtension(path);
 
-    /// <summary>A file name for a title: characters Windows won't allow become "_".</summary>
-    public static string FileName(string title)
-    {
-        var invalid = Path.GetInvalidFileNameChars();
-        var clean = new string(title.Trim().Select(c => invalid.Contains(c) ? '_' : c).ToArray()).TrimEnd('.', ' ');
-        return (clean.Length == 0 ? "Untitled" : clean) + Extension;
-    }
+    /// <summary>A file name for a title: characters and names Windows won't allow are changed.</summary>
+    public static string FileName(string title) => FileNames.FromTitle(title) + Extension;
 
     /// <summary>Creates an empty note, adding " 2", " 3"... when the title is taken. Returns its path.</summary>
     public static string Create(string notesFolder, string title)
     {
         Directory.CreateDirectory(notesFolder);
-        var baseName = Path.GetFileNameWithoutExtension(FileName(title));
-        var path = Path.Combine(notesFolder, baseName + Extension);
-        for (var n = 2; File.Exists(path); n++) path = Path.Combine(notesFolder, $"{baseName} {n}{Extension}");
+        var path = Path.Combine(notesFolder, FileNames.Unused(FileNames.FromTitle(title), Extension, f => File.Exists(Path.Combine(notesFolder, f))));
         using (new FileStream(path, FileMode.CreateNew)) { }
         return path;
     }

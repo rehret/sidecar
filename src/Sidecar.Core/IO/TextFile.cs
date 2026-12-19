@@ -50,24 +50,8 @@ public static class TextFile
     public static string NormalizeNewlines(string text, string newline) =>
         text.Replace("\r\n", "\n").Replace("\n", newline);
 
+    public static byte[] Encode(string text, TextFormat format) => [.. format.Encoding.GetPreamble(), .. format.Encoding.GetBytes(text)];
+
     /// <summary>Writes through a temporary file in the same folder, so a crash never leaves half a file.</summary>
-    public static void Write(string path, string text, TextFormat format)
-    {
-        var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        Directory.CreateDirectory(folder);
-        var temp = Path.Combine(folder, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
-        try
-        {
-            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
-            {
-                stream.Write(format.Encoding.GetPreamble());
-                stream.Write(format.Encoding.GetBytes(text));
-            }
-            File.Move(temp, path, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temp)) File.Delete(temp);
-        }
-    }
+    public static void Write(string path, string text, TextFormat format) => WholeFile.Write(Path.GetFullPath(path), Encode(text, format));
 }

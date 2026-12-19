@@ -70,7 +70,7 @@ public sealed class SiteIcons(string folder, HttpMessageHandler? handler = null)
             try
             {
                 if ((IsSvg(address, "") ? await draw(address) : await Download(address)) is not { } data || ImageFile.ExtensionOf(data) is null || !shows(data)) continue;
-                ImageFile.Write(PathOf(page), data);
+                WholeFile.Write(PathOf(page), data);
                 return PathOf(page);
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException) { }
