@@ -127,14 +127,18 @@
                         <ListBox.ItemTemplate>
                           <DataTemplate x:DataType="core:PageConfig">
                             <DockPanel Background="Transparent">
-                              <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconGlobe}" Margin="0,0,12,0" />
+                              <Panel DockPanel.Dock="Left" Margin="0,0,12,0">
+                                <Path Classes="icon" Data="{StaticResource IconGlobe}" IsVisible="{Binding Url, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                <Path Classes="icon" Data="{StaticResource IconBook}" IsVisible="{Binding Url, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
+                              </Panel>
                               <StackPanel DockPanel.Dock="Right" Classes="actions" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vm:SettingsViewModel)DataContext).EditPageCommand}" CommandParameter="{Binding}" ToolTip.Tip="Edit (Enter)" AutomationProperties.Name="Edit"><Path Classes="icon" Data="{StaticResource IconEdit}" /></Button>
                                 <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vm:SettingsViewModel)DataContext).RemovePageCommand}" CommandParameter="{Binding}" ToolTip.Tip="Remove (Delete)" AutomationProperties.Name="Remove"><Path Classes="icon" Data="{StaticResource IconTrash}" /></Button>
                               </StackPanel>
                               <StackPanel Spacing="1">
                                 <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Classes="hint" Text="{Binding Url}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Classes="hint" Text="{Binding Url}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" IsVisible="{Binding Url, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                <TextBlock Classes="hint" Text="A card from Reference" IsVisible="{Binding Url, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
                               </StackPanel>
                             </DockPanel>
                           </DataTemplate>

@@ -163,9 +163,10 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
     {
         var title = new TextBox { Text = page?.Title ?? "", PlaceholderText = "Fextralife wiki" };
         var url = new TextBox { Text = page?.Url ?? "", PlaceholderText = "https://" };
-        var form = Form(("Title", title), ("Address", url));
+        var isCard = page is { Card: not null, Url: "" };   // it has no address to change
+        var form = isCard ? Form(("Title", title)) : Form(("Title", title), ("Address", url));
         PageConfig? result = null;
-        var window = Build(adding || page is null ? "Add page" : "Edit page", "A web page to open inside Sidecar.", form, [("OK", true), ("Cancel", false)], ok =>
+        var window = Build(adding || page is null ? "Add page" : "Edit page", isCard ? "What the sidebar calls this card from Reference." : "A web page to open inside Sidecar.", form, [("OK", true), ("Cancel", false)], ok =>
         {
             if (ok) result = new PageConfig { Title = title.Text?.Trim() ?? "", Url = url.Text?.Trim() ?? "", Card = page?.Card };
         });
