@@ -27,7 +27,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     private GoalNode Node => Owner.Track.NodeOf(screen.List, entry);
     private string? Within => Owner.Track.Bigger(Node) is { Count: > 0 } bigger ? "Part of " + string.Join(", ", bigger.Select(Owner.NameOf)) : null;
 
-    /// <summary>Where its name or card leads, when it has no link of its own.</summary>
+    /// <summary>Where its name leads, besides its own links.</summary>
     public ObservableCollection<LinkChipViewModel> Found { get; } = [];
     public bool HasFound => Found.Count > 0;
 
@@ -63,7 +63,8 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
             {
                 Includes.Count == 0 ? null : "Includes " + Few(Includes.Select(i => i.Name)),
                 Within,
-                needs.Count == 0 || IsFinished ? null : missing.Count == 0 ? "Has everything" : missing.Count == needs.Count ? "Needs " + Few(missing) : "Still needs " + Few(missing),
+                needs.Count == 0 || IsFinished ? null : missing.Count == 0 ? null : missing.Count == needs.Count ? "Needs " + Few(missing) : "Still needs " + Few(missing),
+                IsFinished || missing.Count > 0 ? null : Owner.Track.WaitsFor(entry) is { Count: > 0 } first ? "Waiting for " + Few(first.Select(Owner.NameOf)) : needs.Count > 0 ? "Has everything" : null,
                 !IsFinished ? null : wanted.Count > 0 ? "Still wants " + Few(wanted) : Owner.Track.ProgressOf(screen.List, entry)?.Date is { } day ? $"Finished {day:MMM d}" : null,
                 Links.Count == 0 ? null : Links.Count == 1 ? "1 link" : $"{Links.Count} links",
                 Notes.Split('\n')[0].Trim() is { Length: > 0 } line ? line : null,
@@ -81,7 +82,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
         entry = value;
         // Rows that stay are kept, so a row being dragged survives the files being read again.
         LinkRowViewModel.Sync(Links, screen, Title, null, Owner.OwnLinks(entry));
-        Rows.Keep(Found, Links.Count > 0 ? [] : LinkChipViewModel.For(Owner.Look.Choose(entry.LookupName, [], []), "", Owner.Open), l => l.Shows);
+        Rows.Keep(Found, LinkChipViewModel.For(Owner.GoalLinks(entry).Except(entry.Links).Where(l => l != Owner.CardPage(entry)), "", Owner), l => l.Shows);
         foreach (var (rows, nice) in new[] { (Needs, false), (NiceNeeds, true) })
             Rows.Sync(rows, entry.Needs.Where(n => n.Nice == nice).ToList(), (r, n) => Names.Same(r.Name, n.Name), n => new EntryNeedViewModel(screen, entry, n), (r, n) => r.Update(screen, entry, n));
         var node = Node;

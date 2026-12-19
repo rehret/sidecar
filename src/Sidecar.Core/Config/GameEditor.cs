@@ -99,19 +99,19 @@ public sealed class GameEditor(string configFolder, IRecycleBin? recycleBin = nu
         p.Move(["pages"], from, to);
     });
 
-    /// <summary>Sets the address names are looked up at, or with null takes it away.</summary>
-    public void SetLookup(string folder, string name, string? url)
+    /// <summary>Sets the sites names are looked up at, the main one first.</summary>
+    public void SetLookups(string folder, IReadOnlyList<LookupConfig> sites)
     {
-        if (url is not null && !LookupConfig.IsUsable(url)) throw new ArgumentException(LookupConfig.Wanted);
+        if (sites.Any(s => !LookupConfig.IsUsable(s.Url))) throw new ArgumentException(LookupConfig.Wanted);
         Edit(folder, p =>
         {
-            var there = p.Node(["lookup"]) is { Kind: YamlNodeKind.Sequence, Items.Count: > 0 };
-            if (url is null) { if (there) p.Remove(["lookup", 0]); }
-            else if (!there) p.Append(["lookup"], [new("name", name), new("url", url.Trim())]);
-            else
+            var there = p.Node(["lookup"]) is { Kind: YamlNodeKind.Sequence } list ? list.Items.Count : 0;
+            for (var at = there - 1; at >= sites.Count; at--) p.Remove(["lookup", at]);
+            for (var at = 0; at < sites.Count; at++)
             {
-                p.Set(["lookup", 0, "name"], name);
-                p.Set(["lookup", 0, "url"], url.Trim());
+                if (at >= there) { p.Append(["lookup"], [new("name", sites[at].Name), new("url", sites[at].Url.Trim())]); continue; }
+                p.Set(["lookup", at, "name"], sites[at].Name);
+                p.Set(["lookup", at, "url"], sites[at].Url.Trim());
             }
         });
     }

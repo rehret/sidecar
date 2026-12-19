@@ -19,19 +19,21 @@ public sealed class TermFile(string game)
         {
             var (name, url) = (ListFiles.Text(item, "name")?.Trim(), ListFiles.Text(item, "url")?.Trim());
             if (string.IsNullOrEmpty(name) || !GameLibrary.IsWebUrl(url)) problems.Add($"{Name}, {label.ToLowerInvariant()}: it needs a name, and a url that starts with http:// or https://.");
-            else terms.Add(new Term(name, url!));
+            else terms.Add(new Term(name, url!, ListFiles.Text(item, "site")?.Trim() is { Length: > 0 } site ? site : null));
         }
-        return (terms.AsEnumerable().Reverse().DistinctBy(t => Names.Key(t.Name)).Reverse().ToList(), problems);
+        return (terms, problems);
     }
 
-    /// <summary>Keeps a page for a name, in the place of the one it had.</summary>
-    public void Keep(string name, string url)
+    /// <summary>Keeps a page for a name.</summary>
+    /// <param name="instead">The one it takes the place of. A name can have a page for each site it's looked up at.</param>
+    public void Keep(Term term, Term? instead = null)
     {
+        var (name, url) = (term.Name, term.Url);
         if (!GameLibrary.IsWebUrl(url)) throw new ArgumentException("An address starts with http:// or https://.");
         Edit(p =>
         {
-            if (Find(p, name) is var at and >= 0) p.Set(["terms", at, "url"], url);
-            else p.Append(["terms"], [new("name", Names.Clean(name)), new("url", url)]);
+            while (instead is not null && Find(p, instead.Name, instead.Url) is var at and >= 0) p.Remove(["terms", at]);
+            p.Append(["terms"], [new("name", Names.Clean(name)), new("url", url), .. term.Site is { } site ? [new KeyValuePair<string, object?>("site", site)] : Array.Empty<KeyValuePair<string, object?>>()]);
         });
     }
 
@@ -46,8 +48,8 @@ public sealed class TermFile(string game)
         if (!File.Exists(PathOf)) return;
         Edit(p =>
         {
-            if (Find(p, from) is not (var at and >= 0)) return;
-            if (Names.Same(from, to) || Find(p, to) < 0) p.Set(["terms", at, "name"], to); else p.Remove(["terms", at]);
+            var taken = !Names.Same(from, to) && Find(p, to) >= 0;
+            foreach (var at in All(p, from).Reverse()) if (taken) p.Remove(["terms", at]); else p.Set(["terms", at, "name"], to);
         });
     }
 
@@ -57,7 +59,9 @@ public sealed class TermFile(string game)
         YamlFile.Edit(PathOf, edit);
     }
 
+    private static IReadOnlyList<int> All(YamlPatcher p, string name, string? url = null) => p.Node(["terms"]) is { Kind: YamlNodeKind.Sequence } list
+        ? list.Items.Select((item, at) => (item, at)).Where(i => ListFiles.Text(i.item, "name") is { } n && Names.Same(n, name) && (url is null || ListFiles.Text(i.item, "url")?.Trim() == url)).Select(i => i.at).ToList() : [];
+
     /// <summary>The last one, which is the one that counts.</summary>
-    private static int Find(YamlPatcher p, string name) => p.Node(["terms"]) is { Kind: YamlNodeKind.Sequence } list
-        ? list.Items.ToList().FindLastIndex(i => ListFiles.Text(i, "name") is { } n && Names.Same(n, name)) : -1;
+    private static int Find(YamlPatcher p, string name, string? url = null) => All(p, name, url) is [.., var last] ? last : -1;
 }

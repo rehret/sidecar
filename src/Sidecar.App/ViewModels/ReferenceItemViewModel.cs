@@ -75,7 +75,7 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     public bool HasGoal => Goal is not null;
     public bool HasNoGoal => Goal is null && owner.Lists is not null;
     public bool CanStart => HasNoGoal || Goal?.CanStart == true;
-    public bool CanFinish => Goal is { IsFinished: false } goal && goal.Needs.All(n => n.IsMet);
+    public bool CanFinish => Goal is { IsFinished: false } && owner.Lists!.Track is { } track && track.CanFinish(track.GoalOf(Item.Id)!.Value.Entry);
     public ObservableCollection<IncludedViewModel> Includes { get; } = [];
     public bool HasIncludes => Includes.Count > 0;
     public string Standing { get; private set; } = "";

@@ -148,9 +148,13 @@ public sealed class GoalTests : IDisposable
         // What a finished one used up counts as had.
         Editor().Finish(List, "Hauler");
         Assert.Equal("Steel 4/5, Pilot 0/1, Scout: Blueprint 0/1, Hauler: Blueprint 1/1", Show(Track(), "Fleet"));
-        // Its own needs alone decide whether it can be finished.
+        // It's ready once it has its own and what it includes is finished.
         Editor().SetHave("Steel", 2);
         Editor().SetHave("Pilot", 1);
+        track = Track();
+        Assert.False(track.IsReady(Entry(track, "Fleet")));
+        Editor().Finish(List, "Scout");
+        Editor().SetHave("Steel", 2);
         track = Track();
         Assert.True(track.IsReady(Entry(track, "Fleet")));
     }
@@ -294,7 +298,7 @@ public sealed class GoalTests : IDisposable
     public void Renaming_a_need_reaches_its_kept_page_and_what_was_spent()
     {
         var terms = new TermFile(dir.Path);
-        terms.Keep("Paint", "https://x.example/paint");
+        terms.Keep(new Term("Paint", "https://x.example/paint"));
         Editor().Finish(List, "Hauler");
         Editor().Spend(Track().NiceToHave().Single(), 1);
         Editor().RenameNeed("Paint", "Red paint");

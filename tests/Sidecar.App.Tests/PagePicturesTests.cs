@@ -32,8 +32,8 @@ public sealed class PagePicturesTests : IDisposable
         return image.Encode(SKEncodedImageFormat.Png, 100).ToArray();
     }
 
-    private static string Answer(string? declared = null, double[]? best = null) =>
-        JsonSerializer.Serialize(JsonSerializer.Serialize(new { Width = 200, Declared = declared, Best = best }));   // a script's answer comes quoted
+    private static string Answer(string? declared = null, double[]? best = null, double[]? part = null) =>
+        JsonSerializer.Serialize(JsonSerializer.Serialize(new { Width = 200, Declared = declared, Best = best, Part = part }));   // a script's answer comes quoted
 
     /// <summary>The color a kept picture has in its middle.</summary>
     private SKColor Kept(string url)
@@ -46,11 +46,13 @@ public sealed class PagePicturesTests : IDisposable
     [Fact]
     public async Task What_stands_out_is_cut_from_the_snapshot_at_any_scale()
     {
-        web["https://a.example/banner.png"] = Image(Banner);
-        Assert.True(await pictures.Take("https://a.example/one", Answer("https://a.example/banner.png", [100, 0, 100, 100]), Image(Page, Spot)));
+        Assert.True(await pictures.Take("https://a.example/one", Answer(null, [100, 0, 100, 100], [0, 0, 100, 50]), Image(Page, Spot)));
         Assert.Equal(Spot, Kept("https://a.example/one#:~:text=some%20words"));
         using var image = SKBitmap.Decode(pictures.Find("https://a.example/one"));
-        Assert.Equal((200, 200), (image.Width, image.Height));
+        Assert.Equal((480, 270), (image.Width, image.Height));   // small and square, so whole, with room beside it
+        await pictures.Take("https://a.example/wide", Answer(null, [0, 0, 200, 100]), Image(Page, Spot));
+        using var wide = SKBitmap.Decode(pictures.Find("https://a.example/wide"));
+        Assert.Equal((400, 200), (wide.Width, wide.Height));
     }
 
     [Fact]
@@ -68,6 +70,52 @@ public sealed class PagePicturesTests : IDisposable
         Assert.Equal((Page, Page, Page), (Kept("https://a.example/one"), Kept("https://a.example/one#part"), Kept("https://a.example/two")));
         await pictures.Take("https://a.example/three", Answer("https://a.example/one.png"), Image(Page));
         Assert.Equal(Page, Kept("https://a.example/three"));
+    }
+
+    [Fact]
+    public async Task What_the_page_declares_beats_what_stands_out_unless_it_is_the_logo()
+    {
+        web["https://a.example/banner.png"] = web["https://a.example/site-logo.png"] = Image(Banner);
+        await pictures.Take("https://a.example/one", Answer("https://a.example/banner.png", [100, 0, 100, 100]), Image(Page, Spot));
+        Assert.Equal(Banner, Kept("https://a.example/one"));
+        await pictures.Take("https://a.example/two", Answer("https://a.example/site-logo.png", [100, 0, 100, 100]), Image(Page, Spot));
+        Assert.Equal(Spot, Kept("https://a.example/two"));
+    }
+
+    [Fact]
+    public async Task A_page_loads_its_picture_itself_when_the_site_refuses_it()
+    {
+        var asked = new List<string>();
+        await pictures.Take("https://a.example/one", Answer("https://a.example/refused.png"), Image(Page), address => { asked.Add(address); return Task.FromResult<byte[]?>(Image(Banner)); });
+        Assert.Equal(Banner, Kept("https://a.example/one"));
+        Assert.Equal(["https://a.example/refused.png"], asked);
+        Assert.Equal([1, 2, 3], PagePictures.Loaded("\"data:image/webp;base64,AQID\"")!);
+        Assert.Null(PagePictures.Loaded("\"none\""));
+    }
+
+    [Fact]
+    public async Task A_small_one_goes_in_the_middle_of_a_plate_and_the_heading_is_next_best()
+    {
+        using var icon = new SKBitmap(128, 128);
+        icon.Erase(Banner);
+        icon.Erase(SKColors.White, SKRectI.Create(0, 0, 20, 20));
+        web["https://a.example/icon.webp"] = icon.Encode(SKEncodedImageFormat.Webp, 100).ToArray();
+        await pictures.Take("https://a.example/one", Answer("https://a.example/icon.webp"), Image(Page));
+        Assert.Equal(Banner, Kept("https://a.example/one"));
+        using (var image = SKBitmap.Decode(pictures.Find("https://a.example/one"))) Assert.Equal((480, 270), (image.Width, image.Height));
+        await pictures.Take("https://a.example/two", Answer(part: [100, 0, 100, 50]), Image(Page, Spot));
+        Assert.Equal(Spot, Kept("https://a.example/two"));
+    }
+
+    [Fact]
+    public async Task One_taken_by_older_rules_is_outdated()
+    {
+        await pictures.Take("https://a.example/one", Answer(), Image(Page));
+        Assert.False(pictures.IsOutdated("https://a.example/one"));
+        var about = Directory.GetFiles(folder, "*.json").Single();
+        File.WriteAllText(about, """{"Site":"a.example","Page":"https://a.example/one","Declared":null,"Contents":null}""");
+        Assert.True(pictures.IsOutdated("https://a.example/one"));
+        Assert.False(pictures.IsOutdated("https://a.example/never"));
     }
 
     [Fact]

@@ -94,8 +94,16 @@ public sealed class Tracker
 
     public IReadOnlyList<OwnNeed> Required(ListEntry entry) => OwnNeeds(entry).Where(n => !n.Nice).ToList();
 
-    /// <summary>Requires something, and the player holds enough of all of it.</summary>
-    public bool IsReady(ListEntry entry) => Required(entry) is { Count: > 0 } needs && needs.All(n => Have(n.Need) >= n.Count);
+    /// <summary>The goals it includes that have to be finished first. One that was put in Later doesn't hold it up.</summary>
+    public IReadOnlyList<GoalNode> WaitsFor(ListEntry entry) =>
+        ListOf(entry) is { } list ? Counted(NodeOf(list, entry)).Where(n => n.Entry is not null && !IsFinished(n.List!, n.Entry)).ToList() : [];
+
+    /// <summary>Nothing it needs or includes is in the way of finishing it. So too when there's nothing of either.</summary>
+    public bool CanFinish(ListEntry entry) => Required(entry).All(n => Have(n.Need) >= n.Count) && WaitsFor(entry).Count == 0;
+
+    /// <summary>Takes something, and all of that is there.</summary>
+    public bool IsReady(ListEntry entry) => CanFinish(entry)
+        && (Required(entry).Count > 0 || ListOf(entry) is { } list && Counted(NodeOf(list, entry)).Any(n => n.Entry is not null));
 
     /// <summary>Whether an entry has what it needs of something. A finished one has what it required, whatever is held since.</summary>
     public bool IsMet(GameList list, ListEntry entry, OwnNeed need) =>

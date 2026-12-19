@@ -13,10 +13,7 @@
   <StackPanel Spacing="10">
     <SelectableTextBlock Text="{Binding Notes}" TextWrapping="Wrap" IsVisible="{Binding HasNotes}" />
     <ItemsControl ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Link}" IsVisible="{Binding HasLinks}" c:DragToReorder.Command="{Binding ReorderLinksCommand}" />
-    <StackPanel Orientation="Horizontal" IsVisible="{Binding HasFound}">
-      <Path Classes="icon" Data="{StaticResource IconGlobe}" />
-      <ItemsControl ItemsSource="{Binding Found}" ItemTemplate="{StaticResource Found}" ItemsPanel="{StaticResource Across}" />
-    </StackPanel>
+    <ItemsControl ItemsSource="{Binding Found}" ItemTemplate="{StaticResource Found}" ItemsPanel="{StaticResource Across}" Margin="-6,0,0,0" IsVisible="{Binding HasFound}" />
     <StackPanel IsVisible="{Binding HasNeeds}" Spacing="2">
       <TextBlock Classes="hint" FontWeight="SemiBold" Text="{Binding NeedsHeading}" />
       <ItemsControl ItemsSource="{Binding Needs}" ItemTemplate="{StaticResource Need}" c:DragToReorder.Command="{Binding ReorderNeedsCommand}" />

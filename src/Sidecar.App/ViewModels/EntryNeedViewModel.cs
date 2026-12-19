@@ -33,7 +33,7 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, ListE
     public string CountText => $"{Track.Have(Ref)} of {need.Count}";
     public bool CanAddOne => ShowsCount && !IsMet;
 
-    /// <summary>Where its name leads, when it has no link of its own.</summary>
+    /// <summary>Where its name leads, besides its own links.</summary>
     public ObservableCollection<LinkChipViewModel> Found { get; } = [];
     public string PartText => need.Part ? "Share it with other goals" : "Only for this goal";
     public string NiceText => need.Nice ? "Make it required" : "Make it nice to have";
@@ -59,7 +59,7 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, ListE
     private async Task MoveToGoal()
     {
         if (screen.Dialogs is not { } dialogs) return;
-        var others = screen.List.Entries.Where(e => !Names.Same(e.Title, title)).Select(e => e.Title).ToList();
+        var others = Names.InOrder(screen.List.Entries.Select(e => e.Title).Where(t => !Names.Same(t, title)), t => t);
         if (others.Count == 0) await dialogs.Inform("Move to another goal", "This list has no other goal.");
         else if (await dialogs.Pick("Move to another goal", $"Which goal needs \"{Name}\"?", others) is { } at) Owner.Do(e => e.MoveNeedTo(screen.List, title, Name, others[at]));
     }
@@ -68,7 +68,7 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, ListE
     {
         (screen, entry) = (nowScreen, nowEntry);
         need = value;
-        Rows.Keep(Found, need.Links.Count > 0 ? [] : LinkChipViewModel.For(Owner.LinksOf(Ref, []), "", Owner.Open), l => l.Shows);
+        Rows.Keep(Found, LinkChipViewModel.For(Owner.LinksOf(Ref, need.Links).Except(need.Links), "", Owner), l => l.Shows);
         LinkRowViewModel.Sync(Links, screen, title, Name, need.Links);
         OnPropertyChanged(string.Empty);
     }

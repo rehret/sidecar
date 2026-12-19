@@ -1,5 +1,6 @@
 using Avalonia.VisualTree;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -44,6 +45,8 @@ public partial class MainWindow : Window
         PageList.AddHandler(KeyDownEvent, OnPageKey, RoutingStrategies.Tunnel);   // the list itself swallows Enter
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         Host.SearchWanted += OpenSearch;
+        Host.SearchChosen += answer => ViewModel.Lists.UseSearch(answer);
+        DataContextChanged += (_, _) => { if (DataContext is MainViewModel main) main.Lists.CopyText = text => _ = Clipboard?.SetTextAsync(text); };
         Host.PictureWanted = address => ViewModel.Reference.PictureWanted(address);
         Host.PictureTaken += () => ViewModel.Reference.ShowPictures();
         Width = layout.Width;
@@ -288,7 +291,7 @@ public partial class MainWindow : Window
         {
             var menu = Menus.Submenu(list.Name);
             menu.Items.Add(Menus.Item("New entry", () => lists.AddEntry(list, link)));
-            var open = lists.Track.Unfinished().Where(u => ReferenceEquals(u.List, list)).Select(u => u.Entry).OrderBy(x => lists.Track.PlaceOf(list, x)).ToList();
+            var open = lists.Track.Unfinished().Where(u => ReferenceEquals(u.List, list)).Select(u => u.Entry).OrderBy(x => lists.Track.PlaceOf(list, x)).ThenBy(x => x.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
             if (open.Count > 0) menu.Items.Add(new Separator());
             foreach (var entry in open)
             {
@@ -300,7 +303,7 @@ public partial class MainWindow : Window
                 var inside = Menus.Submenu($"Attach to {entry.Title}");
                 inside.Items.Add(Menus.Item("The entry itself", () => lists.Attach(list, entry.Title, null, link)));
                 inside.Items.Add(new Separator());
-                foreach (var need in entry.Needs) inside.Items.Add(Menus.Item(need.Name, () => lists.Attach(list, entry.Title, need.Name, link)));
+                foreach (var need in Names.InOrder(entry.Needs, n => n.Name)) inside.Items.Add(Menus.Item(need.Name, () => lists.Attach(list, entry.Title, need.Name, link)));
                 menu.Items.Add(inside);
             }
             items.Add(menu);

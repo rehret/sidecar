@@ -12,6 +12,9 @@ public static partial class Names
 
     public static bool Same(string a, string b) => Key(a) == Key(b);
 
+    /// <summary>The order for anything that's picked from: by name.</summary>
+    public static List<T> InOrder<T>(IEnumerable<T> things, Func<T, string> name) => things.OrderBy(name, StringComparer.CurrentCultureIgnoreCase).ToList();
+
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
 

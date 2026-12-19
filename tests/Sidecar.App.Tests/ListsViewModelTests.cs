@@ -121,7 +121,8 @@ public sealed class ListsViewModelTests : IDisposable
     public void Narrowing_shows_one_entrys_own_amounts_until_it_is_finished()
     {
         Open();
-        Lists.Focus = Lists.FocusChoices[1];
+        Assert.Equal(["Everything", "Only: Boss", "Only: Long"], Lists.FocusChoices.Select(c => c.Label));
+        Lists.Focus = Lists.FocusChoices[2];
         Assert.Equal("Aim 0 1, Alloy 0 3", Shown);
         main.Reload();
         Assert.Equal("Only: Long", Lists.Focus!.Label);
@@ -180,10 +181,10 @@ public sealed class ListsViewModelTests : IDisposable
         var form = Lists.Form!;
         form.Name = "Core";
         Lists.Do(e => e.RenameEntry(Lists.Track.Lists[0], "Long", "Longer"));
-        Assert.Equal(["Longer", "Boss"], form.Entries.Select(e => e.Title));
+        Assert.Equal(["Boss", "Longer"], form.Entries.Select(e => e.Title));
         form.AddCommand.Execute(null);
         Assert.Contains("Pick the entry", form.Error);
-        form.Selected = form.Entries[0];
+        form.Selected = form.Entries[1];
         form.AddCommand.Execute(null);
         Assert.Null(form.Error);
     }

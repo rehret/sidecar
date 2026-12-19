@@ -34,6 +34,7 @@ public sealed class PageHost : Panel
         (() => {
           if (!window.__sidecarKeys) {
             window.__sidecarKeys = true;
+            {{SearchBox.Remember}}
             window.addEventListener("keydown", e => {
               if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || e.key.toLowerCase() !== "k") return;
               e.preventDefault();
@@ -48,6 +49,9 @@ public sealed class PageHost : Panel
 
     /// <summary>Ctrl+K was typed in the page that's shown.</summary>
     public event Action? SearchWanted;
+
+    /// <summary>A search box was picked to look names up with. Says what the page answered about it.</summary>
+    public event Action<string?>? SearchChosen;
 
     /// <summary>Whether a card's page has no picture yet: how often it was asked for again, or null when none is wanted.</summary>
     public Func<string, int?>? PictureWanted { get; set; }
@@ -104,11 +108,18 @@ public sealed class PageHost : Panel
                 (visit.Asked, visit.Landed) = (uri, null);
                 open.Navigate(uri);
             };
-            view.NavigationStarted += (_, _) => { Track(page, view); visit.IsLoaded = false; };
+            void AddMenu() => visit.HasMenu = visit.HasMenu || PageMenu.AddToTextBoxes(view, SearchBox.MenuText, () => _ = ChooseSearch(view));
+            view.NavigationStarted += (_, _) =>
+            {
+                Track(page, view);
+                AddMenu();
+                (visit.IsLoaded, visit.IsRefused, visit.At) = (false, false, null);
+            };
             view.NavigationCompleted += (_, e) =>
             {
                 Track(page, view);
-                (visit.IsLoaded, visit.At) = (e.IsSuccess, null);
+                AddMenu();
+                (visit.IsLoaded, visit.IsRefused, visit.At) = (e.IsSuccess, !e.IsSuccess, null);
                 if (!e.IsSuccess) return;
                 visit.Landed ??= page.Current;
                 _ = TakeIcon(page, view);
@@ -120,21 +131,28 @@ public sealed class PageHost : Panel
         foreach (var (open, view) in views) view.IsVisible = ReferenceEquals(open, SelectedPage);
     }
 
-    /// <summary>Where a view is, as far as taking a picture of it goes.</summary>
+    private async Task ChooseSearch(NativeWebView view)
+    {
+        try { SearchChosen?.Invoke(await view.InvokeScript(SearchBox.Script)); }
+        catch (Exception) { }   // closing
+    }
+
+    /// <summary>What's known of a view: where it is, as far as taking a picture of it goes, and what was added to it.</summary>
     private sealed class Visit   // addresses compare as text: to a Uri, #a and #b are the same
     {
         /// <summary>The address it was sent to, and where that led.</summary>
         public Uri Asked = null!;
         public Uri? Landed;
-        /// <summary>Its last page loaded. One that a site refuses, or puts a check in front of, doesn't.</summary>
-        public bool IsLoaded;
+        /// <summary>Its last page loaded, or didn't: one that a site refuses, or puts a check in front of. Neither while it loads, which ads can make last.</summary>
+        public bool IsLoaded, IsRefused;
         public Uri? At;
         public DateTime Since;
         public (string, int)? Tried;
+        public bool HasMenu;
     }
 
     private readonly Dictionary<PageViewModel, Visit> visits = [];
-    private static readonly TimeSpan Settled = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan Settled = TimeSpan.FromSeconds(3), LongEnough = TimeSpan.FromSeconds(8);
     private bool takingPicture;
 
     /// <summary>Takes a picture for the card whose own page this is, once it has been there for a moment.</summary>
@@ -142,7 +160,7 @@ public sealed class PageHost : Panel
     {
         if (!visits.TryGetValue(page, out var visit)) return;
         if (visit.At?.AbsoluteUri != page.Current.AbsoluteUri) (visit.At, visit.Since) = (page.Current, DateTime.UtcNow);
-        if (takingPicture || !visit.IsLoaded || !IsEffectivelyVisible || DateTime.UtcNow - visit.Since < Settled) return;
+        if (takingPicture || visit.IsRefused || !IsEffectivelyVisible || DateTime.UtcNow - visit.Since < (visit.IsLoaded ? Settled : LongEnough)) return;
         // A site can send a card's address on to another of its own.
         var sentOn = page.Current.AbsoluteUri == visit.Landed?.AbsoluteUri && SiteIcons.SiteOf(visit.Asked) == SiteIcons.SiteOf(page.Current);
         var address = PagePictures.AddressOf((sentOn ? visit.Asked : page.Current).AbsoluteUri);
@@ -153,11 +171,18 @@ public sealed class PageHost : Panel
             if (await view.InvokeScript(PagePictures.Script) is not { } answer || answer.Trim('"').Length == 0) return;   // still loading
             visit.Tried = (address, asked);
             var shown = page.Current;
-            if (await PageSnapshot.Take(view) is not { } snapshot || page.Current.AbsoluteUri != shown.AbsoluteUri || !visit.IsLoaded) return;
-            if (await PagePictures.ForThisMachine.Take(address, answer, snapshot)) PictureTaken?.Invoke();
+            if (await PageSnapshot.Take(view) is not { } snapshot || page.Current.AbsoluteUri != shown.AbsoluteUri || visit.IsRefused) return;
+            if (await PagePictures.ForThisMachine.Take(address, answer, snapshot, picture => Load(view, picture))) PictureTaken?.Invoke();
         }
         catch (Exception) { }   // closing; the card does without
         finally { takingPicture = false; }
+    }
+
+    private static async Task<byte[]?> Load(NativeWebView view, string picture)
+    {
+        for (var tries = 0; tries < 20; tries++, await Task.Delay(250))
+            if (await view.InvokeScript(PagePictures.LoadScript(picture)) is { } answer && answer.Trim('"').Length > 0) return PagePictures.Loaded(answer);
+        return null;
     }
 
     private readonly SiteIcons icons = SiteIcons.ForThisMachine;

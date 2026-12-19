@@ -159,7 +159,7 @@
                 <MenuItem Header="Stages..." Command="{Binding Lists.OpenList.EditStagesCommand}" />
                 <MenuItem Header="Group entries under a goal..." Command="{Binding Lists.OpenList.GroupCommand}" />
                 <MenuItem Header="Show everything, without Later" Command="{Binding Lists.OpenList.ShowEverythingCommand}" IsVisible="{Binding Lists.OpenList.HasSections, FallbackValue=False}" />
-                <MenuItem Header="Look names up..." Command="{Binding Lists.EditLookupCommand}" />
+                <MenuItem Header="Links by name..." Command="{Binding Lists.EditLookupCommand}" />
                 <MenuItem Header="{Binding Lists.OpenList.MakeOwnText}" Command="{Binding Lists.OpenList.MakeOwnCommand}" IsVisible="{Binding Lists.OpenList.CanMakeOwn, FallbackValue=False}" />
                 <MenuItem Header="Use it in every playthrough" Command="{Binding Lists.OpenList.MakeSharedCommand}" IsVisible="{Binding Lists.OpenList.CanMakeShared, FallbackValue=False}" />
                 <MenuItem Header="Delete..." Command="{Binding Lists.OpenList.DeleteCommand}" />
@@ -169,7 +169,7 @@
           <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding CloseLinkedCommand}" IsVisible="{Binding ShowsClose}" ToolTip.Tip="Close this page" AutomationProperties.Name="Close this page">
             <Path Classes="icon" Data="{StaticResource IconClose}" />
           </Button>
-          <Button DockPanel.Dock="Right" Classes="quiet" Content="Wrong page?" Command="{Binding SelectedPage.Check.FindCommand, FallbackValue={x:Null}}" IsVisible="{Binding ShowsKept}"
+          <Button DockPanel.Dock="Right" Classes="quiet" Content="Wrong page?" Command="{Binding SelectedPage.Check.FindCommand, FallbackValue={x:Null}}" IsVisible="{Binding CanFixPage}"
                   ToolTip.Tip="Pick another page for this name" />
           <Button x:Name="AddToList" DockPanel.Dock="Right" Classes="quiet" Click="OnAddToList" IsVisible="{Binding ShowsPageBar}"
                   ToolTip.Tip="Add this page to a list" AutomationProperties.Name="Add to list">
@@ -220,13 +220,12 @@
         <SelectableTextBlock Text="{Binding GameProblems}" TextWrapping="Wrap" />
       </Border>
 
-      <!-- A page that was found by name -->
+      <!-- The right page for a name is being looked for -->
       <Border DockPanel.Dock="Top" Padding="14,6,8,6" IsVisible="{Binding AsksPage}" Background="{DynamicResource PanelBrush}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
-            <Button Classes="accent" Content="Yes, keep it" Click="OnKeepPage" IsVisible="{Binding SelectedPage.Check.IsAsking, FallbackValue=False}" />
-            <Button Content="No, I'll find it" Command="{Binding SelectedPage.Check.FindCommand, FallbackValue={x:Null}}" IsVisible="{Binding SelectedPage.Check.IsAsking, FallbackValue=False}" />
-            <Button Classes="accent" Content="Use this page" Click="OnKeepPage" IsVisible="{Binding SelectedPage.Check.IsFinding, FallbackValue=False}" />
+            <Button Classes="accent" Content="Use this page" Click="OnKeepPage" />
+            <Button Content="Cancel" Command="{Binding SelectedPage.Check.CancelCommand, FallbackValue={x:Null}}" />
           </StackPanel>
           <TextBlock Text="{Binding SelectedPage.Check.Text, FallbackValue=''}" TextWrapping="Wrap" VerticalAlignment="Center" />
         </DockPanel>

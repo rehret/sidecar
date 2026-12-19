@@ -123,13 +123,13 @@ public sealed partial class MainViewModel : ObservableObject
     public bool ShowsHome => atHome && HasGame && !Lists.IsListOpen && !Reference.IsOpen;
     public bool ShowsPage => !ShowsHome && !Lists.IsListOpen && !Reference.IsOpen;
     public bool ShowsPageBar => ShowsPage && SelectedPage is not null;
-    public bool AsksPage => ShowsPageBar && SelectedPage!.Check is { IsKept: false };
+    public bool AsksPage => ShowsPageBar && SelectedPage!.Check is { IsFinding: true };
     public bool ShowsClose => ShowsPageBar && SelectedPage!.IsLinked;
-    public bool ShowsKept => ShowsPageBar && SelectedPage!.Check is { IsKept: true };
+    public bool CanFixPage => ShowsPageBar && SelectedPage!.Check is { IsFinding: false };
 
     private void CenterChanged()
     {
-        foreach (var name in new[] { nameof(ShowsHome), nameof(ShowsPage), nameof(ShowsPageBar), nameof(AsksPage), nameof(ShowsKept), nameof(ShowsClose), nameof(PagesHint) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(ShowsHome), nameof(ShowsPage), nameof(ShowsPageBar), nameof(AsksPage), nameof(CanFixPage), nameof(ShowsClose), nameof(PagesHint) }) OnPropertyChanged(name);
     }
 
     /// <summary>Goes to the game's home. Pages that were opened stay loaded.</summary>
@@ -433,7 +433,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void PagesChanged()
     {
-        foreach (var name in new[] { nameof(HasPages), nameof(ShowsPageBar), nameof(AsksPage), nameof(ShowsKept), nameof(ShowsClose), nameof(PagesHint) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(HasPages), nameof(ShowsPageBar), nameof(AsksPage), nameof(CanFixPage), nameof(ShowsClose), nameof(PagesHint) }) OnPropertyChanged(name);
     }
 
     // ---- changing the game from the sidebar ----

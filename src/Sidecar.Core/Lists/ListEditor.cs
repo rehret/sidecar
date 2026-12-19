@@ -248,6 +248,24 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         if (LinkIndex(p, path, link) is var i and >= 0) p.Remove([.. path, i]);
     });
 
+    /// <summary>Moves a link of a goal, or of one of its needs, to another goal, also one in another list.</summary>
+    public void MoveLinkTo(GameList list, string title, string? need, ListLink link, GameList to, string target) => Whole(() =>
+    {
+        if (list.Path != to.Path)
+        {
+            AddLink(to, target, null, link);
+            RemoveLink(list, title, need, link);
+            return;
+        }
+        Edit(list, p =>
+        {
+            var links = Owner(p, title, need).Append("links").ToList();
+            var goal = Owner(p, target, null).Append("links").ToList();
+            if (LinkIndex(p, links, link) is not (var at and >= 0)) throw new GameChangedException();
+            if (LinkIndex(p, goal, link) >= 0) p.Remove([.. links, at]); else p.MoveTo([.. links, at], goal);
+        });
+    });
+
     /// <summary>Gives a link another title or address, where it is.</summary>
     public void UpdateLink(GameList list, string title, string? need, ListLink link, ListLink changed)
     {

@@ -145,13 +145,13 @@ public sealed partial class GoalsViewModelTests : IDisposable
     }
 
     [Fact]
-    public void A_bigger_goal_counts_what_it_includes_but_can_be_finished_without_it()
+    public void A_bigger_goal_counts_what_it_includes_and_can_still_be_ticked_before_it()
     {
         Open();
         Assert.Equal("0 of 2", Row("Boss").CountText);
         Assert.Equal("Includes Long · Needs Frame, Aim", Row("Boss").Summary);
         Row("Boss").Needs.Single().ToggleCommand.Execute(null);
-        Assert.Contains("[Boss]", Panel);
+        Assert.DoesNotContain("[Boss]", Panel);   // not offered while Long is open
         Row("Boss").ToggleDoneCommand.Execute(null);
         Assert.True(Row("Boss").IsFinished);
         Assert.True(Row("Boss").Needs.Single().IsMet);   // it was there, though it's spent
@@ -242,25 +242,90 @@ public sealed partial class GoalsViewModelTests : IDisposable
     }
 
     [Fact]
-    public void A_looked_up_page_is_asked_about_until_it_is_kept_and_then_opens_straight_away()
+    public void A_looked_up_page_just_opens_and_can_be_replaced_when_it_is_wrong()
     {
         Open(Linked);
         Lists.UseLookupCommand.Execute(null);
         var alloy = Lists.Needs.Single(n => n.Name == "Dark Alloy");
         Lists.Open(alloy.Links.Single());
         var page = main.SelectedPage!;
-        Assert.True(main.AsksPage);
-        Assert.Equal("Is this the right page for Dark Alloy?", page.Check!.Text);
-        page.Check.FindCommand.Execute(null);
-        Assert.True(page.Check.IsFinding);
-        page.Check.Keep("https://wiki.example/w/Dark_Alloy");
-        Assert.True(main.ShowsKept);
+        Assert.Equal((false, true), (main.AsksPage, main.CanFixPage));
+        page.Check!.FindCommand.Execute(null);
+        Assert.Equal((true, false), (main.AsksPage, main.CanFixPage));
+        page.Check.CancelCommand.Execute(null);
         Assert.False(main.AsksPage);
+        page.Check.FindCommand.Execute(null);
+        page.Check.Keep("https://wiki.example/w/Dark_Alloy");
+        Assert.Equal((false, true), (main.AsksPage, main.CanFixPage));
         Lists.Open(alloy.Links.Single());
         Assert.Equal("https://wiki.example/w/Dark_Alloy", main.SelectedPage!.Url.AbsoluteUri);
-        Assert.True(main.ShowsKept);
         Lists.Open(new ListLink(null, "https://other.example/"));
         Assert.Null(main.SelectedPage!.Check);
+        // Straight from the link, to a page on another site.
+        Lists.ShowList("goals");
+        Row("Long").Found.Single().FixCommand.Execute(null);
+        Assert.True(main.AsksPage);
+        main.SelectedPage!.Check!.Keep("https://other.example/long");
+        Assert.Equal("https://other.example/long", Lists.GoalLinks(Lists.Track.Lists.Single().Entries[0]).Single().Url);
+        Assert.Contains("site: Wiki", Read("terms.yaml"));
+    }
+
+    [Fact]
+    public void A_picked_search_box_gives_goals_and_needs_a_link_beside_their_own()
+    {
+        Open("entries:\n  - title: Long\n    links: [https://builds.example/long]\n    needs: [Core]\n");
+        Lists.UseSearch("""{"Form":"https://wiki.example/index.php?search={name}&title=Special%3ASearch","Text":"","At":"https://wiki.example/"}""");
+        Assert.Contains("wiki.example", main.StatusMessage);
+        Assert.Equal("Wiki", Row("Long").Found.Single().Name);
+        Assert.Single(Row("Long").Links);
+        Assert.Equal("https://wiki.example/index.php?search=Core&title=Special%3ASearch", Lists.Needs.Single().Links.Single().Url);
+        // No form, but the results have the word in their address. Another wiki gets another name.
+        Lists.UseSearch("""{"Form":null,"Text":"some word","At":"https://wiki.fans.example/find?q=some+word"}""");
+        Assert.Equal(["Wiki", "wiki.fans.example"], Row("Long").Found.Select(f => f.Name));
+        // The same site again replaces it, under the name it was given.
+        Write("game.yaml", Read("game.yaml").Replace("name: Wiki", "name: Codex"));
+        Lists.Reload();
+        Lists.UseSearch("""{"Form":"https://wiki.example/?s={name}","Text":"","At":"https://wiki.example/"}""");
+        Assert.Equal(["https://wiki.example/?s=Core", "https://wiki.fans.example/find?q=Core"], Lists.Needs.Single().Links.Select(l => l.Url));
+        Assert.Equal("Codex", Row("Long").Found[0].Name);
+        var before = Read("game.yaml");
+        Lists.UseSearch("""{"Form":null,"Text":"x1","At":"https://app.example/"}""");
+        Lists.UseSearch("");
+        Assert.Contains("couldn't tell", main.StatusMessage);
+        Assert.Equal(before, Read("game.yaml"));
+    }
+
+    [Fact]
+    public async Task A_link_is_copied_or_moved_to_a_goal_picked_by_name()
+    {
+        Open("entries:\n  - title: One\n    links:\n      - https://x.example/1\n  - title: zeta\n  - title: Beta\n");
+        dialogs.Answers.Enqueue("Beta");
+        await Row("One").Links.Single().CopyToCommand.ExecuteAsync(null);
+        Assert.Equal(["Beta", "zeta"], dialogs.Pickable);
+        Assert.Equal((1, 1), (Row("One").Links.Count, Row("Beta").Links.Count));
+        dialogs.Answers.Enqueue("zeta");
+        await Row("One").Links.Single().MoveToCommand.ExecuteAsync(null);
+        Assert.Equal((0, 1), (Row("One").Links.Count, Row("zeta").Links.Count));
+        Lists.UndoCommand.Execute(null);
+        Assert.Equal((1, 0), (Row("One").Links.Count, Row("zeta").Links.Count));
+        string? copied = null;
+        Lists.CopyText = text => copied = text;
+        Row("One").Links.Single().CopyCommand.Execute(null);
+        Assert.Equal("https://x.example/1", copied);
+    }
+
+    [Fact]
+    public void A_goal_waits_for_what_it_includes()
+    {
+        Write("playthroughs/main/progress.yaml", "have:\n  - Aim\n");
+        Open("entries:\n  - title: Big\n    includes: [Small]\n    needs: [Aim]\n  - title: Small\n    needs: [Core]\n");
+        Assert.Empty(Lists.Ready);
+        Lists.Needs.Single(n => n.Name == "Core").ToggleCommand.Execute(null);
+        Assert.Equal("Small", Lists.Ready.Single().Title);
+        Assert.Contains("Waiting for Small", Row("Big").Summary);
+        Lists.Ready.Single().FinishCommand.Execute(null);
+        Assert.Equal("Big", Lists.Ready.Single().Title);
+        Assert.Contains("Has everything", Row("Big").Summary);
     }
 
     [Fact]

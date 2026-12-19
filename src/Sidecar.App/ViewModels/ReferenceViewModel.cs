@@ -173,8 +173,8 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     };
 
     /// <summary>Whether a picture should be taken of a page: how often it was asked for again, or null when no card needs one.</summary>
-    public int? PictureWanted(string address) => Pictures is { } pictures && pictures.Find(address) is null
-        && all.Any(c => c.IsPage && c.Item.Picture is null && PagePictures.AddressOf(c.Item.Url!) == PagePictures.AddressOf(address)) ? pictures.AskedAgain(address) : null;
+    public int? PictureWanted(string address) => Pictures is { } pictures && all.Any(c => c.IsPage && c.Item.Picture is null && PagePictures.AddressOf(c.Item.Url!) == PagePictures.AddressOf(address))
+        && (pictures.Find(address) is null || pictures.IsOutdated(address)) ? pictures.AskedAgain(address) : null;
 
     /// <summary>Shows pictures that were just taken.</summary>
     public void ShowPictures() => Reading = ReadPreviews(++round);

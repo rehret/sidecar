@@ -216,6 +216,14 @@
                   </Border>
                   <TextBlock Classes="hint" Text="Each keeps its own progress in the game's lists, and can have lists of its own. With two or more, pick one under the game's name in the main window." />
                 </StackPanel>
+                <StackPanel Spacing="6">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Classes="quiet" Content="Change..." Command="{Binding EditLookupCommand}" AutomationProperties.Name="Change links by name" />
+                    <TextBlock Classes="heading" Text="Links by name" VerticalAlignment="Center" />
+                  </DockPanel>
+                  <Border Classes="card" Padding="16,10"><TextBlock Text="{Binding LookupText}" TextWrapping="Wrap" /></Border>
+                  <TextBlock Classes="hint" TextWrapping="Wrap" Text="Goals and needs get a link to each of these sites, found by their name. Their own links stay." />
+                </StackPanel>
           </StackPanel>
         </StackPanel>
       </ScrollViewer>

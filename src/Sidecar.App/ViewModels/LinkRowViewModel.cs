@@ -17,6 +17,9 @@ public sealed partial class LinkRowViewModel(ListScreenViewModel screen, string 
     private bool IsFor(ListLink other) => link == other;
 
     [RelayCommand] private void Open() => screen.Owner.Open(link);
+    [RelayCommand] private void Copy() => screen.Owner.CopyAddress(link);
+    [RelayCommand] private Task CopyTo() => screen.Owner.SendLink(screen.List, title, need, link, moves: false);
+    [RelayCommand] private Task MoveTo() => screen.Owner.SendLink(screen.List, title, need, link, moves: true);
 
     [RelayCommand]
     private async Task Edit()

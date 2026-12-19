@@ -34,12 +34,12 @@ public sealed partial class IncludedViewModel(ListsViewModel owner, GoalNode big
         {
             var screen = new ListScreenViewModel(owner, node.List!);
             Rows.Sync(Needs, entry.Needs, (r, n) => Names.Same(r.Name, n.Name), n => new EntryNeedViewModel(screen, entry, n), (r, n) => r.Update(screen, entry, n));
-            Rows.Keep(Links, LinkChipViewModel.For(owner.GoalLinks(entry), "", owner.Open), l => l.Shows);
+            Rows.Keep(Links, LinkChipViewModel.For(owner.GoalLinks(entry), "", owner), l => l.Shows);
         }
         else
         {
             Needs.Clear();
-            Rows.Keep(Links, owner.CardWith(node.Card) is { File: null } page ? LinkChipViewModel.For([new ListLink(page.Name, page.Url!)], "", owner.Open) : [], l => l.Shows);
+            Rows.Keep(Links, owner.CardWith(node.Card) is { File: null } page ? LinkChipViewModel.For(owner.Look.Choose(LookUps.BeforeColon(page.Name), [new ListLink(page.Name, page.Url!)], []), "", owner) : [], l => l.Shows);
         }
         OnPropertyChanged(string.Empty);
     }

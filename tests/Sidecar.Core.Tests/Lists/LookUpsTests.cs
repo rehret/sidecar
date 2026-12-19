@@ -22,31 +22,73 @@ public sealed class LookUpsTests
         Assert.Null(LookUps.Detect([List(("x", "a", "https://b.example/ba"), ("y", "b", "https://b.example/bb"), ("z", "c", "https://b.example/bc"))]));
     }
 
+    private static LookupConfig Site(string name, string url) => new() { Name = name, Url = url };
+    private static LookUps At(params Term[] terms) => new([Site("Wiki", Wiki)], terms);
+    private static LookUps AtBoth(params Term[] terms) => new([Site("Wiki", Wiki), Site("Fans", "https://www.fans.example/wiki/{name}")], terms);
+    private static string[] Urls(IEnumerable<ListLink> links) => links.Select(l => l.Url).ToArray();
+
     [Fact]
     public void A_typed_look_up_counts_as_one_and_gives_way_to_a_kept_page()
     {
-        var looks = new LookUps(Wiki, [new Term("aim", "https://wiki.example/w/Aim")]);
-        var typed = Link(Wiki.Replace("{name}", "Primed%20Regen"));
-        Assert.Equal("Primed Regen", looks.Open(typed).Ask);
-        Assert.Equal(new OpenedLink(new ListLink("Aim", "https://wiki.example/w/Aim"), KeptFor: "aim"), looks.Open(Link(Wiki.Replace("{name}", "Aim"))));
-        Assert.Equal("aim", looks.Open(Link("https://wiki.example/w/Aim")).KeptFor);
+        var looks = At(new Term("aim", "https://wiki.example/w/Aim"));
+        Assert.Equal("Primed Regen", looks.Open(Link(Wiki.Replace("{name}", "Primed%20Regen"))).For);
+        Assert.Equal(new OpenedLink(new ListLink("Aim", "https://wiki.example/w/Aim"), "Aim", "Wiki"), looks.Open(Link(Wiki.Replace("{name}", "Aim"))));
+        Assert.Equal("aim", looks.Open(Link("https://wiki.example/w/Aim")).For);
         Assert.Equal(new OpenedLink(Link("https://b.example/")), looks.Open(Link("https://b.example/")));
         Assert.Null(looks.NameIn("https://wiki.example/?search=&title=Special%3ASearch"));
     }
 
     [Fact]
-    public void Its_own_link_comes_first_then_anothers_then_the_kept_page_then_the_look_up()
+    public void A_name_leads_to_every_site_besides_its_own_links()
     {
-        var looks = new LookUps(Wiki, [new Term("Aim", "https://wiki.example/w/Aim")]);
+        var looks = AtBoth(new Term("Aim", "https://wiki.example/w/Aim"));
         var (own, other, typed) = (Link("https://b.example/1"), Link("https://b.example/2"), Link(Wiki.Replace("{name}", "Aim")));
-        Assert.Equal([own], looks.Choose("Aim", [typed, own], [other]));
-        Assert.Equal([other], looks.Choose("Aim", [typed], [other]));
-        Assert.Equal([typed], looks.Choose("Aim", [typed], []));
-        Assert.Equal("https://wiki.example/w/Aim", looks.Choose("Aim", [], []).Single().Url);
-        Assert.Equal("https://wiki.example/?search=Red%20%26%20Blue&title=Special%3ASearch", looks.Choose("Red & Blue", [], []).Single().Url);
-        Assert.Empty(new LookUps(null, []).Choose("Aim", [], []));
-        Assert.Equal("Red & Blue", looks.NameIn(looks.For("Red & Blue")!.Url));
+        const string Kept = "https://wiki.example/w/Aim", Fans = "https://www.fans.example/wiki/Aim";
+        Assert.Equal([Kept, Fans], Urls(looks.Choose("Aim", [], [])));
+        Assert.Equal([own.Url, Kept, Fans], Urls(looks.Choose("Aim", [own], [other])));
+        Assert.Equal([other.Url, Kept, Fans], Urls(looks.Choose("Aim", [], [other])));
+        Assert.Equal([own.Url, typed.Url, Fans], Urls(looks.Choose("Aim", [typed, own], [])));
+        // A link to one of the sites is the link for that site.
+        Assert.Equal(["https://fans.example/wiki/Aim_(Mod)", Kept], Urls(looks.Choose("Aim", [Link("https://fans.example/wiki/Aim_(Mod)")], [])));
+        Assert.Equal(["Wiki", "Fans"], looks.Choose("Red & Blue", [], []).Select(l => l.Title));
+        Assert.Equal("https://wiki.example/?search=Red%20%26%20Blue&title=Special%3ASearch", looks.Choose("Red & Blue", [], [])[0].Url);
+        Assert.Empty(new LookUps([], []).Choose("Aim", [], []));
+        Assert.Equal([Kept], Urls(new LookUps([], [new Term("Aim", Kept)]).Choose("Aim", [], [])));
     }
+
+    [Fact]
+    public void A_page_is_kept_for_one_site_also_when_it_is_somewhere_else()
+    {
+        var looks = AtBoth(new Term("Aim", "https://fans.example/wiki/Aim_(Mod)"), new Term("Aim", "https://c.example/aim", "Wiki"));
+        Assert.Equal(["https://c.example/aim", "https://fans.example/wiki/Aim_(Mod)"], Urls(looks.Choose("Aim", [], [])));
+        Assert.Equal("Wiki", looks.Open(Link("https://c.example/aim")).Site);
+        Assert.Equal("https://c.example/aim", looks.Kept("aim", "Wiki")!.Url);
+        // The site is gone: it stands in for the main one.
+        Assert.Equal(["https://c.example/aim"], Urls(At(new Term("Aim", "https://c.example/aim", "Old")).Choose("Aim", [], [])));
+    }
+
+    [Fact]
+    public void Kept_pages_are_read_and_replaced_one_by_one()
+    {
+        using var dir = new TempDir();
+        var file = new TermFile(dir.Path);
+        var (wiki, fans) = (new Term("Aim", "https://wiki.example/w/Aim"), new Term("Aim", "https://c.example/aim", "Fans"));
+        file.Keep(wiki);
+        file.Keep(fans);
+        Assert.Equal([wiki, fans], file.Load().Terms);
+        file.Keep(wiki with { Url = "https://wiki.example/w/Aim_2" }, wiki);
+        Assert.Equal([fans, wiki with { Url = "https://wiki.example/w/Aim_2" }], file.Load().Terms);
+        file.Rename("Aim", "Steady");
+        Assert.All(file.Load().Terms, t => Assert.Equal("Steady", t.Name));
+        Assert.Equal(2, file.Load().Terms.Count);
+    }
+
+    [Theory]
+    [InlineData("https://a.example/search?q=dark+alloy&page=1", "Dark Alloy", "https://a.example/search?q={name}&page=1")]
+    [InlineData("https://a.example/find/aim", "aim ", "https://a.example/find/{name}")]
+    [InlineData("https://a.example/search", "aim", null)]
+    [InlineData("https://a.example/search", "", null)]
+    public void A_search_that_was_made_shows_the_form(string url, string text, string? form) => Assert.Equal(form, LookUps.FormOf(url, text));
 
     [Theory]
     [InlineData("https://a.example/?q={name}", true)]

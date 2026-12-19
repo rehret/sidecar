@@ -59,6 +59,42 @@ public sealed class GoalSafetyTests : IDisposable
     }
 
     [Fact]
+    public void A_goal_is_ready_once_what_it_includes_is_finished()
+    {
+        Write("lists/a.yaml", "entries:\n  - title: Big\n    includes: [Small]\n    needs: [Aim]\n  - title: Small\n    needs: [Core]\n  - title: Pair\n    includes: [Small]\n  - title: Plain\n");
+        Write("playthroughs/main/progress.yaml", "have: [Aim, Core]\n");
+        (bool Ready, bool CanFinish) Of(string title) => List.Entries.Single(e => e.Title == title) is var e ? (Track.IsReady(e), Track.CanFinish(e)) : default;
+        Assert.Equal((false, false), Of("Big"));
+        Assert.Equal((false, false), Of("Pair"));
+        Assert.Equal((false, true), Of("Plain"));
+        Assert.Equal("Small", Track.WaitsFor(List.Entries[0]).Single().Entry!.Title);
+        Editor.SetState(List, "Small", null, true);
+        Assert.Equal((true, true), Of("Big"));
+        Assert.Equal((true, true), Of("Pair"));
+        Editor.SetState(List, "Small", null, false);
+        Cards.Start("a", "Big");
+        Editor.PutInLater(List, "Small");
+        Assert.Equal((true, true), Of("Big"));   // put off on purpose
+    }
+
+    [Fact]
+    public void A_link_moves_to_another_goal_here_or_in_another_list()
+    {
+        Write("lists/a.yaml", "entries:\n  - title: One\n    links:\n      # the good one\n      - title: Build\n        url: https://x.example/1\n      - https://x.example/2\n  - title: Two\n");
+        Write("lists/b.yaml", "entries:\n  - title: Far\n");
+        var link = List.Entries[0].Links[0];
+        Editor.MoveLinkTo(List, "One", null, link, List, "Two");
+        Assert.Equal("entries:\n  - title: One\n    links:\n      - https://x.example/2\n  - title: Two\n    links:\n      # the good one\n      - title: Build\n        url: https://x.example/1\n", Read("lists/a.yaml"));
+        GameList Other() => ListFiles.Lists(Game, "main").Single(l => l.File == "b");
+        Editor.MoveLinkTo(List, "Two", null, link, Other(), "Far");
+        Assert.Empty(List.Entries[1].Links);
+        Assert.Equal(link, Other().Entries.Single().Links.Single());
+        Editor.AddLink(List, "One", null, link);
+        Editor.MoveLinkTo(List, "One", null, link, Other(), "Far");   // it's there already
+        Assert.Equal((1, 1), (List.Entries[0].Links.Count, Other().Entries.Single().Links.Count));
+    }
+
+    [Fact]
     public void Forgetting_a_leftover_keeps_the_sections()
     {
         Write("lists/a.yaml", "entries:\n  - title: One\n  - title: Two\n");
@@ -110,10 +146,10 @@ public sealed class GoalSafetyTests : IDisposable
     [Theory]
     [InlineData("Dante & Noctua")]
     [InlineData("AC/DC #1 = 2")]
-    public void Any_name_can_be_looked_up_and_asked_about(string name)
+    public void Any_name_can_be_looked_up(string name)
     {
-        var looks = new LookUps("https://wiki.example/?search={name}", []);
-        Assert.Equal(name, looks.Open(looks.For(name)!).Ask);
+        var looks = new LookUps([new LookupConfig { Name = "Wiki", Url = "https://wiki.example/?search={name}" }], []);
+        Assert.Equal(name, looks.Open(looks.Choose(name, [], []).Single()).For);
         Assert.Null(looks.NameIn("https://wiki.example/?search=Aim&page=2"));
     }
 }

@@ -73,14 +73,14 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     [ObservableProperty] private string? problem;
 
     /// <summary>What's known about finding pages by name.</summary>
-    public LookUps Look { get; private set; } = new(null, []);
-    private LookupConfig? lookup;
+    public LookUps Look { get; private set; } = new([], []);
+    private IReadOnlyList<LookupConfig> lookups = [];
 
     /// <summary>Games, by folder, whose offer to look names up was turned down.</summary>
     public HashSet<string> NoLookup { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>An address to look names up by, going by the links that are there.</summary>
-    public string? OfferedLookup => game is null || lookup is not null || NoLookup.Contains(game.FolderName) ? null : LookUps.Detect(Everywhere.Lists);
+    public string? OfferedLookup => game is null || lookups.Count > 0 || NoLookup.Contains(game.FolderName) ? null : LookUps.Detect(Everywhere.Lists);
 
     /// <summary>Opens a card's own page. False when there's no such card.</summary>
     public Func<string, bool>? OpenCard { get; set; }
@@ -142,8 +142,8 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
             }
             Playthrough = game is null ? null : InUse(game, Playthroughs);
             Cards = game is null ? [] : new ReferenceFiles(game.FolderPath, recycleBin).Load().Items;
-            lookup = game is null ? null : GameLibrary.LoadGame(game.FolderPath).Config?.Lookup.FirstOrDefault(l => LookupConfig.IsUsable(l.Url));
-            Look = new LookUps(lookup?.Url, game is null ? [] : new TermFile(game.FolderPath).Load().Terms, string.IsNullOrWhiteSpace(lookup?.Name) ? null : lookup.Name);
+            lookups = game is null ? [] : Named(GameLibrary.LoadGame(game.FolderPath).Config?.Lookup ?? []);
+            Look = new LookUps(lookups, game is null ? [] : new TermFile(game.FolderPath).Load().Terms);
             Everywhere = game is null ? Empty : new Tracker(ListFiles.AllLists(game.FolderPath), Empty.State);
             Track = game is null || Playthrough is null ? Empty
                 : new Tracker(ListFiles.Lists(game.FolderPath, Playthrough.Folder), ListFiles.LoadProgress(game.FolderPath, Playthrough.Folder), CardEditor.Includes(Cards));
@@ -182,12 +182,12 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
             ClearRows();
         }
         Problem = string.Join("\n", Track.State.Problems.Concat(Track.Lists.Where(l => !l.Readable).SelectMany(l => l.Problems))) is { Length: > 0 } text ? text : null;
-        var open = Track.Active().ToList();
+        var open = Track.Active().ToList();   // in the order of their lists
         Rows.Sync(Lists, Track.Lists, (r, l) => r.List.Path == l.Path, l => new ListItemViewModel(this, l), (r, l) => r.Update(l, open.Count(o => ReferenceEquals(o.List, l))));
         MarkOpen();
         Form?.Offer(OpenChoices());
 
-        var choices = open.Select(o => new FocusChoice(new EntryId(o.List.File, o.Entry.Title), "Only: " + o.Entry.Title, NameIfSeveral(o.List))).Prepend(new FocusChoice(null, "Everything")).ToList();
+        var choices = Names.InOrder(open, o => o.Entry.Title).Select(o => new FocusChoice(new EntryId(o.List.File, o.Entry.Title), "Only: " + o.Entry.Title, NameIfSeveral(o.List))).Prepend(new FocusChoice(null, "Everything")).ToList();
         loading = true;
         try
         {
@@ -205,14 +205,14 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         var focused = open.Where(o => new EntryId(o.List.File, o.Entry.Title) == Focus!.Id).Select(o => Track.NodeOf(o.List, o.Entry)).SelectMany(n => Track.AllSmaller(n).Prepend(n)).ToHashSet();
         var shown = open.Where(o => !IsFocused || focused.Contains(Track.NodeOf(o.List, o.Entry))).ToList();
         SyncEntries(Ready, shown.Where(o => Track.IsReady(o.Entry)).ToList());
-        SyncEntries(Plain, shown.Where(o => Track.Required(o.Entry).Count == 0).ToList());
+        SyncEntries(Plain, shown.Where(o => Track.Required(o.Entry).Count == 0 && Track.CanFinish(o.Entry) && !Track.IsReady(o.Entry)).ToList());
         Rows.Sync(Needs, Track.Needs(Focus?.Id).OrderBy(n => n.Met).ToList(), (r, n) => r.Need == n.Need, n => new NeedRowViewModel(this, n), (r, n) => r.Update(n));
         Rows.Sync(Nice, Track.NiceToHave(Focus?.Id).OrderBy(n => n.Met).ToList(), (r, n) => r.Need == n.Need, n => new NeedRowViewModel(this, n), (r, n) => r.Update(n));
         var later = open.Count > 0 ? [] : Track.Unfinished().ToList();
         Rows.Keep(Startable, later.Take(MostStartable).Select(l => new StartRowViewModel(this, l.List, l.Entry.Title, NameIfSeveral(l.List))).ToList(), r => r.Shows);
 
         var links = IsFocused && Ready.Count + Plain.Count == 0 ? shown.Take(1).SelectMany(o => GoalLinks(o.Entry)) : [];
-        Rows.Keep(FocusLinks, LinkChipViewModel.For(links, game?.DisplayName ?? "", Open).ToList(), l => l.Shows);
+        Rows.Keep(FocusLinks, LinkChipViewModel.For(links, game?.DisplayName ?? "", this).ToList(), l => l.Shows);
 
         if (OpenList is { } screen)
         {
@@ -233,13 +233,15 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public ReferenceItem? CardOf(ListEntry entry) => CardWith(entry.Card);
     public ReferenceItem? CardWith(string? id) => id is null ? null : Cards.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>A goal's card page, then its own links, or where its name leads.</summary>
+    /// <summary>A goal's card page, then its own links, then where its name leads.</summary>
     public IReadOnlyList<ListLink> GoalLinks(ListEntry entry)
     {
-        var card = CardOf(entry) is { File: null } page ? new ListLink(page.Name, page.Url!) : null;
-        var own = Look.Choose(entry.LookupName, OwnLinks(entry), []);
-        return card is null ? own : [card, .. own];
+        var card = CardPage(entry);
+        return Look.Choose(entry.LookupName, card is null ? OwnLinks(entry) : [card, .. OwnLinks(entry)], []);
     }
+
+    /// <summary>The page a goal's card is.</summary>
+    public ListLink? CardPage(ListEntry entry) => CardOf(entry) is { File: null } page ? new ListLink(page.Name, page.Url!) : null;
 
     /// <summary>A goal's links, less the one its card is already.</summary>
     public IReadOnlyList<ListLink> OwnLinks(ListEntry entry) => CardOf(entry) is { File: null } page ? entry.Links.Where(l => l.Url != page.Url).ToList() : entry.Links;
@@ -254,15 +256,53 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         return Look.Choose(need.Name, own, Track.Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs).Where(n => !n.Part && Names.Same(n.Name, need.Name)).SelectMany(n => n.Links));
     }
 
-    /// <summary>Sets the address that names are looked up at. Null takes it away.</summary>
-    public bool SetLookup(string? url) => Change(() => new GameEditor(ConfigFolderOf(game!), recycleBin).SetLookup(game!.FolderName, SiteName(url ?? ""), url)) is not { } failed || Told(failed);
+    /// <summary>Sets the addresses that names are looked up at, the main one first.</summary>
+    public bool SetLookups(IEnumerable<string> urls) => Change(() => SetLookups(new GameEditor(ConfigFolderOf(game!), recycleBin), game!.FolderName, lookups, urls)) is not { } failed || Told(failed);
+
+    /// <summary>The same from anywhere. Sites that stay keep their names.</summary>
+    public static void SetLookups(GameEditor editor, string folder, IReadOnlyList<LookupConfig> now, IEnumerable<string> urls) =>
+        editor.SetLookups(folder, Named(urls.Select(u => u.Trim()).Where(u => u.Length > 0).Distinct().Select(u => now.FirstOrDefault(l => l.Url == u)
+            ?? new LookupConfig { Url = u, Name = now.FirstOrDefault(l => l.IsAt(u.Replace(LookupConfig.Place, "x")))?.Name ?? "" }), keepAll: true));
+
+    /// <summary>The sites that can be used, each with a name that no other has: kept pages go by it.</summary>
+    private static List<LookupConfig> Named(IEnumerable<LookupConfig> sites, bool keepAll = false)
+    {
+        var named = new List<LookupConfig>();
+        foreach (var site in sites.Where(s => keepAll || LookupConfig.IsUsable(s.Url)))
+        {
+            var name = string.IsNullOrWhiteSpace(site.Name) ? SiteName(site.Url) : site.Name;
+            if (named.Any(n => Names.Same(n.Name, name))) name = HostOf(site.Url);
+            for (var (plain, i) = (name, 2); named.Any(n => Names.Same(n.Name, name)); i++) name = $"{plain} {i}";
+            named.Add(new LookupConfig { Name = name, Url = site.Url });
+        }
+        return named;
+    }
+
+    private static string HostOf(string url) => Uri.TryCreate(url.Replace(LookupConfig.Place, "x"), UriKind.Absolute, out var site) ? LinkLabel.Short(site.GetLeftPart(UriPartial.Authority), "") : "";
+
+    /// <summary>Looks names up with a search box that was picked on a page, next to the sites that are there.</summary>
+    /// <param name="answered">What <see cref="SearchBox.Script"/> answered.</param>
+    public void UseSearch(string? answered)
+    {
+        if (game is null) return;
+        if (SearchBox.FormIn(answered) is not { } url)
+        {
+            report("Sidecar couldn't tell how this site is searched. Search it for something first. Then, on the page with the results, right-click the search box with that word still in it.");
+            return;
+        }
+        var made = new LookupConfig { Url = url };
+        var there = lookups.ToList().FindIndex(l => made.IsAt(l.Url.Replace(LookupConfig.Place, "x")));
+        var first = lookups.Count == 0;
+        if (SetLookups(there < 0 ? lookups.Select(l => l.Url).Append(url) : lookups.Select((l, i) => i == there ? url : l.Url)))
+            report($"Goals and needs {(first ? "now have a link" : there < 0 ? "now also have a link" : "now have their link")} to {HostOf(url)}, found by name. The game's settings have the address.");
+    }
 
     private static string ConfigFolderOf(GameEntry game) => Path.GetDirectoryName(Path.GetDirectoryName(game.FolderPath)!)!;
 
     /// <summary>What to call links to the site.</summary>
     private static string SiteName(string url) => !Uri.TryCreate(url.Replace(LookupConfig.Place, "x"), UriKind.Absolute, out var site) ? "" : site.Host.Contains("wiki", StringComparison.OrdinalIgnoreCase) ? "Wiki" : LinkLabel.Short(site.GetLeftPart(UriPartial.Authority), "");
 
-    [RelayCommand] private void UseLookup() { if (OfferedLookup is { } url && SetLookup(url)) Say("Names without a link of their own are looked up there now", null); }
+    [RelayCommand] private void UseLookup() { if (OfferedLookup is { } url && SetLookups([url])) Say("Goals and needs have a link there now, found by name", null); }
 
     [RelayCommand]
     private void DeclineLookup()
@@ -272,9 +312,12 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         Changed?.Invoke();
     }
 
-    /// <summary>Keeps a page as the one for a name.</summary>
-    public bool KeepPage(string name, string url) => Change(() => new TermFile(game!.FolderPath).Keep(name, url)) is not { } failed || Told(failed);
-    public bool ForgetPage(string name) => Change(() => new TermFile(game!.FolderPath).Forget(name)) is not { } failed || Told(failed);
+    /// <summary>Keeps a page as the one for a name, instead of what a site finds for it.</summary>
+    public bool KeepPage(string name, string? site, string url)
+    {
+        var at = lookups.FirstOrDefault(l => Names.Same(l.Name, site ?? "")) ?? lookups.FirstOrDefault();
+        return Change(() => new TermFile(game!.FolderPath).Keep(new Term(name, url, at is null || at.IsAt(url) ? null : at.Name), Look.Kept(name, site))) is not { } failed || Told(failed);
+    }
 
     private void SyncEntries(ObservableCollection<OpenEntryViewModel> rows, List<(GameList List, ListEntry Entry)> items) =>
         Rows.Sync(rows, items, (r, i) => r.IsFor(i.List, i.Entry), i => new OpenEntryViewModel(this, i.List, i.Entry), (r, i) => r.Update(i.List, i.Entry));
@@ -412,7 +455,8 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         }
         // Two of one name say what else they are.
         static string Telling(GoalOrCard c) => c.Card is { } of ? of.File ?? of.Url ?? "" : c.List!.Name;
-        choices = choices.Select(c => choices.Count(o => Names.Same(o.Text, c.Text)) > 1 ? (Text: $"{c.Text} ({Telling(c.Choice)})", c.Choice) : c).OrderBy(c => c.Text, StringComparer.CurrentCultureIgnoreCase).ToList();
+        choices = choices.Select(c => choices.Count(o => Names.Same(o.Text, c.Text)) > 1 ? (Text: $"{c.Text} ({Telling(c.Choice)})", c.Choice) : c).ToList();
+        choices = Names.InOrder(choices, c => c.Text);
         if (await Dialogs.Pick("Include another", $"What's part of \"{bigger.Name}\"? It keeps its own links, needs and tick.", choices.Select(c => c.Text).ToList()) is not { } at) return;
         DoWithCards(c => c.Include(bigger, choices[at].Choice), () => $"{bigger.Name} includes {choices[at].Choice.Name} now");
     }
@@ -489,7 +533,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public string? AddNeed(EntryChoice entry, string name, int? amount, bool usedUp, bool part = false, bool nice = false) =>
         Attempt(e => e.AddNeed(Find(entry.ListFile) ?? throw new GameChangedException(), entry.Title, name, amount, usedUp, part, nice));
 
-    private List<EntryChoice> OpenChoices() => Track.Active().Select(u => new EntryChoice(u.List.File, u.Entry.Title, NameIfSeveral(u.List))).ToList();
+    private List<EntryChoice> OpenChoices() => Names.InOrder(Track.Active(), u => u.Entry.Title).Select(u => new EntryChoice(u.List.File, u.Entry.Title, NameIfSeveral(u.List))).ToList();
 
     private string? NameIfSeveral(GameList list) => Track.Lists.Count > 1 ? list.Name : null;
 
@@ -497,7 +541,9 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     private void StartNeed()
     {
         var entries = OpenChoices();
-        Form = new NeedFormViewModel(this, entries, entries.FirstOrDefault(e => e.Id == Focus?.Id), () => Form = null);
+        // The one that's shown, else the first in the order of the lists, which is the player's own.
+        var first = Focus?.Id ?? Track.Active().Select(u => (EntryId?)new EntryId(u.List.File, u.Entry.Title)).FirstOrDefault();
+        Form = new NeedFormViewModel(this, entries, entries.FirstOrDefault(e => e.Id == first), () => Form = null);
     }
 
     // ---- the strip that says what just happened ----
@@ -527,13 +573,44 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     public void Open(ListLink link) => openLink(Look.Open(link));
 
-    /// <summary>Lets the address names are looked up at be changed by hand.</summary>
+    /// <summary>Opens a page that was found by name, to go to the right one from there.</summary>
+    public void Fix(ListLink link) => openLink(Look.Open(link) with { IsWrong = true });
+
+    /// <summary>Puts text on the clipboard.</summary>
+    public Action<string>? CopyText { get; set; }
+
+    public void CopyAddress(ListLink link)
+    {
+        CopyText?.Invoke(Look.Open(link).Link.Url);
+        Say("Copied the link", null);
+    }
+
+    /// <summary>Puts a link in another goal, and with <paramref name="moves"/> takes it from where it is.</summary>
+    public async Task SendLink(GameList list, string title, string? need, ListLink link, bool moves)
+    {
+        if (Dialogs is null || game is null) return;
+        var goals = Track.Lists.Where(l => l.Readable).SelectMany(l => l.Entries.Select(e => (List: l, e.Title))).Where(g => need is not null || g.List.Path != list.Path || !Names.Same(g.Title, title)).ToList();
+        var several = goals.Select(g => g.List.Path).Distinct().Count() > 1;
+        var choices = Names.InOrder(goals.Select(g => (Text: several ? $"{g.Title} ({g.List.Name})" : g.Title, Goal: g)), c => c.Text);
+        var what = moves ? "Move to another goal" : "Copy to another goal";
+        if (choices.Count == 0) await Dialogs.Inform(what, "There is no other goal yet.");
+        else if (await Dialogs.Pick(what, $"Which goal gets the link \"{link.Label}\"?", choices.Select(c => c.Text).ToList()) is { } at)
+        {
+            var to = choices[at].Goal;
+            IReadOnlyList<FileChange> done = [];
+            if (Do(e => done = GameFiles.Change(game.FolderPath, () => { if (moves) e.MoveLinkTo(list, title, need, link, to.List, to.Title); else e.AddLink(to.List, to.Title, null, link); })))
+                SayWithUndo(done.Count == 0 ? $"{to.Title} has that link already" : $"{(moves ? "Moved" : "Copied")} the link to {to.Title}", done);
+        }
+    }
+
+    /// <summary>What the dialog for changing the addresses by hand says.</summary>
+    public const string LookupHelp = $"Addresses that find a page by name, one per line, with {LookupConfig.Place} where the name goes. Every goal and need gets a link to each. The easy way to add one is to open the site in Sidecar, right-click its search box and pick \"{SearchBox.MenuText}\".";
+
+    /// <summary>Lets the addresses names are looked up at be changed by hand.</summary>
     [RelayCommand]
     private async Task EditLookup()
     {
-        if (Dialogs is null || await Dialogs.EditText("Look names up", $"The address that finds a page by name, with {LookupConfig.Place} where the name goes. Goals and needs without a link of their own open there. Leave it empty to not look anything up.",
-            lookup?.Url ?? OfferedLookup ?? "", lines: 1) is not { } url) return;
-        SetLookup(string.IsNullOrWhiteSpace(url) ? null : url.Trim());
+        if (Dialogs is not null && await Dialogs.EditText("Links by name", LookupHelp, lookups.Count > 0 ? string.Join("\n", lookups.Select(l => l.Url)) : OfferedLookup ?? "", lines: 4) is { } text) SetLookups(text.Split('\n'));
     }
 
     [RelayCommand] private Task NewList() => NewListWith(null);
