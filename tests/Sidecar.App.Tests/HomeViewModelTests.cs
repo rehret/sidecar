@@ -1,14 +1,22 @@
 using System.Diagnostics;
+using Sidecar.App.Services;
 using Sidecar.App.ViewModels;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
 using Sidecar.Core.Journals;
 using Sidecar.Core.Lists;
+using Sidecar.Core.Notes;
 
 namespace Sidecar.App.Tests;
 
 public sealed class HomeViewModelTests : IDisposable
 {
+    private sealed class Bin : IRecycleBin
+    {
+        public void Delete(string path) => File.Delete(path);
+        public void DeleteFolder(string path) => Directory.Delete(path, true);
+    }
+
     private sealed class Host : IProcessHost
     {
         public int Starts;
@@ -53,7 +61,7 @@ public sealed class HomeViewModelTests : IDisposable
         Write("one", "lists/goals.yaml", Goals);
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
-        main = new MainViewModel(store, new AppLauncher(host), () => now) { Dialogs = dialogs };
+        main = new MainViewModel(store, new AppLauncher(host), () => now, new Bin(), new SteamLibrary(null)) { Dialogs = dialogs };
         main.Reload(selectFolder: "one");
     }
 
@@ -204,16 +212,34 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Goals_come_closest_first_and_tiles_offer_pages_links_notes_and_apps()
+    public void The_closest_goal_is_opened_up_and_the_others_follow()
     {
         Write("one", "notes/Routes.md", "x");
         main.Reload(selectFolder: "one", launchAutostart: false);
         Lists.SetHave(Lists.Track.Needs().Single(n => n.Name == "Ore"), 6);
         Lists.SetHave(Lists.Track.Needs().Single(n => n.Name == "North key"), 1);
-        Assert.Equal(["Last area", "Armor", "Read up"], Home.Goals.Select(g => g.Title));
-        Assert.Equal(["1 of 2 · Needs South key", "0 of 2 · Needs 2 Ore and Plans", "Something to do"], Home.Goals.Select(g => g.Detail));
-        Assert.Equal(["Wiki", "B", "Guide", "South map", "Routes", "Start my apps"], Home.Tiles.Select(t => t.Title));
-        Home.Goals[0].OpenCommand.Execute(null);
+        main.GoHome();
+        var top = Home.Top!;
+        Assert.Equal(("Last area", "1 to go", "1/2", false), (top.Title, top.Detail, top.RingText, top.CanFinish));
+        Assert.Equal([("North key", true), ("South key", false)], top.Needs.Select(n => (n.Name, n.Met)));
+        Assert.Equal(["Guide", "South map"], top.Links.Concat(top.Needs[1].Links).Select(l => l.Name));
+        Assert.Equal([("Armor", "0 of 2 · Needs 2 Ore and Plans"), ("Read up", "Something to do")], Home.Goals.Select(g => (g.Title, g.Detail)));
+        Assert.Equal("Routes", Home.LatestNote);
+
+        // Ticking keeps it in view, also when that puts it behind another goal.
+        top.Needs[0].ToggleCommand.Execute(null);
+        Assert.Same(top, Home.Top);
+        main.GoHome();
+        Assert.Equal("Armor", Home.Top!.Title);
+        Assert.Equal("6 / 8", Home.Top.Needs[0].CountText);
+        Home.Top.Needs[0].AddOneCommand.Execute(null);
+        Assert.Equal("7 / 8", Home.Top.Needs[0].CountText);
+        Home.Top.Needs[0].ToggleCommand.Execute(null);
+        Home.Top.Needs[1].ToggleCommand.Execute(null);
+        Assert.True(Home.Top.CanFinish);
+        Home.Top.FinishCommand.Execute(null);
+        Assert.Equal("Last area", Home.Top!.Title);
+        Home.Top.OpenCommand.Execute(null);
         Assert.True(Lists.OpenList!.Entries.Single(e => e.Title == "Last area").IsOpen);
         Assert.False(main.ShowsHome);
     }
@@ -224,12 +250,12 @@ public sealed class HomeViewModelTests : IDisposable
         SaveBox(Home.NowBox, "One with @Mira");
         SaveBox(Home.NowBox, "Two");
         Home.People[0].ToggleCommand.Execute(null);
-        object[] Rows() => [Home.Latest!, .. Home.Goals, .. Home.Tiles, .. Home.Earlier, .. Home.People, .. Home.PersonLines];
+        object[] Rows() => [Home.Latest!, Home.Top!, .. Home.Top!.Needs, .. Home.Top.Links, .. Home.Goals, .. Home.Earlier, .. Home.People, .. Home.PersonLines];
         var before = Rows();
         Lists.Reload();
         Assert.True(before.SequenceEqual(Rows(), ReferenceEqualityComparer.Instance));
         Lists.SetHave(Lists.Track.Needs().Single(n => n.Name == "Ore"), 1);
-        Assert.Contains("7 Ore", Home.Goals.Single(g => g.Title == "Armor").Detail);
+        Assert.Equal("1 / 8", Home.Top!.Needs[0].CountText);
     }
 
     [Fact]
@@ -367,6 +393,33 @@ public sealed class HomeViewModelTests : IDisposable
         Assert.Equal(3, main.Plays.Records.Count);
         main.FollowSettings(new SettingsViewModel(main.SettingsStore, "one"), main.ConfigFolder);
         Assert.Equal("one/main", Assert.Single(main.Plays.Records).Key);
+    }
+
+    [Fact]
+    public void The_button_opens_the_last_page_or_the_first_one()
+    {
+        Assert.Equal("Open Wiki", Home.LastPage);
+        Home.OpenLastPageCommand.Execute(null);
+        Assert.Same(main.Pages[0], main.SelectedPage);
+        main.OpenPage(main.Pages[1]);
+        main.GoHome();
+        Assert.Equal(("Open B", "Last played today"), (Home.LastPage, Home.Played));
+    }
+
+    [Fact]
+    public void A_game_can_have_a_picture_from_anywhere()
+    {
+        var game = Path.Combine(folder, "games", "one");
+        Assert.Null(Home.Picture);
+        main.SetPicture(() => [0x89, 0x50, 0x4E, 0x47, 1]);
+        Assert.Equal(Path.Combine(game, "picture.png"), Home.Picture);
+        main.SetPicture(() => "<svg"u8.ToArray());
+        Assert.Contains("isn't a picture", main.StatusMessage);
+        Assert.NotNull(Home.Picture);   // the one it had stays
+        main.SetPicture(() => [0xFF, 0xD8, 0xFF, 1]);
+        Assert.Equal("picture.jpg", Assert.Single(Directory.GetFiles(game, "picture.*").Select(Path.GetFileName)));
+        main.RemovePicture();
+        Assert.Null(Home.Picture);
     }
 
     [Fact]

@@ -1,5 +1,10 @@
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Sidecar.App.ViewModels;
 
 namespace Sidecar.App.Views;
@@ -7,13 +12,16 @@ namespace Sidecar.App.Views;
 /// <summary>A game's home, in the center of the main window.</summary>
 public partial class HomeView : UserControl
 {
-    private const double TwoColumns = 720, Gap = 34, RowGap = 22, OneColumnWidth = 620;
+    private const double TwoColumns = 860, PlainHero = 190;
     private HomeViewModel? home;
+    private Bitmap? picture;
+    private (string Path, DateTime Changed)? shown;
 
     public HomeView()
     {
         InitializeComponent();
         SizeChanged += (_, _) => Arrange();
+        Scroll.ScrollChanged += (_, _) => Scrolled?.Invoke();
         DataContextChanged += (_, _) =>
         {
             if (home is not null) home.PropertyChanged -= OnHomeChanged;
@@ -23,6 +31,10 @@ public partial class HomeView : UserControl
         };
     }
 
+    /// <summary>Raised when the page under the window's top bar moved.</summary>
+    public event Action? Scrolled;
+    public bool IsAtTop => Scroll.Offset.Y < 8;
+
     private void OnHomeChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (string.IsNullOrEmpty(e.PropertyName)) Arrange();   // a refresh, rather than one property
@@ -31,22 +43,70 @@ public partial class HomeView : UserControl
     private void Arrange()
     {
         if (home is null) return;
-        var narrow = Bounds.Width < TwoColumns;   // beside the notes there's room for one column only
-        Arrange(Top, GoalsPart, narrow, home.HasLast || home.HasNextCard || home.ShowsLastBox);
-        Arrange(Low, LowSide, narrow, home.HasEarlier || home.HasPeople);
+        ShowPicture();
+        var wide = Bounds.Width >= TwoColumns;
+        var side = wide ? 48 : 24;
+        Hero.Height = picture is null ? wide ? PlainHero : PlainHero + 50 : Math.Clamp(Bounds.Height * (home.IsSparse ? 0.44 : 0.3), 230, 620);
+        HeroText.Margin = new Thickness(side, 0, side, 28);
+        Body.Margin = new Thickness(side, 4, side, side);
+        DockPanel.SetDock(Go, wide ? Dock.Right : Dock.Bottom);
+        Go.Margin = wide ? new Thickness(20, 0, 0, 0) : new Thickness(0, 12, 0, 0);
+        // In one column, what happened last time comes before the goals.
+        Grid.SetColumn(StoryPart, wide ? 1 : 0);
+        Grid.SetRow(StoryPart, wide || home.HasLast ? 0 : 1);
+        Grid.SetRow(GoalsPart, !wide && home.HasLast ? 1 : 0);
+        Columns.ColumnSpacing = wide ? 24 : 0;
+        Columns.RowSpacing = wide ? 0 : 24;
+        Columns.ColumnDefinitions[1].Width = wide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
     }
 
-    /// <summary>Puts the side part to the right, below when it's narrow, or in the place of a main part that's empty.</summary>
-    private static void Arrange(Grid grid, Control side, bool narrow, bool hasMain)
+    private void ShowPicture()
     {
-        var right = !narrow && hasMain;
-        Grid.SetColumn(side, right ? 1 : 0);
-        Grid.SetRow(side, right ? 0 : 1);
-        side.MaxWidth = right || narrow ? double.PositiveInfinity : OneColumnWidth;
-        side.HorizontalAlignment = right || narrow ? Avalonia.Layout.HorizontalAlignment.Stretch : Avalonia.Layout.HorizontalAlignment.Left;
-        side.MinWidth = right || narrow ? 0 : OneColumnWidth;
-        grid.ColumnSpacing = right ? Gap : 0;
-        grid.RowSpacing = narrow && hasMain ? RowGap : 0;
-        grid.ColumnDefinitions[1].Width = right ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        (string, DateTime)? wanted = home!.Picture is { } path ? (path, File.GetLastWriteTimeUtc(path)) : null;
+        if (wanted == shown) return;
+        shown = wanted;
+        var old = picture;
+        picture = null;
+        if (wanted is { } file)
+        {
+            try
+            {
+                using var stream = File.OpenRead(file.Item1);
+                picture = Bitmap.DecodeToWidth(stream, 2560);
+            }
+            catch (Exception) { shown = null; }   // half copied or not an image after all: plain for now, and tried again
+        }
+        PicturePart.Background = picture is null ? null : new ImageBrush(picture) { Stretch = Stretch.UniformToFill };
+        old?.Dispose();
+        Tint.IsVisible = AddPictureText.IsVisible = picture is null;
+        PictureDots.IsVisible = !Tint.IsVisible;
+    }
+
+    private void OnPicture(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel main) return;
+        List<Control> items = [Menus.Item("Choose a picture...", () => _ = Choose(main)), Menus.Item("Paste a picture", () => _ = Paste(main))];
+        if (main.SteamPicture() is { } steam) items.Add(Menus.Item("Use the one from Steam", () => main.SetPicture(() => File.ReadAllBytes(steam))));
+        if (home?.Picture is not null) items.Add(Menus.Item("Remove the picture", main.RemovePicture));
+        Menus.Show(PictureButton, items);
+    }
+
+    private static async Task Choose(MainViewModel main)
+    {
+        if (main.Dialogs is not null && await main.Dialogs.PickPicture($"A picture for {main.SelectedGame?.DisplayName}") is { } path) main.SetPicture(() => File.ReadAllBytes(path));
+    }
+
+    private async Task Paste(MainViewModel main)
+    {
+        try
+        {
+            if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+            using var image = await clipboard.TryGetBitmapAsync();
+            if (image is null) { main.StatusMessage = "There's no picture on the clipboard. Right-click one in your browser and copy it first."; return; }
+            using var data = new MemoryStream();
+            image.Save(data);
+            main.SetPicture(data.ToArray);
+        }
+        catch (Exception e) { main.StatusMessage = $"Couldn't paste the picture: {e.Message}"; }   // another program can hold the clipboard
     }
 }

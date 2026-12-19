@@ -59,7 +59,8 @@
                 <DataTemplate x:DataType="vm:PageViewModel">
                   <DockPanel ToolTip.Tip="{Binding Url}" Background="Transparent">
                     <Panel DockPanel.Dock="Left" Margin="0,0,10,0">
-                      <Path Classes="icon" Data="{StaticResource IconGlobe}" IsVisible="{Binding !IsLinked}" />
+                      <Path Classes="icon" Data="{StaticResource IconGlobe}" IsVisible="{Binding ShowsGlobe}" />
+                      <Image Source="{Binding Icon}" IsVisible="{Binding ShowsIcon}" Width="16" Height="16" RenderOptions.BitmapInterpolationMode="HighQuality" />
                       <Path Classes="icon" Data="{StaticResource IconLink}" IsVisible="{Binding IsLinked}" />
                     </Panel>
                     <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
@@ -119,7 +120,7 @@
 
     <!-- The page, under its bar -->
     <DockPanel Grid.Column="1">
-      <Border x:Name="PageBar" DockPanel.Dock="Top" Classes="bar" Padding="6,0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
+      <Border x:Name="PageBar" ZIndex="1" DockPanel.Dock="Top" Classes="bar over-page" Padding="6,0" BorderThickness="0,0,0,1">
         <DockPanel>
           <Button x:Name="SidebarToggle" DockPanel.Dock="Left" Classes="quiet" Click="OnSidebarToggle">
             <Path Classes="icon" Data="{StaticResource IconSidebar}" />
@@ -196,7 +197,7 @@
         </StackPanel>
         <TextBlock Classes="hint" FontSize="13" Text="{Binding PagesHint}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         <c:PageHost x:Name="Host" Pages="{Binding Pages}" SelectedPage="{Binding SelectedPage}" IsVisible="{Binding ShowsPage}" />
-        <v:HomeView IsVisible="{Binding ShowsHome}" />
+        <v:HomeView x:Name="HomePart" IsVisible="{Binding ShowsHome}" />
         <v:ListScreen DataContext="{Binding Lists.OpenList}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </Panel>
     </DockPanel>

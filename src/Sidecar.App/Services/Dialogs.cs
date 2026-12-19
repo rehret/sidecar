@@ -25,6 +25,7 @@ public interface IDialogs
     /// <summary>Asks for changes to a journal entry, saying why the last try failed, if it did.</summary>
     Task<(string Happened, string Next)?> EditJournal(string happened, string next, string? problem = null);
     Task<string?> PickFolder(string title);
+    Task<string?> PickPicture(string title);
 }
 
 /// <summary>Small modal windows built in code; Avalonia has no built-in message box.</summary>
@@ -182,6 +183,12 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
     {
         var folders = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
         return folders.FirstOrDefault()?.TryGetLocalPath();
+    }
+
+    public async Task<string?> PickPicture(string title)
+    {
+        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = false, FileTypeFilter = [FilePickerFileTypes.ImageAll] });
+        return files.FirstOrDefault()?.TryGetLocalPath();
     }
 
     private static Control Form(params (string Label, Control Field)[] rows)

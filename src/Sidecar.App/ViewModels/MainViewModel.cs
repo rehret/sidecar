@@ -1,3 +1,4 @@
+using Sidecar.Core.Notes;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -14,9 +15,11 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly SettingsStore settingsStore;
     private readonly AppLauncher launcher;
 
-    public MainViewModel(SettingsStore settingsStore, AppLauncher launcher, Func<DateTime>? clock = null)
+    public MainViewModel(SettingsStore settingsStore, AppLauncher launcher, Func<DateTime>? clock = null, IRecycleBin? recycleBin = null, SteamLibrary? steam = null)
     {
         clock ??= () => DateTime.Now;
+        this.recycleBin = recycleBin ?? new WindowsRecycleBin();
+        this.steam = new Lazy<SteamLibrary>(() => steam ?? SteamLibrary.ForThisMachine());
         this.settingsStore = settingsStore;
         this.launcher = launcher;
         Notes = new NotesViewModel(msg => StatusMessage = msg);
@@ -62,6 +65,24 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasPages => Pages.Count > 0;
     public bool HasApps => Apps.Count > 0;
 
+    private readonly IRecycleBin recycleBin;
+    private readonly Lazy<SteamLibrary> steam;
+
+    /// <summary>The picture Steam has for this game, if Steam has it at all.</summary>
+    public string? SteamPicture() => SelectedGame is { } game ? steam.Value.PictureFor(game.DisplayName) : null;
+
+    public void SetPicture(Func<byte[]> read) => ChangePicture(folder => GamePicture.Set(folder, read(), recycleBin));
+
+    public void RemovePicture() => ChangePicture(folder => GamePicture.Remove(folder, recycleBin));
+
+    private void ChangePicture(Action<string> change)
+    {
+        if (SelectedGame is not { } game) return;
+        try { change(game.FolderPath); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or OperationCanceledException) { StatusMessage = e.Message; }
+        Home.Refresh();
+    }
+
     private bool atHome = true;
 
     /// <summary>The center shows the game's home, a list, or a page.</summary>
@@ -80,7 +101,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         atHome = true;
         Lists.OpenList = null;
-        Home.Refresh();
+        Home.Arrive();
         CenterChanged();
     }
 
@@ -482,6 +503,11 @@ public sealed partial class PageViewModel(string name, Uri url, PageConfig? sour
             OnPropertyChanged(nameof(Address));
         }
     } = url;
+    /// <summary>The site's own icon, once it's known.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsGlobe)), NotifyPropertyChangedFor(nameof(ShowsIcon))] private Avalonia.Media.Imaging.Bitmap? icon;
+    public bool ShowsIcon => Icon is not null && !IsLinked;
+    public bool ShowsGlobe => Icon is null && !IsLinked;
+
     [ObservableProperty] private bool canGoBack;
     [ObservableProperty] private bool canGoForward;
 

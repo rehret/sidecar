@@ -74,6 +74,11 @@ public partial class MainWindow : Window
                 sideAtHome = false;
                 ApplyLayout();
             };
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(MainViewModel.ShowsHome) or nameof(MainViewModel.StatusMessage) or nameof(MainViewModel.GameProblems)) ArrangeBar();
+            };
+            HomePart.Scrolled += ArrangeBar;
             vm.SideWanted += () =>
             {
                 if (vm.ShowsHome) sideAtHome = true; else layout = layout with { NotesOpen = true };
@@ -84,12 +89,22 @@ public partial class MainWindow : Window
             saveTimer.Tick += (_, _) => { saveTimer.Stop(); SaveLayout(); };
             wasHome = vm.ShowsHome;
             ApplyLayout();
+            ArrangeBar();
         };
     }
 
     private bool wasHome;
     private MainViewModel ViewModel => (MainViewModel)DataContext!;
     private bool SideOpen => (DataContext as MainViewModel)?.ShowsHome == true ? sideAtHome : layout.NotesOpen;
+
+    /// <summary>Home's picture runs on behind the top bar, unless a message sits between them.</summary>
+    private void ArrangeBar()
+    {
+        var behind = ViewModel is { ShowsHome: true, StatusMessage: null, GameProblems: null };
+        HomePart.Margin = new Thickness(0, behind ? -PageBar.Height : 0, 0, 0);
+        PageBar.Classes.Set("clear", behind && HomePart.IsAtTop);
+        PageBar.Classes.Set("solid", behind && !HomePart.IsAtTop);
+    }
 
     private ColumnDefinition NotesColumn => Columns.ColumnDefinitions[3];
 

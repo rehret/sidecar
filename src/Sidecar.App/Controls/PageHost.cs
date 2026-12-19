@@ -3,8 +3,10 @@ using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Sidecar.App.Services;
 using Sidecar.App.ViewModels;
 using Sidecar.Core.Config;
 
@@ -52,6 +54,7 @@ public sealed class PageHost : Panel
             Children.Remove(views[gone]);
             views.Remove(gone);
         }
+        foreach (var page in wanted.Where(p => p.Icon is null && !p.IsLinked)) page.Icon = LoadIcon(icons.Find(page.Url));
         ShowSelected();
     }
 
@@ -64,11 +67,55 @@ public sealed class PageHost : Panel
             view.Background = Brushes.White;   // what browsers put behind a page that sets no color of its own
             page.Going += uri => { if (views.TryGetValue(page, out var open) && open == view) open.Navigate(uri); };
             view.NavigationStarted += (_, _) => Track(page, view);
-            view.NavigationCompleted += (_, _) => Track(page, view);
+            view.NavigationCompleted += (_, _) => { Track(page, view); _ = TakeIcon(page, view); };
             views[page] = view;
             Children.Add(view);
         }
         foreach (var (open, view) in views) view.IsVisible = ReferenceEquals(open, SelectedPage);
+    }
+
+    private readonly SiteIcons icons = SiteIcons.ForThisMachine;
+
+    private static Bitmap? LoadIcon(string? path)
+    {
+        if (path is null) return null;
+        try
+        {
+            using var file = File.OpenRead(path);
+            return new Bitmap(file);
+        }
+        catch (Exception) { return null; }   // whatever is wrong with it, the globe will do
+    }
+
+    private static bool CanShow(byte[] data)
+    {
+        try
+        {
+            using var image = new Bitmap(new MemoryStream(data));
+            return image.PixelSize.Width > 1;
+        }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>Takes over the site's icon while its page is open, unless the page has led to another site.</summary>
+    private async Task TakeIcon(PageViewModel page, NativeWebView view)
+    {
+        if (page.IsLinked || SiteIcons.SiteOf(page.Current) != SiteIcons.SiteOf(page.Url) || !icons.Claim(page.Url)) return;
+        string? named = null;
+        try { named = await view.InvokeScript(SiteIcons.Script); }
+        catch (Exception) { }   // closing; the usual address may still work
+        async Task<byte[]?> Draw(Uri icon)
+        {
+            try
+            {
+                for (var tries = 0; tries < 20; tries++, await Task.Delay(250))
+                    if (await view.InvokeScript(SiteIcons.DrawScript(icon)) is { } answer && answer.Trim('"').Length > 0) return SiteIcons.Drawn(answer);
+            }
+            catch (Exception) { }   // closing
+            return null;
+        }
+        if (await icons.Fetch(page.Url, named, CanShow, Draw) is not { } path || LoadIcon(path) is not { } icon) return;
+        foreach (var same in (Pages ?? []).Where(p => !p.IsLinked && SiteIcons.SiteOf(p.Url) == SiteIcons.SiteOf(page.Url))) same.Icon = icon;
     }
 
     private NativeWebView? Current => SelectedPage is { } page && views.TryGetValue(page, out var view) ? view : null;
