@@ -15,8 +15,7 @@ public static class GamePicture
     {
         if (ImageFile.ExtensionOf(data) is not { } extension || !Extensions.Contains(extension)) throw new ArgumentException("That isn't a picture Sidecar can show. JPEG, PNG and WebP work.");
         if (!Directory.Exists(gameFolder)) throw new DirectoryNotFoundException("The game's folder no longer exists; nothing was changed.");
-        Remove(gameFolder, recycleBin);
-        ImageFile.Write(Path.Combine(gameFolder, "picture" + extension), data);
+        ImageFile.Write(Path.Combine(gameFolder, "picture" + extension), data, () => Remove(gameFolder, recycleBin));
     }
 
     public static void Remove(string gameFolder, IRecycleBin recycleBin)

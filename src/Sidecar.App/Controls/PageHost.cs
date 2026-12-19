@@ -67,7 +67,7 @@ public sealed class PageHost : Panel
             view.Background = Brushes.White;   // what browsers put behind a page that sets no color of its own
             page.Going += uri => { if (views.TryGetValue(page, out var open) && open == view) open.Navigate(uri); };
             view.NavigationStarted += (_, _) => Track(page, view);
-            view.NavigationCompleted += (_, _) => { Track(page, view); _ = TakeIcon(page, view); };
+            view.NavigationCompleted += (_, e) => { Track(page, view); if (e.IsSuccess) _ = TakeIcon(page, view); };
             views[page] = view;
             Children.Add(view);
         }
@@ -91,8 +91,9 @@ public sealed class PageHost : Panel
     {
         try
         {
+            if (ImageSize.Of(data) is not { Width: > 1 and <= 1024, Height: > 1 and <= 1024 }) return false;
             using var image = new Bitmap(new MemoryStream(data));
-            return image.PixelSize.Width > 1;
+            return true;
         }
         catch (Exception) { return false; }
     }
@@ -104,6 +105,7 @@ public sealed class PageHost : Panel
         string? named = null;
         try { named = await view.InvokeScript(SiteIcons.Script); }
         catch (Exception) { }   // closing; the usual address may still work
+        if (SiteIcons.AnsweredBy(named) is { } from && SiteIcons.SiteOf(from) != SiteIcons.SiteOf(page.Url)) named = null;   // it led elsewhere meanwhile
         async Task<byte[]?> Draw(Uri icon)
         {
             try

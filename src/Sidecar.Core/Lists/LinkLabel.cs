@@ -9,10 +9,12 @@ public static partial class LinkLabel
     public static string Short(string label, string game)
     {
         if (Uri.TryCreate(label, UriKind.Absolute, out var url) && url.Host.Length > 0) return url.Host.StartsWith("www.") ? url.Host[4..] : url.Host;
-        var text = TrailingBrackets().Replace(label.Split(" | ")[0].Trim(), "");
-        if (game.Length > 0 && text.Length > game.Length && text.StartsWith(game, StringComparison.OrdinalIgnoreCase) && !char.IsLetterOrDigit(text[game.Length]))
-            text = text[game.Length..].TrimStart(' ', ':', '-', '–', '—', '\'').Trim();
-        return text.Length < 3 ? label : text;
+        var parts = label.Split(" | ", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var part = parts.FirstOrDefault(p => !p.Equals(game, StringComparison.OrdinalIgnoreCase)) ?? label;
+        var text = TrailingBrackets().Replace(part, "");
+        if (game.Length > 0 && text.Length > game.Length && text.StartsWith(game, StringComparison.OrdinalIgnoreCase) && !char.IsLetterOrDigit(text[game.Length]) && text[game.Length] is not ('\'' or '’'))
+            text = text[game.Length..].TrimStart(' ', ':', '-', '–', '—').Trim();
+        return text.Length < 3 ? part : text;
     }
 
     [GeneratedRegex(@"\s*\([^()]*\)\s*$")]

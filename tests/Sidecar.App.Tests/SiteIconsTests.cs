@@ -57,6 +57,16 @@ public sealed class SiteIconsTests : IDisposable
     }
 
     [Fact]
+    public void Knows_which_page_answered()
+    {
+        var named = Named(["https://other.example/x"], ["https://other.example/48.png", "48x48", ""]);
+        Assert.Equal("other.example", SiteIcons.AnsweredBy(named)!.Host);
+        Assert.Equal(["/48.png", "/favicon.ico"], SiteIcons.Addresses(named, Page).Select(a => a.AbsolutePath));
+        Assert.Null(SiteIcons.AnsweredBy(null));
+        Assert.NotEqual(SiteIcons.DrawScript(new Uri("https://w.example/a.svg")).Split('\n')[1], SiteIcons.DrawScript(new Uri("https://w.example/b.svg")).Split('\n')[1]);
+    }
+
+    [Fact]
     public async Task An_SVG_is_drawn_by_the_page()
     {
         var web = new Web(_ => null);

@@ -15,11 +15,11 @@
     <Style Selector="Border.card"><Setter Property="CornerRadius" Value="12" /><Setter Property="Padding" Value="24,20" /></Style>
     <Style Selector="Border.rule"><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /><Setter Property="BorderThickness" Value="0,1,0,0" /></Style>
     <Style Selector="Button.chip"><Setter Property="CornerRadius" Value="14" /><Setter Property="Padding" Value="13,4" /><Setter Property="Margin" Value="8,3,0,3" /><Setter Property="MaxWidth" Value="240" /></Style>
-    <Style Selector="Button.chip:not(:pointerover) /template/ ContentPresenter#PART_ContentPresenter, StackPanel.go Button:not(.accent):not(.quiet):not(:pointerover) /template/ ContentPresenter#PART_ContentPresenter, ToggleButton:not(:checked):not(:pointerover) /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.chip:not(:pointerover) /template/ ContentPresenter#PART_ContentPresenter, WrapPanel.go Button:not(.accent):not(.quiet):not(:pointerover) /template/ ContentPresenter#PART_ContentPresenter, ToggleButton:not(:checked):not(:pointerover) /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource StrongLineBrush}" />
     </Style>
-    <Style Selector="StackPanel.go Button"><Setter Property="Padding" Value="18,10" /><Setter Property="CornerRadius" Value="8" /><Setter Property="FontSize" Value="14" /></Style>
+    <Style Selector="WrapPanel.go Button"><Setter Property="Padding" Value="18,10" /><Setter Property="CornerRadius" Value="8" /><Setter Property="FontSize" Value="14" /></Style>
     <Style Selector="Button.goal"><Setter Property="CornerRadius" Value="12" /><Setter Property="Padding" Value="18,16" /><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
     <Style Selector="Button.goal:not(.accent):not(.quiet):not(:pointerover) /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
@@ -57,7 +57,7 @@
   <ScrollViewer x:Name="Scroll" Background="{DynamicResource FrameBrush}">
     <StackPanel>
       <!-- The game's picture, fading into the window, or a tint without one -->
-      <Panel x:Name="Hero" Height="190">
+      <Panel x:Name="Hero" MinHeight="190">
         <Border IsHitTestVisible="False">
           <Border.OpacityMask>
             <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
@@ -82,7 +82,7 @@
           </Panel>
         </Border>
         <DockPanel x:Name="HeroText" Margin="48,0,48,28" VerticalAlignment="Bottom">
-          <StackPanel x:Name="Go" Classes="go" DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10" VerticalAlignment="Bottom" Margin="20,0,0,0">
+          <WrapPanel x:Name="Go" Classes="go" DockPanel.Dock="Right" ItemSpacing="10" LineSpacing="10" VerticalAlignment="Bottom">
             <Button x:Name="PictureButton" Classes="quiet" Click="OnPicture" AutomationProperties.Name="Game picture" ToolTip.Tip="This game's picture">
               <Panel>
                 <TextBlock x:Name="AddPictureText" Text="Add a picture" Foreground="{DynamicResource MutedBrush}" />
@@ -98,7 +98,7 @@
             <Button Classes="accent" FontWeight="SemiBold" MaxWidth="300" Command="{Binding Home.OpenLastPageCommand}" IsVisible="{Binding Home.LastPage, Converter={x:Static ObjectConverters.IsNotNull}}">
               <TextBlock Text="{Binding Home.LastPage}" TextTrimming="CharacterEllipsis" />
             </Button>
-          </StackPanel>
+          </WrapPanel>
           <StackPanel Spacing="4">
             <TextBlock Text="{Binding Home.Title}" FontSize="46" FontWeight="Bold" LetterSpacing="-0.5" TextTrimming="CharacterEllipsis" />
             <TextBlock FontSize="15" Opacity="0.85" Text="{Binding Home.Played}" IsVisible="{Binding Home.Played, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -181,11 +181,11 @@
                 </StackPanel>
               </StackPanel>
             </Border>
-            <ItemsControl ItemsSource="{Binding Home.Goals}" IsVisible="{Binding Home.HasGoals}" Margin="-12,0">
-              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding Home.GoalColumns}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl ItemsSource="{Binding Home.Goals}" IsVisible="{Binding Home.HasGoals}" Margin="-12,-8">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding $parent[v:HomeView].GoalColumns}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:GoalViewModel">
-                  <Button Classes="goal" Margin="12,0" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Title}" ToolTip.Tip="{Binding Detail}">
+                  <Button Classes="goal" Margin="12,8" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Title}" ToolTip.Tip="{Binding Detail}">
                     <DockPanel>
                       <c:ProgressRing DockPanel.Dock="Left" Width="44" Height="44" Thickness="4" Margin="0,0,16,0" Value="{Binding Share}" Track="{DynamicResource StrongLineBrush}" Fill="{DynamicResource AccentBrush}" />
                       <StackPanel VerticalAlignment="Center" Spacing="2">

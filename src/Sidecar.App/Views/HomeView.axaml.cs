@@ -5,6 +5,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Sidecar.App.Services;
 using Sidecar.App.ViewModels;
 
 namespace Sidecar.App.Views;
@@ -12,7 +13,12 @@ namespace Sidecar.App.Views;
 /// <summary>A game's home, in the center of the main window.</summary>
 public partial class HomeView : UserControl
 {
-    private const double TwoColumns = 860, PlainHero = 190;
+    private const double TwoColumns = 860, ButtonsBesideName = 1200, PlainHero = 190, TopBar = 40, WidestPicture = 2560;
+
+    public static readonly StyledProperty<int> GoalColumnsProperty = AvaloniaProperty.Register<HomeView, int>(nameof(GoalColumns), 2);
+    /// <summary>How many of the other goals go beside each other: enough room for their names comes first.</summary>
+    public int GoalColumns { get => GetValue(GoalColumnsProperty); set => SetValue(GoalColumnsProperty, value); }
+
     private HomeViewModel? home;
     private Bitmap? picture;
     private (string Path, DateTime Changed)? shown;
@@ -46,15 +52,20 @@ public partial class HomeView : UserControl
         ShowPicture();
         var wide = Bounds.Width >= TwoColumns;
         var side = wide ? 48 : 24;
-        Hero.Height = picture is null ? wide ? PlainHero : PlainHero + 50 : Math.Clamp(Bounds.Height * (home.IsSparse ? 0.44 : 0.3), 230, 620);
-        HeroText.Margin = new Thickness(side, 0, side, 28);
+        Hero.MinHeight = picture is null ? PlainHero : Math.Clamp(Bounds.Height * (home.IsSparse ? 0.44 : 0.3), 230, 620);
+        HeroText.Margin = new Thickness(side, TopBar + 4, side, 28);   // buttons that wrap make it taller, never under the top bar
         Body.Margin = new Thickness(side, 4, side, side);
-        DockPanel.SetDock(Go, wide ? Dock.Right : Dock.Bottom);
-        Go.Margin = wide ? new Thickness(20, 0, 0, 0) : new Thickness(0, 12, 0, 0);
+        var beside = Bounds.Width >= ButtonsBesideName;
+        DockPanel.SetDock(Go, beside ? Dock.Right : Dock.Bottom);
+        Go.Margin = beside ? new Thickness(20, 0, 0, 0) : new Thickness(0, 12, 0, 0);
+        Go.MaxWidth = beside ? Bounds.Width * 0.6 : double.PositiveInfinity;
+        Go.ItemsAlignment = beside ? WrapPanelItemsAlignment.End : WrapPanelItemsAlignment.Start;
         // In one column, what happened last time comes before the goals.
         Grid.SetColumn(StoryPart, wide ? 1 : 0);
         Grid.SetRow(StoryPart, wide || home.HasLast ? 0 : 1);
         Grid.SetRow(GoalsPart, !wide && home.HasLast ? 1 : 0);
+        var goalsWidth = wide ? (Bounds.Width - 2 * side - 24) * 1.75 / 2.75 : Bounds.Width - 2 * side;
+        GoalColumns = Math.Clamp((int)(goalsWidth / 290), 1, home.Goals.Count == 3 ? 3 : 2);
         Columns.ColumnSpacing = wide ? 24 : 0;
         Columns.RowSpacing = wide ? 0 : 24;
         Columns.ColumnDefinitions[1].Width = wide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
@@ -71,8 +82,9 @@ public partial class HomeView : UserControl
         {
             try
             {
-                using var stream = File.OpenRead(file.Item1);
-                picture = Bitmap.DecodeToWidth(stream, 2560);
+                using var stream = new MemoryStream(File.ReadAllBytes(file.Item1));
+                if (ImageSize.Of(stream.ToArray()) is { } size && size.Width * size.Height <= MainViewModel.MostPixels)
+                    picture = size.Width > WidestPicture ? Bitmap.DecodeToWidth(stream, (int)WidestPicture) : new Bitmap(stream);
             }
             catch (Exception) { shown = null; }   // half copied or not an image after all: plain for now, and tried again
         }
@@ -84,19 +96,19 @@ public partial class HomeView : UserControl
 
     private void OnPicture(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainViewModel main) return;
-        List<Control> items = [Menus.Item("Choose a picture...", () => _ = Choose(main)), Menus.Item("Paste a picture", () => _ = Paste(main))];
-        if (main.SteamPicture() is { } steam) items.Add(Menus.Item("Use the one from Steam", () => main.SetPicture(() => File.ReadAllBytes(steam))));
+        if (DataContext is not MainViewModel { SelectedGame.FolderPath: { } game } main) return;
+        List<Control> items = [Menus.Item("Choose a picture...", () => _ = Choose(main, game)), Menus.Item("Paste a picture", () => _ = Paste(main, game))];
+        if (main.SteamPicture() is { } steam) items.Add(Menus.Item("Use the one from Steam", () => main.SetPicture(game, () => File.ReadAllBytes(steam))));
         if (home?.Picture is not null) items.Add(Menus.Item("Remove the picture", main.RemovePicture));
         Menus.Show(PictureButton, items);
     }
 
-    private static async Task Choose(MainViewModel main)
+    private static async Task Choose(MainViewModel main, string game)
     {
-        if (main.Dialogs is not null && await main.Dialogs.PickPicture($"A picture for {main.SelectedGame?.DisplayName}") is { } path) main.SetPicture(() => File.ReadAllBytes(path));
+        if (main.Dialogs is not null && await main.Dialogs.PickPicture($"A picture for {main.SelectedGame?.DisplayName}") is { } path) main.SetPicture(game, () => File.ReadAllBytes(path));
     }
 
-    private async Task Paste(MainViewModel main)
+    private async Task Paste(MainViewModel main, string game)
     {
         try
         {
@@ -105,7 +117,7 @@ public partial class HomeView : UserControl
             if (image is null) { main.StatusMessage = "There's no picture on the clipboard. Right-click one in your browser and copy it first."; return; }
             using var data = new MemoryStream();
             image.Save(data);
-            main.SetPicture(data.ToArray);
+            main.SetPicture(game, data.ToArray);
         }
         catch (Exception e) { main.StatusMessage = $"Couldn't paste the picture: {e.Message}"; }   // another program can hold the clipboard
     }

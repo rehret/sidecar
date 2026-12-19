@@ -70,8 +70,6 @@ public sealed partial class HomeViewModel : ObservableObject
     public TopGoalViewModel? Top { get; private set; }
     public string NoGoalsHeading { get; private set; } = "";
     public string NoGoalsText { get; private set; } = "";
-    /// <summary>How many of the other goals go beside each other.</summary>
-    public int GoalColumns => Goals.Count == 3 ? 3 : 2;
 
     /// <summary>The game's picture, a file that may have changed since.</summary>
     public string? Picture { get; private set; }

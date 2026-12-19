@@ -5,6 +5,7 @@ using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
 using Sidecar.Core.Journals;
 using Sidecar.Core.Lists;
+using SkiaSharp;
 using Sidecar.Core.Notes;
 
 namespace Sidecar.App.Tests;
@@ -406,17 +407,25 @@ public sealed class HomeViewModelTests : IDisposable
         Assert.Equal(("Open B", "Last played today"), (Home.LastPage, Home.Played));
     }
 
+    private static byte[] Image(SKEncodedImageFormat format)
+    {
+        using var image = new SKBitmap(4, 2);
+        return image.Encode(format, 90).ToArray();
+    }
+
     [Fact]
     public void A_game_can_have_a_picture_from_anywhere()
     {
         var game = Path.Combine(folder, "games", "one");
         Assert.Null(Home.Picture);
-        main.SetPicture(() => [0x89, 0x50, 0x4E, 0x47, 1]);
+        main.SetPicture(game, () => Image(SKEncodedImageFormat.Png));
         Assert.Equal(Path.Combine(game, "picture.png"), Home.Picture);
-        main.SetPicture(() => "<svg"u8.ToArray());
+        main.SetPicture(game, () => "<svg"u8.ToArray());
         Assert.Contains("isn't a picture", main.StatusMessage);
         Assert.NotNull(Home.Picture);   // the one it had stays
-        main.SetPicture(() => [0xFF, 0xD8, 0xFF, 1]);
+        main.SetPicture(game, () => [0x89, 0x50, 0x4E, 0x47, 1]);   // only looks like one
+        Assert.True(new FileInfo(Home.Picture).Length > 5);
+        main.SetPicture(game, () => Image(SKEncodedImageFormat.Jpeg));
         Assert.Equal("picture.jpg", Assert.Single(Directory.GetFiles(game, "picture.*").Select(Path.GetFileName)));
         main.RemovePicture();
         Assert.Null(Home.Picture);

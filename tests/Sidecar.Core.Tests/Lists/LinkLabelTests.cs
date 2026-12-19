@@ -10,6 +10,9 @@ public sealed class LinkLabelTests
     [InlineData("Marathoners guide", "Marathoners guide")]
     [InlineData("Marathon", "Marathon")]
     [InlineData("Guide", "Guide")]
+    [InlineData("Marathon's best weapons", "Marathon's best weapons")]
+    [InlineData("Marathon’s best weapons", "Marathon’s best weapons")]
+    [InlineData("Marathon | Keys", "Keys")]
     [InlineData("(old)", "(old)")]
     [InlineData("https://www.w.example/a/b", "w.example")]
     public void Keeps_the_part_that_tells_links_apart(string label, string shown) => Assert.Equal(shown, LinkLabel.Short(label, "Marathon"));

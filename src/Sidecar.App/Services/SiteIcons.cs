@@ -10,14 +10,14 @@ namespace Sidecar.App.Services;
 /// </summary>
 public sealed class SiteIcons(string folder, HttpMessageHandler? handler = null)
 {
-    /// <summary>Run in a page: every icon it names, with its sizes and type.</summary>
-    public const string Script = "JSON.stringify([...document.querySelectorAll('link[rel~=\"icon\" i],link[rel=\"apple-touch-icon\" i]')].map(l=>[l.href,l.getAttribute('sizes')||'',l.type||'']))";
+    /// <summary>Run in a page: its address, then every icon it names, with its sizes and type.</summary>
+    public const string Script = "JSON.stringify([[location.href],...[...document.querySelectorAll('link[rel~=\"icon\" i],link[rel=\"apple-touch-icon\" i]')].map(l=>[l.href,l.getAttribute('sizes')||'',l.type||''])])";
 
     /// <summary>Run in a page: has it draw one of its icons as a PNG, for the kinds only a browser can draw. Answers
     /// nothing until it's drawn, so it's run again; then the PNG as a data address, or "none".</summary>
     public static string DrawScript(Uri icon) => $$"""
         (() => {
-          const key = Symbol.for('sidecar icon');
+          const key = Symbol.for('sidecar icon ' + {{JsonSerializer.Serialize(icon.AbsoluteUri)}});
           if (window[key] !== undefined) return window[key];
           window[key] = '';
           const image = new Image();
@@ -88,18 +88,24 @@ public sealed class SiteIcons(string folder, HttpMessageHandler? handler = null)
 
     private static bool IsSvg(Uri address, string type) => type.Contains("svg") || address.AbsolutePath.EndsWith(".svg", StringComparison.OrdinalIgnoreCase);
 
+    private static string[][] Rows(string? answer)
+    {
+        try
+        {
+            if (answer is ['"', ..]) answer = JsonSerializer.Deserialize<string>(answer);
+            return string.IsNullOrEmpty(answer) ? [] : JsonSerializer.Deserialize<string[][]>(answer) ?? [];
+        }
+        catch (JsonException) { return []; }
+    }
+
+    /// <summary>The page that answered the script.</summary>
+    public static Uri? AnsweredBy(string? named) => Rows(named).FirstOrDefault() is [{ } address] && Uri.TryCreate(address, UriKind.Absolute, out var page) ? page : null;
+
     /// <summary>Best first: the smallest that's large enough, then the largest. An SVG is drawn at 64.</summary>
     public static IReadOnlyList<Uri> Addresses(string? named, Uri page)
     {
-        string[][] icons = [];
-        try
-        {
-            if (named is ['"', ..]) named = JsonSerializer.Deserialize<string>(named);
-            if (!string.IsNullOrEmpty(named)) icons = JsonSerializer.Deserialize<string[][]>(named) ?? [];
-        }
-        catch (JsonException) { }
         static int Size(string sizes) => sizes.Split('x', ' ') is [var first, ..] && int.TryParse(first, out var size) ? size : 16;
-        return icons.Where(i => i is [not null, not null, not null] && GameLibrary.IsWebUrl(i[0]))
+        return Rows(named).Where(i => i is [not null, not null, not null] && GameLibrary.IsWebUrl(i[0]))
             .Select(i => (Address: new Uri(i[0]), Type: i[2], Size: Size(i[1])))
             .Select(i => (i.Address, Size: IsSvg(i.Address, i.Type) ? 64 : i.Size))
             .OrderBy(i => i.Size < Wanted).ThenBy(i => i.Size < Wanted ? -i.Size : i.Size)
