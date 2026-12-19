@@ -113,7 +113,7 @@ public sealed class GameEditor(string configFolder, IRecycleBin? recycleBin = nu
             for (var i = 0; i < sites.Count; i++)
                 if (lines.FindIndex(l => l == -1) >= 0 && Enumerable.Range(0, count).Where(at => lines[at] == -1 && Written(at, "url") == sites[i].Url.Trim()).Append(-1).First() is var same and >= 0) lines[same] = i;
             for (var i = 0; i < sites.Count; i++)   // another address at a site that's there
-                if (!lines.Contains(i) && Enumerable.Range(0, count).Where(at => lines[at] == -1 && sites[i].IsAt(Written(at, "url")!.Replace(LookupConfig.Place, "x"))).Append(-1).First() is var changed and >= 0) lines[changed] = i;
+                if (!lines.Contains(i) && Enumerable.Range(0, count).Where(at => lines[at] == -1 && sites[i].IsAt(LookupConfig.Sample(Written(at, "url")!))).Append(-1).First() is var changed and >= 0) lines[changed] = i;
             for (var at = count - 1; at >= 0; at--)
                 if (lines[at] == -1) { p.Take(["lookup", at]); lines.RemoveAt(at); }
             for (var at = 0; at < lines.Count; at++)

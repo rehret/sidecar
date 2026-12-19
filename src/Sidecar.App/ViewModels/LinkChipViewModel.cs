@@ -9,6 +9,7 @@ public sealed partial class LinkChipViewModel(string name, ListLink link, ListsV
     /// <summary>Everything that makes this link differ from another.</summary>
     public object Shows => (name, link);
     public string Name => name;
+    public string Url => link.Url;
     public string Tip => link.Title is null ? link.Url : $"{link.Title}\n{link.Url}";
     /// <summary>It was found by name, so it can be the wrong page.</summary>
     public bool IsFound => owner.Look.Open(link).For is not null;

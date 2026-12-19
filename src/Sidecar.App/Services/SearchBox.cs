@@ -1,6 +1,4 @@
 using System.Text.Json;
-using Sidecar.Core.Config;
-using Sidecar.Core.Lists;
 
 namespace Sidecar.App.Services;
 
@@ -12,7 +10,7 @@ public static class SearchBox
     /// <summary>Part of what every page is asked to run: remembers what was right-clicked.</summary>
     public const string Remember = "window.addEventListener('contextmenu', e => window.__sidecarBox = e.composedPath()[0], true);";
 
-    /// <summary>Run in the page: the address its form would go to with {name} typed in the box, and what's typed there now.</summary>
+    /// <summary>Run in the page: the address its form would go to with {name} typed in the box, what's typed there now, and where that is.</summary>
     public const string Script = """
         (() => {
           const box = window.__sidecarBox;
@@ -29,20 +27,18 @@ public static class SearchBox
               address = to.origin + to.pathname + '?' + parts.join('&');
             } catch { }
           }
-          return JSON.stringify({ Form: address, Text: String(box.value), At: location.href });
+          const heading = [...document.querySelectorAll('h1')].map(h => h.innerText.trim()).find(t => t && t.length < 120);
+          return JSON.stringify({ Form: address, Text: String(box.value), At: location.href, Heading: heading ?? null });
         })()
         """;
 
-    private sealed record Answer(string? Form, string? Text, string? At);
-
-    /// <summary>The address to look names up at. Null when the page doesn't tell.</summary>
-    public static string? FormIn(string? answered)
+    /// <summary>What the page answered. Null when that can't be read.</summary>
+    public static SearchBoxAnswer? Read(string? answered)
     {
         try
         {
             if (answered is ['"', ..]) answered = JsonSerializer.Deserialize<string>(answered);
-            if (string.IsNullOrEmpty(answered) || JsonSerializer.Deserialize<Answer>(answered) is not { } page) return null;
-            return page.Form is { } form && LookupConfig.IsUsable(form) ? form : LookUps.FormOf(page.At ?? "", page.Text ?? "");
+            return string.IsNullOrEmpty(answered) ? null : JsonSerializer.Deserialize<SearchBoxAnswer>(answered);
         }
         catch (JsonException) { return null; }
     }

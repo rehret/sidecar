@@ -40,7 +40,7 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GameList l
 
     /// <summary>An address to look names up at, offered once the links here show one.</summary>
     public string? LookupOffer => owner.OfferedLookup is { } url && List.Entries.Count > 0
-        ? $"Several links here only differ in the name. Sidecar can look up every goal and need without a link the same way, at {new Uri(url.Replace(Core.Config.LookupConfig.Place, "x")).Host}." : null;
+        ? $"Several links here only differ in the name. Sidecar can look up every goal and need without a link the same way, at {new Uri(Core.Config.LookupConfig.Sample(url)).Host}." : null;
 
     public ObservableCollection<LeftoverViewModel> Leftovers { get; } = [];
     public ObservableCollection<DisagreementViewModel> Disagreements { get; } = [];

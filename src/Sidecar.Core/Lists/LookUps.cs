@@ -36,13 +36,18 @@ public sealed partial class LookUps(IReadOnlyList<LookupConfig> sites, IReadOnly
     /// <summary>Where a name leads at each site.</summary>
     private IEnumerable<(LookupConfig? Site, ListLink Link)> All(string name) => sites.Count == 0
         ? Kept(name, (LookupConfig?)null) is { } term ? [(null, new ListLink(name, term.Url) { Found = (name, null) })] : []
-        : sites.Select(s => ((LookupConfig?)s, new ListLink(s.Name, Kept(name, s)?.Url ?? s.Url.Replace(LookupConfig.Place, Uri.EscapeDataString(name))) { Found = (name, s.Name) }));
+        : sites.Select(s => ((LookupConfig?)s, new ListLink(s.Name, Kept(name, s)?.Url ?? LookupConfig.For(s.Url, name)) { Found = (name, s.Name) }));
 
+    /// <summary>A name's page at each site.</summary>
+    public IReadOnlyList<ListLink> AtSites(string name) => sites.Count == 0 ? [] : All(name).Select(f => f.Link).ToList();
+
+    /// <summary>Only for addresses that hold the name itself: one that was rewritten, such as "some_name", can't be read back.</summary>
     private (string Name, LookupConfig Site)? Match(string url)
     {
         foreach (var site in sites)
         {
             var parts = site.Url.Split(LookupConfig.Place);
+            if (parts.Length != 2) continue;
             if (url.Length <= parts[0].Length + parts[1].Length || !url.StartsWith(parts[0], StringComparison.OrdinalIgnoreCase) || !url.EndsWith(parts[1], StringComparison.OrdinalIgnoreCase)) continue;
             // As written: in a name they're escaped, and bare ones mean there's more to the address.
             var written = url[parts[0].Length..^parts[1].Length];
@@ -73,8 +78,16 @@ public sealed partial class LookUps(IReadOnlyList<LookupConfig> sites, IReadOnly
         return Match(link.Url) is var (name, site) ? new OpenedLink(new ListLink(name, Kept(name, site)?.Url ?? link.Url), name, site.Name) : new OpenedLink(link);
     }
 
-    /// <summary>The form of an address that a search for some text led to. Null when the text isn't in it.</summary>
-    public static string? FormOf(string url, string text) => string.IsNullOrWhiteSpace(text) ? null : Forms(url, [text.Trim()]).Select(f => f.Form).FirstOrDefault(LookupConfig.IsUsable);
+    /// <summary>The form of an address that has a name in it: what a search for it led to, or its own page.</summary>
+    public static AddressForm FormOf(string url, string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0) return new AddressForm(null, false);
+        if (Forms(url, [name]).Select(f => f.Form).Concat(LookupConfig.Ways(name).SelectMany(w => FormsWith(url, w.Text, w.Place, w.Match))).FirstOrDefault(LookupConfig.IsUsable) is not { } form) return new AddressForm(null, false);
+        // What a search is sent is written the same way everywhere, but a page's own address isn't.
+        var isSent = form[form.IndexOf('{') - 1] == '=';
+        return isSent || LookupConfig.HasSeveralWords(name) ? new AddressForm(form, false) : new AddressForm(null, true);
+    }
 
     /// <summary>The address that several links in the lists share but for the name, as one to look names up by. Null when there's none.</summary>
     public static string? Detect(IEnumerable<GameList> lists)
@@ -97,13 +110,19 @@ public sealed partial class LookUps(IReadOnlyList<LookupConfig> sites, IReadOnly
         foreach (var name in names.DistinctBy(Names.Key))
             foreach (var written in new[] { Uri.EscapeDataString(name), Uri.EscapeDataString(name).Replace("%20", "+"), name }.Distinct())
             {
-                var at = url.LastIndexOf(written, StringComparison.OrdinalIgnoreCase);
-                if (at < 0 || written.Length == 0) continue;
-                var (before, after) = (url[..at], url[(at + written.Length)..]);
-                // Whole: "Ash" in "/Dash" isn't a name, and in "/Ash_(Frame)" it's only some of one.
-                if (before.Length > 0 && before[^1] is '/' or '=' or ':' && (after.Length == 0 || after[0] is '/' or '&' or '#' or '?')) yield return (before + LookupConfig.Place + after, name);
+                if (written.Length == 0 || !url.Contains(written, StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (var form in FormsWith(url, written, LookupConfig.Place, StringComparison.OrdinalIgnoreCase)) yield return (form, name);
                 break;
             }
+    }
+
+    private static IEnumerable<string> FormsWith(string url, string written, string place, StringComparison match)
+    {
+        var at = written.Length == 0 ? -1 : url.LastIndexOf(written, match);
+        if (at < 0) yield break;
+        var (before, after) = (url[..at], url[(at + written.Length)..]);
+        // Whole: "Ash" in "/Dash" isn't a name, and in "/Ash_(Frame)" it's only some of one.
+        if (before.Length > 0 && before[^1] is '/' or '=' or ':' && (after.Length == 0 || after[0] is '/' or '&' or '#' or '?')) yield return before + place + after;
     }
 
     /// <summary>"Dante: Infernal Symphony" is about Dante.</summary>

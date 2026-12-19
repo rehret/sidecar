@@ -262,7 +262,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     /// <summary>The same from anywhere. Sites that stay keep their names.</summary>
     public static void SetLookups(GameEditor editor, string folder, IReadOnlyList<LookupConfig> now, IEnumerable<string> urls) =>
         editor.SetLookups(folder, Named(urls.Select(u => u.Trim()).Where(u => u.Length > 0).Distinct().Select(u => now.FirstOrDefault(l => l.Url == u)
-            ?? new LookupConfig { Url = u, Name = now.FirstOrDefault(l => l.IsAt(u.Replace(LookupConfig.Place, "x")))?.Name ?? "" }), keepAll: true), now);
+            ?? new LookupConfig { Url = u, Name = now.FirstOrDefault(l => l.IsAt(LookupConfig.Sample(u)))?.Name ?? "" }), keepAll: true), now);
 
     /// <summary>The sites that can be used, each with a name that no other has: kept pages go by it.</summary>
     private static List<LookupConfig> Named(IEnumerable<LookupConfig> sites, bool keepAll = false)
@@ -278,29 +278,47 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         return named;
     }
 
-    private static string HostOf(string url) => Uri.TryCreate(url.Replace(LookupConfig.Place, "x"), UriKind.Absolute, out var site) ? LinkLabel.Short(site.GetLeftPart(UriPartial.Authority), "") : "";
+    private static string HostOf(string url) => Uri.TryCreate(LookupConfig.Sample(url), UriKind.Absolute, out var site) ? LinkLabel.Short(site.GetLeftPart(UriPartial.Authority), "") : "";
 
     /// <summary>Looks names up with a search box that was picked on a page, next to the sites that are there.</summary>
     /// <param name="answered">What <see cref="SearchBox.Script"/> answered.</param>
-    public void UseSearch(string? answered)
+    public async Task UseSearch(string? answered)
     {
-        if (game is null) return;
-        if (SearchBox.FormIn(answered) is not { } url)
-        {
-            report("Sidecar couldn't tell how this site is searched. Search it for something first. Then, on the page with the results, right-click the search box with that word still in it.");
-            return;
-        }
+        if (game is not { } of) return;
+        if (await FormFrom(SearchBox.Read(answered)) is not { } url || game?.FolderPath != of.FolderPath) return;
         var made = new LookupConfig { Url = url };
-        var there = lookups.ToList().FindIndex(l => made.IsAt(l.Url.Replace(LookupConfig.Place, "x")));
+        var there = lookups.ToList().FindIndex(l => made.IsAt(LookupConfig.Sample(l.Url)));
         var first = lookups.Count == 0;
         if (SetLookups(there < 0 ? lookups.Select(l => l.Url).Append(url) : lookups.Select((l, i) => i == there ? url : l.Url)))
             report($"Goals and needs {(first ? "now have a link" : there < 0 ? "now also have a link" : "now have their link")} to {HostOf(url)}, found by name. The game's settings have the address.");
     }
 
+    /// <summary>The address to look names up at, as a page shows it. Asks what the page is about when its address doesn't show that by itself.</summary>
+    private async Task<string?> FormFrom(SearchBoxAnswer? page)
+    {
+        if (page?.Form is { } form && LookupConfig.IsUsable(form)) return form;
+        if (page?.At is not { } address || !Uri.TryCreate(address, UriKind.Absolute, out var at) || at.PathAndQuery == "/" && at.Fragment.Length < 2)
+        {
+            report("Sidecar can't tell from this page how the site is searched. Open the site's page for something with a name of two words or more, or its search results for it. Then right-click the search box there.");
+            return null;
+        }
+        var found = new[] { page.Text, page.Heading }.Select(t => LookUps.FormOf(address, t ?? "")).ToList();
+        if (found.FirstOrDefault(f => f.Url is not null)?.Url is { } told) return told;
+        if (!found.Any(f => f.IsUnclear))
+        {
+            if (Dialogs is null || await Dialogs.AskText("What is this page about?", $"Type the name the way the game writes it. Sidecar looks for it in this page's address, to learn how the site writes names:\n{address}", string.IsNullOrWhiteSpace(page.Text) ? page.Heading ?? "" : page.Text) is not { } name) return null;
+            found = [LookUps.FormOf(address, name)];
+            if (found[0].Url is { } typed) return typed;
+        }
+        report(found.Any(f => f.IsUnclear) ? "This page's name is one word, which doesn't show how the site writes longer names. Do the same on the page of something with a name of two words or more."
+            : "That name isn't in this page's address, so Sidecar can't tell how the site writes names. Try it on a page about one thing, with that thing's name in the address.");
+        return null;
+    }
+
     private static string ConfigFolderOf(GameEntry game) => Path.GetDirectoryName(Path.GetDirectoryName(game.FolderPath)!)!;
 
     /// <summary>What to call links to the site.</summary>
-    private static string SiteName(string url) => !Uri.TryCreate(url.Replace(LookupConfig.Place, "x"), UriKind.Absolute, out var site) ? "" : site.Host.Contains("wiki", StringComparison.OrdinalIgnoreCase) ? "Wiki" : LinkLabel.Short(site.GetLeftPart(UriPartial.Authority), "");
+    private static string SiteName(string url) => !Uri.TryCreate(LookupConfig.Sample(url), UriKind.Absolute, out var site) ? "" : site.Host.Contains("wiki", StringComparison.OrdinalIgnoreCase) ? "Wiki" : LinkLabel.Short(site.GetLeftPart(UriPartial.Authority), "");
 
     [RelayCommand] private void UseLookup() { if (OfferedLookup is { } url && SetLookups([url])) Say("Goals and needs have a link there now, found by name", null); }
 
@@ -601,7 +619,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     }
 
     /// <summary>What the dialog for changing the addresses by hand says.</summary>
-    public const string LookupHelp = $"Addresses that find a page by name, one per line, with {LookupConfig.Place} where the name goes. Every goal and need gets a link to each. The easy way to add one is to open the site in Sidecar, right-click its search box and pick \"{SearchBox.MenuText}\".";
+    public const string LookupHelp = $"Addresses that find a page by name, one per line, with {LookupConfig.Place} where the name goes. For a site that writes names its own way, type one of {LookupConfig.Others} instead. Every goal and need gets a link to each. The easy way to add one is to open the site in Sidecar, right-click its search box and pick \"{SearchBox.MenuText}\".";
 
     /// <summary>Lets the addresses names are looked up at be changed by hand.</summary>
     [RelayCommand]

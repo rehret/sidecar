@@ -271,28 +271,54 @@ public sealed partial class GoalsViewModelTests : IDisposable
     }
 
     [Fact]
-    public void A_picked_search_box_gives_goals_and_needs_a_link_beside_their_own()
+    public async Task A_picked_search_box_gives_goals_and_needs_a_link_beside_their_own()
     {
         Open("entries:\n  - title: Long\n    links: [https://builds.example/long]\n    needs: [Core]\n");
-        Lists.UseSearch("""{"Form":"https://wiki.example/index.php?search={name}&title=Special%3ASearch","Text":"","At":"https://wiki.example/"}""");
+        await Lists.UseSearch("""{"Form":"https://wiki.example/index.php?search={name}&title=Special%3ASearch","Text":"","At":"https://wiki.example/"}""");
         Assert.Contains("wiki.example", main.StatusMessage);
         Assert.Equal("Wiki", Row("Long").Found.Single().Name);
         Assert.Single(Row("Long").Links);
         Assert.Equal("https://wiki.example/index.php?search=Core&title=Special%3ASearch", Lists.Needs.Single().Links.Single().Url);
         // No form, but the results have the word in their address. Another wiki gets another name.
-        Lists.UseSearch("""{"Form":null,"Text":"some word","At":"https://wiki.fans.example/find?q=some+word"}""");
+        await Lists.UseSearch("""{"Form":null,"Text":"some word","At":"https://wiki.fans.example/find?q=some+word"}""");
         Assert.Equal(["Wiki", "wiki.fans.example"], Row("Long").Found.Select(f => f.Name));
         // The same site again replaces it, under the name it was given.
         Write("game.yaml", Read("game.yaml").Replace("name: Wiki", "name: Codex"));
         Lists.Reload();
-        Lists.UseSearch("""{"Form":"https://wiki.example/?s={name}","Text":"","At":"https://wiki.example/"}""");
+        await Lists.UseSearch("""{"Form":"https://wiki.example/?s={name}","Text":"","At":"https://wiki.example/"}""");
         Assert.Equal(["https://wiki.example/?s=Core", "https://wiki.fans.example/find?q=Core"], Lists.Needs.Single().Links.Select(l => l.Url));
         Assert.Equal("Codex", Row("Long").Found[0].Name);
         var before = Read("game.yaml");
-        Lists.UseSearch("""{"Form":null,"Text":"x1","At":"https://app.example/"}""");
-        Lists.UseSearch("");
-        Assert.Contains("couldn't tell", main.StatusMessage);
+        await Lists.UseSearch("""{"Form":null,"Text":"x1","At":"https://app.example/"}""");
+        await Lists.UseSearch("");
+        Assert.Contains("can't tell", main.StatusMessage);
         Assert.Equal(before, Read("game.yaml"));
+    }
+
+    [Fact]
+    public async Task A_page_about_one_thing_shows_how_its_site_writes_names()
+    {
+        Open("entries:\n  - title: Long Bow\n    needs: [Dark Alloy]\n");
+        // The box was emptied by picking something, but the page says what it's about.
+        await Lists.UseSearch("""{"Form":null,"Text":"","At":"https://shop.example/items/some_thing","Heading":"Some Thing"}""");
+        Assert.Contains("url: https://shop.example/items/{some_name}", Read("game.yaml"));
+        Assert.Equal("https://shop.example/items/dark_alloy", Lists.Needs.Single().Links.Single().Url);
+        Assert.Equal("https://shop.example/items/long_bow", Row("Long Bow").Found.Single().Url);
+        // A heading that says something else: asked, and called off first.
+        const string Other = """{"Form":null,"Text":"","At":"https://other.example/Some-Thing","Heading":"Buy and sell"}""";
+        var before = Read("game.yaml");
+        dialogs.Answers.Enqueue(null);
+        await Lists.UseSearch(Other);
+        dialogs.Answers.Enqueue("Else");
+        await Lists.UseSearch(Other);
+        Assert.Contains("isn't in this page's address", main.StatusMessage);
+        Assert.Equal(before, Read("game.yaml"));
+        dialogs.Answers.Enqueue("some thing");
+        await Lists.UseSearch(Other);
+        Assert.Equal("https://other.example/Dark-Alloy", Lists.Needs.Single().Links[1].Url);
+        await Lists.UseSearch("""{"Form":null,"Text":"","At":"https://third.example/items/thing","Heading":"Thing"}""");
+        Assert.Contains("one word", main.StatusMessage);
+        Assert.DoesNotContain("third", Read("game.yaml"));
     }
 
     [Fact]
@@ -318,7 +344,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Changing_the_sites_leaves_the_other_lines_in_the_file_alone()
+    public async Task Changing_the_sites_leaves_the_other_lines_in_the_file_alone()
     {
         const string Wiki = "  # main wiki\n  - name: Wiki\n    url: https://wiki.example/?s={name}\n", Broken = "  # fix me\n  - name: Typo\n    url: https://typo.example/\n", Fans = "  # fans\n  - name: Fans\n    url: https://fans.example/?q={name}\n    mine: yes\n";
         Write("game.yaml", "name: One\nlookup:\n" + Broken + Wiki + Fans);
@@ -328,7 +354,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Assert.Equal(Broken + Fans + Wiki, Sites());
         Lists.SetLookups(["https://fans.example/find/{name}"]);
         Assert.Equal(Broken + Fans.Replace("?q=", "find/"), Sites());
-        Lists.UseSearch("""{"Form":"https://new.example/?s={name}","Text":"","At":"https://new.example/"}""");
+        await Lists.UseSearch("""{"Form":"https://new.example/?s={name}","Text":"","At":"https://new.example/"}""");
         Assert.StartsWith(Broken + Fans.Replace("?q=", "find/") + "  - name: new.example\n", Sites());
     }
 

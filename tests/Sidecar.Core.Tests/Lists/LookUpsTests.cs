@@ -102,10 +102,36 @@ public sealed class LookUpsTests
 
     [Theory]
     [InlineData("https://a.example/search?q=dark+alloy&page=1", "Dark Alloy", "https://a.example/search?q={name}&page=1")]
-    [InlineData("https://a.example/find/aim", "aim ", "https://a.example/find/{name}")]
+    [InlineData("https://a.example/find/dark%20alloy", "dark alloy ", "https://a.example/find/{name}")]
+    [InlineData("https://a.example/search?q=aim", "aim", "https://a.example/search?q={name}")]
+    [InlineData("https://a.example/items/dark_alloy", "Dark Alloy", "https://a.example/items/{some_name}")]
+    [InlineData("https://a.example/en/items/kiteers-ax-5-and-more?tab=1", "Ki'Teer's AX-5 & More", "https://a.example/en/items/{some-name}?tab=1")]
+    [InlineData("https://a.example/wiki/Dark_Alloy", "Dark Alloy", "https://a.example/wiki/{Some_Name}")]
+    [InlineData("https://a.example/wiki/Dark_Alloy", "dark alloy", "https://a.example/wiki/{Some_Name}")]
+    [InlineData("https://a.example/?item=dark_alloy", "Dark Alloy", "https://a.example/?item={some_name}")]
+    [InlineData("https://a.example/items/dark_alloy_set", "Dark Alloy", null)]
     [InlineData("https://a.example/search", "aim", null)]
     [InlineData("https://a.example/search", "", null)]
-    public void A_search_that_was_made_shows_the_form(string url, string text, string? form) => Assert.Equal(form, LookUps.FormOf(url, text));
+    public void A_search_that_was_made_shows_the_form(string url, string text, string? form) => Assert.Equal(form, LookUps.FormOf(url, text).Url);
+
+    [Theory]
+    [InlineData("https://a.example/items/aim", "Aim")]
+    [InlineData("https://a.example/items/AX-52", "AX-52")]
+    public void One_word_in_a_path_does_not_show_how_longer_names_are_written(string url, string text) => Assert.Equal(new AddressForm(null, true), LookUps.FormOf(url, text));
+
+    [Theory]
+    [InlineData("{some_name}", "Ki'Teer's AX-52 & Café", "kiteers_ax_52_and_cafe")]
+    [InlineData("{some-name}", "Dark  Alloy!", "dark-alloy")]
+    [InlineData("{Some_Name}", "Ki'Teer of  Old", "Ki%27Teer_of_Old")]
+    [InlineData("{Some-Name}", "Dark Alloy", "Dark-Alloy")]
+    [InlineData("{name}", "Dark Alloy", "Dark%20Alloy")]
+    public void A_site_gets_names_the_way_it_writes_them(string place, string name, string written)
+    {
+        var looks = new LookUps([new LookupConfig { Name = "Shop", Url = $"https://shop.example/items/{place}" }], []);
+        Assert.Equal($"https://shop.example/items/{written}", looks.Choose(name, [], []).Single().Url);
+        Assert.Equal((name, "Shop"), looks.AtSites(name).Single().Found);
+        Assert.Null(new LookUps([new LookupConfig { Url = "https://shop.example/{some_name}" }], []).NameIn("https://shop.example/dark_alloy"));
+    }
 
     [Theory]
     [InlineData("https://a.example/?q={name}", true)]
@@ -113,5 +139,8 @@ public sealed class LookUpsTests
     [InlineData("a.example/{name}", false)]
     [InlineData("https://{name}.example/", true)]
     [InlineData("https://a.example/{name}/{name}", false)]
+    [InlineData("https://a.example/{some_name}", true)]
+    [InlineData("https://a.example/{some-name}/{Some_Name}", false)]
+    [InlineData("https://a.example/{other}", false)]
     public void An_address_needs_one_place_for_the_name(string url, bool usable) => Assert.Equal(usable, LookupConfig.IsUsable(url));
 }

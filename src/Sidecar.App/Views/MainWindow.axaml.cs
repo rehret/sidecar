@@ -45,7 +45,7 @@ public partial class MainWindow : Window
         PageList.AddHandler(KeyDownEvent, OnPageKey, RoutingStrategies.Tunnel);   // the list itself swallows Enter
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         Host.SearchWanted += OpenSearch;
-        Host.SearchChosen += answer => ViewModel.Lists.UseSearch(answer);
+        Host.SearchChosen += answer => _ = ViewModel.Lists.UseSearch(answer);
         DataContextChanged += (_, _) => { if (DataContext is MainViewModel main) main.Lists.CopyText = text => _ = Clipboard?.SetTextAsync(text); };
         Host.PictureWanted = address => ViewModel.Reference.PictureWanted(address);
         Host.PictureTaken += () => ViewModel.Reference.ShowPictures();
