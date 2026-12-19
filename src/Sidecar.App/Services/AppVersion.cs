@@ -12,6 +12,6 @@ public static class AppVersion
     {
         [var number, { Length: >= 7 } commit] => $"{number} ({commit[..7]})",
         [var number, ..] => number,
-        null => "unknown",
+        _ => "unknown",
     };
 }

@@ -143,7 +143,7 @@ public partial class HomeView : UserControl
             using var image = await clipboard.TryGetBitmapAsync();
             if (image is null) { main.StatusMessage = "There's no picture on the clipboard. Right-click one in your browser and copy it first."; return; }
             using var data = new MemoryStream();
-            image.Save(data);
+            image.Save(data, PngBitmapEncoderOptions.Default);
             main.SetPicture(game.FolderPath, data.ToArray, name);
         }
         catch (Exception e) { main.StatusMessage = $"Couldn't paste it: {e.Message}"; }   // another program can hold the clipboard

@@ -52,7 +52,7 @@ internal sealed class YamlTree
             {
                 var items = new List<YamlNodeInfo>();
                 SequenceEnd? end;
-                while (!parser.TryConsume(out end))
+                while (!parser.TryConsume<SequenceEnd>(out end))
                     items.Add(ReadNode(parser, text));
                 var flow = ss.Style == SequenceStyle.Flow;
                 // A flow sequence ends after its "]" (the end event sits on the bracket); a block one ends where its last item does.
@@ -63,7 +63,7 @@ internal sealed class YamlTree
             {
                 var entries = new List<(YamlNodeInfo Key, YamlNodeInfo Value)>();
                 MappingEnd? end;
-                while (!parser.TryConsume(out end))
+                while (!parser.TryConsume<MappingEnd>(out end))
                 {
                     var key = ReadNode(parser, text);
                     var value = ReadNode(parser, text);

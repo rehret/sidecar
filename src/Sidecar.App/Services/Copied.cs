@@ -1,4 +1,5 @@
 using Avalonia.Input.Platform;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Sidecar.Core.Reference;
 
@@ -18,7 +19,7 @@ public sealed record Copied(IReadOnlyList<PasteChoice> Choices, IReadOnlyList<st
             if (image is not null)
             {
                 using var data = new MemoryStream();
-                image.Save(data);
+                image.Save(data, PngBitmapEncoderOptions.Default);
                 picture = data.ToArray();
             }
         }
