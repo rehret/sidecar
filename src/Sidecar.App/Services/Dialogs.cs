@@ -18,6 +18,8 @@ public interface IDialogs
     /// <summary>Returns the index of the chosen option, or -1 when the dialog is closed.</summary>
     Task<int> Choose(string title, string message, params string[] options);
     Task Inform(string title, string message);
+    /// <summary>Has one picked from a list that can be long. Null when the dialog is closed.</summary>
+    Task<int?> Pick(string title, string message, IReadOnlyList<string> options);
     Task<PageConfig?> EditPage(PageConfig? page, bool adding = false);
     Task<AppConfig?> EditApp(AppConfig? app);
     /// <summary>Asks for a link: a new one, or changes to the one given.</summary>
@@ -132,6 +134,29 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         return chosen;
     }
 
+    public async Task<int?> Pick(string title, string message, IReadOnlyList<string> options)
+    {
+        var filter = new TextBox { PlaceholderText = "Find" };
+        var list = new ListBox { ItemsSource = options, MinWidth = 420, MaxHeight = 340, MinHeight = 120 };
+        filter.TextChanged += (_, _) =>
+        {
+            var words = Core.Search.SearchIndex.WordsIn(filter.Text ?? "");
+            list.ItemsSource = options.Where(o => words.All(w => Core.Search.SearchIndex.PlaceOf(w, o) >= 0)).ToList();
+            list.SelectedIndex = 0;
+        };
+        int? result = null;
+        var window = Build(title, message, new StackPanel { Spacing = 8, Children = { filter, list } }, [("OK", true), ("Cancel", false)], ok => { if (ok) result = options.ToList().IndexOf((string)list.SelectedItem!); }, () => list.SelectedItem is not null);
+        list.DoubleTapped += (_, e) =>
+        {
+            if (list.SelectedItem is not string picked || e.Source is not Avalonia.Visual at || Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<ListBoxItem>(at, includeSelf: true) is null) return;
+            result = options.ToList().IndexOf(picked);
+            window.Close();
+        };
+        window.Opened += (_, _) => filter.Focus();
+        await window.ShowDialog(owner);
+        return result;
+    }
+
     public async Task<PageConfig?> EditPage(PageConfig? page, bool adding = false)
     {
         var title = new TextBox { Text = page?.Title ?? "", PlaceholderText = "Fextralife wiki" };
@@ -140,7 +165,7 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         PageConfig? result = null;
         var window = Build(adding || page is null ? "Add page" : "Edit page", "A web page to open inside Sidecar.", form, [("OK", true), ("Cancel", false)], ok =>
         {
-            if (ok) result = new PageConfig { Title = title.Text?.Trim() ?? "", Url = url.Text?.Trim() ?? "" };
+            if (ok) result = new PageConfig { Title = title.Text?.Trim() ?? "", Url = url.Text?.Trim() ?? "", Card = page?.Card };
         });
         window.Opened += (_, _) => title.Focus();
         await window.ShowDialog(owner);

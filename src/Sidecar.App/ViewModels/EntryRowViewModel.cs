@@ -16,11 +16,33 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     public string Notes => entry.Notes.TrimEnd();
     public bool HasNotes => Notes.Length > 0;
     public bool HasNeeds => Needs.Count > 0;
-    public bool ShowsNeedHint => !HasNeeds && Form is null;
+    public ObservableCollection<EntryNeedViewModel> NiceNeeds { get; } = [];
+    public bool HasNiceNeeds => NiceNeeds.Count > 0;
+    public string NeedsHeading => $"Needs  {Needs.Count(n => n.IsMet)} of {Needs.Count}";
+    public string NiceHeading => $"Nice to have  {NiceNeeds.Count(n => n.IsMet)} of {NiceNeeds.Count}, doesn't hold the goal back";
+
+    /// <summary>What's part of it.</summary>
+    public ObservableCollection<IncludedViewModel> Includes { get; } = [];
+    public bool HasIncludes => Includes.Count > 0;
+    private GoalNode Node => Owner.Track.NodeOf(screen.List, entry);
+    private string? Within => Owner.Track.Bigger(Node) is { Count: > 0 } bigger ? "Part of " + string.Join(", ", bigger.Select(Owner.NameOf)) : null;
+
+    /// <summary>Where its name or card leads, when it has no link of its own.</summary>
+    public ObservableCollection<LinkChipViewModel> Found { get; } = [];
+    public bool HasFound => Found.Count > 0;
+
+    public GoalPlace Place => Owner.Track.PlaceOf(screen.List, entry);
+    public bool CanStart => Place is GoalPlace.Open or GoalPlace.Later;
+    public bool IsLater => Place == GoalPlace.Later;
+    public bool IsWorking => Place == GoalPlace.Working;
+    public bool HasCard => Owner.CardOf(entry) is not null;
+    /// <summary>How much of all it takes is there.</summary>
+    public string? CountText => IsFinished || Owner.Track.Total(Node) is not { Count: > 0 } needs ? null : $"{needs.Count(n => n.Met)} of {needs.Count}";
+    public bool ShowsNeedHint => !HasNeeds && !HasNiceNeeds && !HasIncludes && Form is null;
     public bool ShowsActions => Form is null;
-    public string AddNeedText => HasNeeds ? "Add a need" : "Add what it needs";
+    public string AddNeedText => HasNeeds || HasNiceNeeds ? "Add a need" : "Add what it needs";
     public bool HasLinks => Links.Count > 0;
-    public bool IsBare => !HasNotes && !HasNeeds && !HasLinks && Form is null;
+    public bool IsBare => !HasNotes && !HasNeeds && !HasNiceNeeds && !HasIncludes && !HasLinks && Form is null;
     public ObservableCollection<LinkRowViewModel> Links { get; } = [];
     public ObservableCollection<EntryNeedViewModel> Needs { get; } = [];
 
@@ -34,16 +56,21 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     {
         get
         {
-            var own = Owner.Track.OwnNeeds(entry);
-            var have = own.Count(n => Owner.Track.Have(n.Name) >= n.Count);
+            var needs = Owner.Track.Total(Node);
+            var missing = needs.Where(n => !n.Met).Select(n => n.Need.Name).ToList();
+            var wanted = Owner.Track.OwnNeeds(entry).Where(n => n.Nice && !Owner.Track.IsMet(screen.List, entry, n)).Select(n => n.Name).ToList();
             return string.Join(" · ", new[]
             {
-                own.Count == 0 || IsFinished ? null : have == own.Count ? "Has everything" : $"Has {have} of {own.Count} needs",
+                Includes.Count == 0 ? null : "Includes " + Few(Includes.Select(i => i.Name)),
+                Within,
+                needs.Count == 0 || IsFinished ? null : missing.Count == 0 ? "Has everything" : missing.Count == needs.Count ? "Needs " + Few(missing) : "Still needs " + Few(missing),
+                !IsFinished ? null : wanted.Count > 0 ? "Still wants " + Few(wanted) : Owner.Track.ProgressOf(screen.List, entry)?.Date is { } day ? $"Finished {day:MMM d}" : null,
                 Links.Count == 0 ? null : Links.Count == 1 ? "1 link" : $"{Links.Count} links",
                 Notes.Split('\n')[0].Trim() is { Length: > 0 } line ? line : null,
             }.Where(s => s is not null));
         }
     }
+    private static string Few(IEnumerable<string> names, int most = 3) => names.ToList() is var all && all.Count > most ? $"{string.Join(", ", all.Take(most))} and {all.Count - most} more" : string.Join(", ", all);
     public bool HasSummary => !IsOpen && Summary.Length > 0;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSummary))] private bool isOpen;
@@ -53,12 +80,34 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     {
         entry = value;
         // Rows that stay are kept, so a row being dragged survives the files being read again.
-        LinkRowViewModel.Sync(Links, screen, Title, null, entry.Links);
-        Rows.Sync(Needs, entry.Needs, (r, n) => Names.Same(r.Name, n.Name), n => new EntryNeedViewModel(screen, Title, n), (r, n) => r.Update(n));
+        LinkRowViewModel.Sync(Links, screen, Title, null, Owner.OwnLinks(entry));
+        Rows.Keep(Found, Links.Count > 0 ? [] : LinkChipViewModel.For(Owner.Look.Choose(entry.LookupName, [], []), "", Owner.Open), l => l.Shows);
+        foreach (var (rows, nice) in new[] { (Needs, false), (NiceNeeds, true) })
+            Rows.Sync(rows, entry.Needs.Where(n => n.Nice == nice).ToList(), (r, n) => Names.Same(r.Name, n.Name), n => new EntryNeedViewModel(screen, entry, n), (r, n) => r.Update(screen, entry, n));
+        var node = Node;
+        Rows.Sync(Includes, Owner.Track.Smaller(node), (r, n) => r.IsFor(n), n => new IncludedViewModel(Owner, node, n), (r, n) => r.Update(node, n));
         OnPropertyChanged(string.Empty);
     }
 
-    [RelayCommand] private void ToggleOpen() => IsOpen = !IsOpen;
+    /// <summary>A goal with a card has a page of its own; others open up in place.</summary>
+    [RelayCommand]
+    private void ToggleOpen()
+    {
+        if (entry.Card is null || Owner.OpenCard?.Invoke(entry.Card) != true) IsOpen = !IsOpen;
+    }
+
+    [RelayCommand] private void Start() => Owner.Start(screen.List, Title);
+    [RelayCommand] private void PutInLater() => Owner.PutInLater(screen.List, Title);
+    [RelayCommand] private Task Include() => Owner.Include(Node);
+
+    [RelayCommand]
+    private async Task EditLookup()
+    {
+        if (screen.Dialogs is null || await screen.Dialogs.EditText("Look up as", $"The name to look \"{Title}\" up by. Leave it empty to use the title.", entry.LookupName, lines: 1) is not { } name) return;
+        Owner.Do(e => e.SetLookup(screen.List, Title, name));
+    }
+
+    [RelayCommand] private void Disconnect() => Owner.DoWithCards(c => c.Disconnect(screen.List, Title), () => $"{Title} isn't connected to its card anymore");
 
     [RelayCommand]
     private void ToggleDone()
@@ -101,8 +150,8 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     [RelayCommand] private void ReorderLinks(Reorder move) => LinkRowViewModel.Drop(move);
     [RelayCommand] private void ReorderNeeds(Reorder move) => ((EntryNeedViewModel)move.Item).Move(move.To - move.From);
 
-    [RelayCommand] private void MoveUp() => Owner.Do(e => e.MoveEntry(screen.List, Title, -1));
-    [RelayCommand] private void MoveDown() => Owner.Do(e => e.MoveEntry(screen.List, Title, 1));
+    [RelayCommand] private void MoveUp() => screen.Move(this, -1);
+    [RelayCommand] private void MoveDown() => screen.Move(this, 1);
 
     [RelayCommand]
     private async Task Delete()

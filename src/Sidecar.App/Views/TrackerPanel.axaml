@@ -21,6 +21,27 @@
         </DockPanel>
       </Border>
     </DataTemplate>
+    <DataTemplate x:Key="NeedRow" x:DataType="vm:NeedRowViewModel">
+      <Border Classes="line">
+        <DockPanel>
+          <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Met, Mode=OneWay}" Command="{Binding ToggleCommand}" MinWidth="0" MinHeight="0" Padding="0" Margin="0,0,10,0"
+                    VerticalAlignment="Center" ToolTip.Tip="Have it" AutomationProperties.Name="{Binding Name}" />
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsVisible="{Binding Counted}" VerticalAlignment="Center">
+            <TextBox Classes="count" Text="{Binding CountText, Mode=OneWay}" LostFocus="OnCountLeft" KeyDown="OnCountKey" GotFocus="OnCountEntered"
+                     AutomationProperties.Name="How many you have" />
+            <TextBlock Classes="hint" Text="{Binding TotalText}" VerticalAlignment="Center" Margin="4,0" />
+            <Button Classes="quiet small" Command="{Binding AddOneCommand}" ToolTip.Tip="One more" AutomationProperties.Name="One more">
+              <Path Classes="icon" Data="{StaticResource IconPlus}" />
+            </Button>
+          </StackPanel>
+          <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+            <Button Classes="link" Click="OnNeedName" Content="{Binding Name}" IsVisible="{Binding HasLinks}" ToolTip.Tip="Open its page" />
+            <TextBlock Text="{Binding Name}" IsVisible="{Binding !HasLinks}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+            <Button Classes="link sub" Click="OnNeedGoal" Content="{Binding For}" IsVisible="{Binding ShowFor}" ToolTip.Tip="{Binding ForTip}" AutomationProperties.Name="{Binding For, StringFormat='Needed for {0}'}" />
+          </StackPanel>
+        </DockPanel>
+      </Border>
+    </DataTemplate>
   </UserControl.Resources>
   <DockPanel Background="{DynamicResource PanelBrush}">
     <Border x:Name="Header" DockPanel.Dock="Top" Classes="bar" Padding="6,0">
@@ -80,32 +101,30 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
         <ItemsControl ItemsSource="{Binding Ready}" ItemTemplate="{StaticResource OpenEntry}" />
-        <ItemsControl ItemsSource="{Binding Needs}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:NeedRowViewModel">
-              <Border Classes="line">
-                <DockPanel>
-                  <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Met, Mode=OneWay}" Command="{Binding ToggleCommand}" MinWidth="0" MinHeight="0" Padding="0" Margin="0,0,10,0"
-                            VerticalAlignment="Center" ToolTip.Tip="Have it" AutomationProperties.Name="{Binding Name}" />
-                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsVisible="{Binding Counted}" VerticalAlignment="Center">
-                    <TextBox Classes="count" Text="{Binding CountText, Mode=OneWay}" LostFocus="OnCountLeft" KeyDown="OnCountKey" GotFocus="OnCountEntered"
-                             AutomationProperties.Name="How many you have" />
-                    <TextBlock Classes="hint" Text="{Binding TotalText}" VerticalAlignment="Center" Margin="4,0" />
-                    <Button Classes="quiet small" Command="{Binding AddOneCommand}" ToolTip.Tip="One more" AutomationProperties.Name="One more">
-                      <Path Classes="icon" Data="{StaticResource IconPlus}" />
-                    </Button>
-                  </StackPanel>
-                  <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
-                    <Button Classes="link" Click="OnNeedName" Content="{Binding Name}" IsVisible="{Binding HasLinks}" ToolTip.Tip="Open its page" />
-                    <TextBlock Text="{Binding Name}" IsVisible="{Binding !HasLinks}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                    <Button Classes="link sub" Click="OnNeedGoal" Content="{Binding For}" IsVisible="{Binding ShowFor}" ToolTip.Tip="{Binding ForTip}" AutomationProperties.Name="{Binding For, StringFormat='Needed for {0}'}" />
-                  </StackPanel>
-                </DockPanel>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <ItemsControl ItemsSource="{Binding Needs}" ItemTemplate="{StaticResource NeedRow}" />
         <ItemsControl ItemsSource="{Binding Plain}" ItemTemplate="{StaticResource OpenEntry}" />
+        <StackPanel IsVisible="{Binding HasNice}" Margin="0,10,0,0">
+          <TextBlock Classes="hint" FontWeight="SemiBold" Text="Nice to have" Margin="6,0,0,2" />
+          <ItemsControl ItemsSource="{Binding Nice}" ItemTemplate="{StaticResource NeedRow}" />
+        </StackPanel>
+        <StackPanel IsVisible="{Binding IsIdle}" Spacing="4" Margin="0,0,0,6">
+          <TextBlock Classes="hint" Text="Nothing is being worked on. Start one of these?" Margin="6,4" />
+          <ItemsControl ItemsSource="{Binding Startable}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:StartRowViewModel">
+                <Border Classes="line">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Padding="8,3" Content="Start" Command="{Binding StartCommand}" />
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                      <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="hint" Text="{Binding ListName}" IsVisible="{Binding ListName, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
         <TextBlock Classes="hint" Text="Nothing open." Margin="6,4" IsVisible="{Binding NothingOpen}" />
       </StackPanel>
     </ScrollViewer>

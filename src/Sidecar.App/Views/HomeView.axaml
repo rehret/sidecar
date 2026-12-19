@@ -175,6 +175,19 @@
               <StackPanel Spacing="14">
                 <TextBlock Text="{Binding Home.NoGoalsHeading}" FontSize="20" FontWeight="SemiBold" />
                 <TextBlock Classes="hint" FontSize="14" Text="{Binding Home.NoGoalsText}" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding Lists.Startable}" IsVisible="{Binding Lists.IsIdle}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:StartRowViewModel">
+                      <Border Classes="rule" Padding="0,9">
+                        <DockPanel>
+                          <Button DockPanel.Dock="Right" Content="Start" Command="{Binding StartCommand}" />
+                          <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding ListName}" VerticalAlignment="Center" Margin="10,0" />
+                          <TextBlock Text="{Binding Title}" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
                 <StackPanel Orientation="Horizontal" Spacing="10">
                   <Button Command="{Binding AddPageCommand}" Content="Add a page" IsVisible="{Binding !HasPages}" />
                   <Button Command="{Binding Home.NewListCommand}" Content="New list" />

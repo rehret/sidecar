@@ -194,8 +194,8 @@ public sealed partial class HomeViewModel : ObservableObject
             Top!.Update(list, entry, game);
             goals.RemoveAt(Math.Max(0, at));
         }
-        Rows.Keep(Goals, goals.Take(MostGoals - 1).Select(g => new GoalViewModel(g.List.File, g.Entry.Title, Detail(g.List, g.Entry), g.Share ?? 0, () => Lists.ShowList(g.List.File, g.Entry.Title))).ToList(), g => g.Shows);
-        (NoGoalsHeading, NoGoalsText) = track.Lists.Any(l => l.Entries.Count > 0) ? ("Nothing left to work toward", "Everything on your lists is done.")
+        Rows.Keep(Goals, goals.Take(MostGoals - 1).Select(g => new GoalViewModel(g.List.File, g.Entry.Title, Detail(g.List, g.Entry), g.Share ?? 0, () => Lists.OpenGoal(g.List, g.Entry))).ToList(), g => g.Shows);
+        (NoGoalsHeading, NoGoalsText) = Lists.IsIdle ? ("What do you want to work on?", "Everything on your lists is for later. Start one and it shows here, with what it still needs.") : track.Lists.Any(l => l.Entries.Count > 0) ? ("Nothing left to work toward", "Everything on your lists is done.")
             : ("What are you after?", "A list keeps track of it: a build, an unlock, a quest. " + (main.HasPages ? "" : "A page keeps a guide or a map one click away."));
     }
 

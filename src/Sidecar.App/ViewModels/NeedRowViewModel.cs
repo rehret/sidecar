@@ -17,14 +17,15 @@ public sealed partial class NeedRowViewModel(ListsViewModel owner, OpenNeed need
     public string CountText => need.Have.ToString(CultureInfo.CurrentCulture);
     public string TotalText => $"/ {need.Total}";
     public string For => string.Join(", ", need.For);
-    public string ForTip => $"{For}\n{(Goals.Count > 1 ? "Pick one to open" : Goals is [{ Entry.Links.Count: 0 }] ? "Open it in its list" : "Open its page")}";
+    public string ForTip => $"{For}\n{(Goals.Count > 1 ? "Pick one to open" : Goals is [var only] && owner.GoalLinks(only.Entry).Count == 0 ? "Show it" : "Open its page")}";
     /// <summary>The entries that need it, whose own links are a click away too.</summary>
     public IReadOnlyList<(GameList List, ListEntry Entry)> Goals => owner.GoalsOf(need);
     /// <summary>An entry's title, with its list when another entry here has the same one.</summary>
     public string NameOf((GameList List, ListEntry Entry) goal) =>
         Goals.Count(g => Names.Same(g.Entry.Title, goal.Entry.Title)) > 1 ? $"{goal.Entry.Title} ({goal.List.Name})" : goal.Entry.Title;
-    public bool ShowFor => !owner.IsFocused;
-    public IReadOnlyList<ListLink> Links => need.Links;
+    /// <summary>A part says whose it is already.</summary>
+    public bool ShowFor => !need.Need.IsPart && (!owner.IsFocused || Goals.Count > 1 || owner.Focus?.Id?.Title != For);
+    public IReadOnlyList<ListLink> Links => owner.LinksOf(need.Need, need.Links);
     public bool HasLinks => Links.Count > 0;
 
     public void Update(OpenNeed value)
@@ -45,7 +46,7 @@ public sealed partial class NeedRowViewModel(ListsViewModel owner, OpenNeed need
     /// <summary>Takes a typed number. Anything else is ignored.</summary>
     public void SetCount(string? text)
     {
-        if (!owner.Needs.Contains(this)) return;   // the row went away with its game or playthrough
+        if (!owner.Needs.Contains(this) && !owner.Nice.Contains(this)) return;   // the row went away with its game or playthrough
         if (int.TryParse(text, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var amount) && amount != need.Have)
             owner.SetHave(need, amount);
     }

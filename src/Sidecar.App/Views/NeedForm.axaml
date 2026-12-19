@@ -35,6 +35,10 @@
         </RadioButton>
       </StackPanel>
       <TextBlock Classes="hint" Text="{Binding KnownKind}" IsVisible="{Binding !AsksKind}" />
+      <WrapPanel ItemSpacing="18">
+        <CheckBox IsChecked="{Binding Part}" Content="Only for this goal" ToolTip.Tip="For something like &quot;Blueprint&quot; that each goal has its own of" />
+        <CheckBox IsChecked="{Binding Nice}" Content="Nice to have" ToolTip.Tip="The goal can be finished without it" />
+      </WrapPanel>
       <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="{DynamicResource DangerTextBrush}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
       <StackPanel Orientation="Horizontal" Spacing="6">
         <Button Classes="accent" Content="Add" Command="{Binding AddCommand}" />

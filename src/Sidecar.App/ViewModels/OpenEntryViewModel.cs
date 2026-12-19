@@ -10,7 +10,9 @@ public sealed partial class OpenEntryViewModel(ListsViewModel owner, GameList li
     public GameList List { get; private set; } = list;
     public ListEntry Entry { get; private set; } = entry;
     public string Title => Entry.Title;
-    public bool Ready => Entry.Needs.Count > 0;
+    public bool Ready => owner.Track.Required(Entry).Count > 0;
+    /// <summary>Where its title leads.</summary>
+    public IReadOnlyList<ListLink> Links => owner.GoalLinks(Entry);
     public string Detail => string.Join(" · ", new[] { Ready ? "Has everything" : null, owner.StageLabel(List, Entry), Entry.Notes.Split('\n')[0].Trim() }.Where(s => !string.IsNullOrEmpty(s)));
     public bool HasDetail => Detail.Length > 0;
     public string FinishText => List.Stages.LastOrDefault() ?? "Done";
@@ -28,5 +30,5 @@ public sealed partial class OpenEntryViewModel(ListsViewModel owner, GameList li
     [RelayCommand] private void Finish() => owner.Finish(List, Title);
     public void SetStage(string stage) => owner.SetStage(List, Title, stage);
     public void Open(ListLink link) => owner.Open(link);
-    public void ShowList() => owner.ShowList(List.File);
+    public void Show() => owner.OpenGoal(List, Entry);
 }

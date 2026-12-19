@@ -26,9 +26,12 @@ public sealed partial class NeedFormViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(KnownKind), nameof(AsksKind))] private string? name = "";
     [ObservableProperty] private string? amount = "";
     [ObservableProperty] private bool usedUp;
+    /// <summary>Belongs to this goal alone.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(KnownKind), nameof(AsksKind))] private bool part;
+    [ObservableProperty] private bool nice;
     [ObservableProperty] private string? error;
 
-    private bool? Known => string.IsNullOrWhiteSpace(Name) ? null : owner.Everywhere.IsUsedUp(Name);
+    private bool? Known => Part || string.IsNullOrWhiteSpace(Name) ? null : owner.Everywhere.IsUsedUp(Name);
     public bool AsksKind => Known is null;
     public string? KnownKind => Known switch { true => "Already in this game, as something that gets used up.", false => "Already in this game, as something you keep.", null => null };
 
@@ -64,7 +67,7 @@ public sealed partial class NeedFormViewModel : ObservableObject
             }
             count = typed;
         }
-        if (owner.AddNeed(entry, Name, count, UsedUp) is { } problem) { Error = problem; return; }
+        if (owner.AddNeed(entry, Name, count, UsedUp, Part, Nice) is { } problem) { Error = problem; return; }
         Name = Amount = "";
         KnownNames = owner.NeedNames();
         Added?.Invoke();

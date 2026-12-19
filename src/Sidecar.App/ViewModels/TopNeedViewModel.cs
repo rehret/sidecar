@@ -21,7 +21,7 @@ public sealed partial class TopNeedViewModel(ListsViewModel owner, OpenNeed need
     public void Update(OpenNeed value, string game)
     {
         need = value;
-        Rows.Keep(Links, LinkChipViewModel.For(need.Links, game, owner.Open), l => l.Shows);
+        Rows.Keep(Links, LinkChipViewModel.For(owner.LinksOf(need.Need, need.Links), game, owner.Open), l => l.Shows);
         OnPropertyChanged(string.Empty);
     }
 

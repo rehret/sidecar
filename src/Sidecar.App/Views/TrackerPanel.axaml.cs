@@ -31,16 +31,17 @@ public partial class TrackerPanel : UserControl
         if (row.Goals is [var only]) Open(only);
         else Menus.Show(at, row.Goals.Select(g =>
         {
-            if (g.Entry.Links.Count < 2) return Menus.Item(row.NameOf(g), () => Open(g));
+            var links = lists.GoalLinks(g.Entry);
+            if (links.Count < 2) return Menus.Item(row.NameOf(g), () => Open(g));
             var menu = Menus.Submenu(row.NameOf(g));
-            foreach (var link in g.Entry.Links) menu.Items.Add(Menus.Item(link.Label, () => lists.Open(link)));
+            foreach (var link in links) menu.Items.Add(Menus.Item(link.Label, () => lists.Open(link)));
             return menu;
         }));
 
         void Open((Core.Lists.GameList List, Core.Lists.ListEntry Entry) goal)
         {
-            if (goal.Entry.Links.Count == 0) lists.ShowList(goal.List.File, goal.Entry.Title);
-            else OpenOneOf(at, goal.Entry.Links, lists.Open);
+            if (lists.GoalLinks(goal.Entry) is { Count: > 0 } links) OpenOneOf(at, links, lists.Open);
+            else lists.OpenGoal(goal.List, goal.Entry);
         }
     }
 
@@ -48,8 +49,8 @@ public partial class TrackerPanel : UserControl
     private void OnEntryTitle(object? sender, RoutedEventArgs e)
     {
         if (RowOf<OpenEntryViewModel>(sender) is not { } row) return;
-        if (row.Entry.Links.Count == 0) row.ShowList();
-        else OpenOneOf((Control)sender!, row.Entry.Links, row.Open);
+        if (row.Links is { Count: > 0 } links) OpenOneOf((Control)sender!, links, row.Open);
+        else row.Show();
     }
 
     private static void OpenOneOf(Control at, IReadOnlyList<Core.Lists.ListLink> links, Action<Core.Lists.ListLink> open)

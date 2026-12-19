@@ -25,6 +25,9 @@ internal sealed class FakeDialogs : IDialogs
     public Task<bool> Confirm(string title, string message, string confirmText) => Task.FromResult((bool)Answers.Dequeue()!);
     public Task<int> Choose(string title, string message, params string[] options) => Task.FromResult((int)Answers.Dequeue()!);
     public Task Inform(string title, string message) => Task.CompletedTask;
+    /// <summary>What the last list to pick from held.</summary>
+    public IReadOnlyList<string> Pickable { get; private set; } = [];
+    public Task<int?> Pick(string title, string message, IReadOnlyList<string> options) { Pickable = options; return Task.FromResult(Answers.Dequeue() is string picked ? options.ToList().IndexOf(picked) : (int?)null); }
     public PageConfig? Offered { get; private set; }
     public Task<PageConfig?> EditPage(PageConfig? page, bool adding = false) { Offered = page; return Task.FromResult((PageConfig?)Answers.Dequeue()); }
     public Task<AppConfig?> EditApp(AppConfig? app) => Task.FromResult((AppConfig?)Answers.Dequeue());

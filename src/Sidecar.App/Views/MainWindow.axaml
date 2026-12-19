@@ -97,7 +97,7 @@
                   <Button Classes="quiet row" Classes.current="{Binding IsOpen}" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
                     <DockPanel>
                       <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconList}" Margin="0,0,10,0" />
-                      <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding OpenCount, StringFormat='{}{0} open'}" VerticalAlignment="Center" IsVisible="{Binding !HasProblems}" />
+                      <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding CountText}" VerticalAlignment="Center" IsVisible="{Binding !HasProblems}" />
                       <TextBlock DockPanel.Dock="Right" Classes="hint" Text="check file" Foreground="{DynamicResource DangerTextBrush}" VerticalAlignment="Center" IsVisible="{Binding HasProblems}" />
                       <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                     </DockPanel>
@@ -154,12 +154,16 @@
                 <MenuItem Header="Rename..." Command="{Binding Lists.OpenList.RenameCommand}" />
                 <MenuItem Header="Stages..." Command="{Binding Lists.OpenList.EditStagesCommand}" />
                 <MenuItem Header="Group entries under a goal..." Command="{Binding Lists.OpenList.GroupCommand}" />
+                <MenuItem Header="Show everything, without Later" Command="{Binding Lists.OpenList.ShowEverythingCommand}" IsVisible="{Binding Lists.OpenList.HasSections, FallbackValue=False}" />
+                <MenuItem Header="Look names up..." Command="{Binding Lists.EditLookupCommand}" />
                 <MenuItem Header="{Binding Lists.OpenList.MakeOwnText}" Command="{Binding Lists.OpenList.MakeOwnCommand}" IsVisible="{Binding Lists.OpenList.CanMakeOwn, FallbackValue=False}" />
                 <MenuItem Header="Use it in every playthrough" Command="{Binding Lists.OpenList.MakeSharedCommand}" IsVisible="{Binding Lists.OpenList.CanMakeShared, FallbackValue=False}" />
                 <MenuItem Header="Delete..." Command="{Binding Lists.OpenList.DeleteCommand}" />
               </MenuFlyout>
             </Button.Flyout>
           </Button>
+          <Button DockPanel.Dock="Right" Classes="quiet" Content="Wrong page?" Command="{Binding SelectedPage.Check.FindCommand, FallbackValue={x:Null}}" IsVisible="{Binding ShowsKept}"
+                  ToolTip.Tip="Pick another page for this name" />
           <Button x:Name="AddToList" DockPanel.Dock="Right" Classes="quiet" Click="OnAddToList" IsVisible="{Binding ShowsPageBar}"
                   ToolTip.Tip="Add this page to a list" AutomationProperties.Name="Add to list">
             <Path Classes="icon" Data="{StaticResource IconAddToList}" />
@@ -207,6 +211,18 @@
       </Border>
       <Border DockPanel.Dock="Top" Classes="warning" Padding="14,8" IsVisible="{Binding GameProblems, Converter={x:Static ObjectConverters.IsNotNull}}">
         <SelectableTextBlock Text="{Binding GameProblems}" TextWrapping="Wrap" />
+      </Border>
+
+      <!-- A page that was found by name -->
+      <Border DockPanel.Dock="Top" Padding="14,6,8,6" IsVisible="{Binding AsksPage}" Background="{DynamicResource PanelBrush}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+            <Button Classes="accent" Content="Yes, keep it" Click="OnKeepPage" IsVisible="{Binding SelectedPage.Check.IsAsking, FallbackValue=False}" />
+            <Button Content="No, I'll find it" Command="{Binding SelectedPage.Check.FindCommand, FallbackValue={x:Null}}" IsVisible="{Binding SelectedPage.Check.IsAsking, FallbackValue=False}" />
+            <Button Classes="accent" Content="Use this page" Click="OnKeepPage" IsVisible="{Binding SelectedPage.Check.IsFinding, FallbackValue=False}" />
+          </StackPanel>
+          <TextBlock Text="{Binding SelectedPage.Check.Text, FallbackValue=''}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
       </Border>
 
       <Panel>

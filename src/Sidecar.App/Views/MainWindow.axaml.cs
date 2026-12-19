@@ -237,6 +237,14 @@ public partial class MainWindow : Window
         search.ShowOver(this);
     }
 
+    /// <summary>Keeps where the page is now, which can be somewhere else than where it started.</summary>
+    private async void OnKeepPage(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedPage is not { Check: { } check } page) return;
+        await Host.RefreshState();
+        if (page.Check == check) check.Keep(page.Current.AbsoluteUri);
+    }
+
     private async void OnAddToReference(object? sender, RoutedEventArgs e)
     {
         if (ViewModel.SelectedPage is not { } page) return;
@@ -275,7 +283,7 @@ public partial class MainWindow : Window
         {
             var menu = Menus.Submenu(list.Name);
             menu.Items.Add(Menus.Item("New entry", () => lists.AddEntry(list, link)));
-            var open = lists.Track.Unfinished().Where(u => ReferenceEquals(u.List, list)).Select(u => u.Entry).ToList();
+            var open = lists.Track.Unfinished().Where(u => ReferenceEquals(u.List, list)).Select(u => u.Entry).OrderBy(x => lists.Track.PlaceOf(list, x)).ToList();
             if (open.Count > 0) menu.Items.Add(new Separator());
             foreach (var entry in open)
             {

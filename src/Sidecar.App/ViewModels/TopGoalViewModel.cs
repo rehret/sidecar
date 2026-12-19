@@ -27,16 +27,17 @@ public sealed partial class TopGoalViewModel(ListsViewModel owner, GameList list
         (list, entry) = (nowList, nowEntry);
         var needs = owner.Track.Needs(Id);
         Rows.Sync(Needs, needs, (r, n) => r.Need == n.Need, n => new TopNeedViewModel(owner, n), (r, n) => r.Update(n, game));
-        Rows.Keep(Links, LinkChipViewModel.For(entry.Links, game, owner.Open), l => l.Shows);
+        Rows.Keep(Links, LinkChipViewModel.For(owner.GoalLinks(entry), game, owner.Open), l => l.Shows);
         var left = needs.Count(n => !n.Met);
         Share = owner.Track.Share(entry) ?? 0;
         RingText = needs.Count == 0 ? "" : $"{needs.Count - left}/{needs.Count}";
-        CanFinish = left == 0;
+        // What it includes can be finished on its own, before or after.
+        CanFinish = owner.Track.Required(entry).All(n => owner.Track.Have(n.Need) >= n.Count);
         var standing = needs.Count == 0 ? entry.Notes.Split('\n')[0].Trim() : left == 0 ? "Has everything" : $"{left} to go";
         Detail = string.Join(" · ", new[] { owner.StageLabel(list, entry), standing }.Where(t => !string.IsNullOrEmpty(t)));
         OnPropertyChanged(string.Empty);
     }
 
-    [RelayCommand] private void Open() => owner.ShowList(list.File, entry.Title);
+    [RelayCommand] private void Open() => owner.OpenGoal(list, entry);
     [RelayCommand] private void Finish() => owner.Finish(list, entry.Title);
 }

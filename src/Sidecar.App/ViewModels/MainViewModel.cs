@@ -25,7 +25,7 @@ public sealed partial class MainViewModel : ObservableObject
         this.launcher = launcher;
         Notes = new NotesViewModel(msg => StatusMessage = msg);
         Lists = new ListsViewModel(msg => StatusMessage = msg, OpenLink, this.recycleBin, clock);
-        Reference = new ReferenceViewModel(msg => StatusMessage = msg, OpenLink, () => SelectedPage is { } page ? new ListLink(page.Title, page.Current.AbsoluteUri) : null, this.recycleBin, clock);
+        Reference = new ReferenceViewModel(msg => StatusMessage = msg, link => OpenLink(new OpenedLink(link)), () => SelectedPage is { } page ? new ListLink(page.Title, page.Current.AbsoluteUri) : null, this.recycleBin, clock);
         Plays = new PlaySessions(clock);
         Home = new HomeViewModel(this, Plays, clock);
         Notes.Used += () => Used();
@@ -117,10 +117,12 @@ public sealed partial class MainViewModel : ObservableObject
     public bool ShowsHome => atHome && HasGame && !Lists.IsListOpen && !Reference.IsOpen;
     public bool ShowsPage => !ShowsHome && !Lists.IsListOpen && !Reference.IsOpen;
     public bool ShowsPageBar => ShowsPage && SelectedPage is not null;
+    public bool AsksPage => ShowsPageBar && SelectedPage!.Check is { IsKept: false };
+    public bool ShowsKept => ShowsPageBar && SelectedPage!.Check is { IsKept: true };
 
     private void CenterChanged()
     {
-        foreach (var name in new[] { nameof(ShowsHome), nameof(ShowsPage), nameof(ShowsPageBar), nameof(PagesHint) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(ShowsHome), nameof(ShowsPage), nameof(ShowsPageBar), nameof(AsksPage), nameof(ShowsKept), nameof(PagesHint) }) OnPropertyChanged(name);
     }
 
     /// <summary>Goes to the game's home. Pages that were opened stay loaded.</summary>
@@ -381,11 +383,16 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Opens a list's link. They all share one page, so following links doesn't pile up tabs.</summary>
-    private void OpenLink(ListLink link)
+    private void OpenLink(ListLink link) => OpenLink(new OpenedLink(link));
+
+    private void OpenLink(OpenedLink opened)
     {
+        var link = opened.Link;
         if (!Uri.TryCreate(link.Url, UriKind.Absolute, out var url)) return;
         if (linked is null) Pages.Add(linked = new PageViewModel(link.Title ?? "", url) { IsLinked = true });
         else linked.GoTo(link.Title, url);
+        linked.Check = PageCheckViewModel.For(opened, Lists);
+        if (linked.Check is { } check) check.PropertyChanged += (_, _) => PagesChanged();
         PagesChanged();
         OpenPage(linked);
     }
@@ -409,7 +416,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void PagesChanged()
     {
-        foreach (var name in new[] { nameof(HasPages), nameof(ShowsPageBar), nameof(PagesHint) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(HasPages), nameof(ShowsPageBar), nameof(AsksPage), nameof(ShowsKept), nameof(PagesHint) }) OnPropertyChanged(name);
     }
 
     // ---- changing the game from the sidebar ----
@@ -539,6 +546,9 @@ public sealed partial class PageViewModel(string name, Uri url, PageConfig? sour
 
     /// <summary>The page that list links open in, which isn't one of the game's own.</summary>
     public bool IsLinked { get; init; }
+
+    /// <summary>The question whether it's the right page, for one that was found by name.</summary>
+    [ObservableProperty] private PageCheckViewModel? check;
 
     /// <summary>Raised when an open page should go somewhere else.</summary>
     public event Action<Uri>? Going;
