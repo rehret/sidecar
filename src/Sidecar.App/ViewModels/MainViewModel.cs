@@ -29,6 +29,7 @@ public sealed partial class MainViewModel : ObservableObject
         Notes.Used += () => Used();
         Lists.Changed += () => Used();
         Lists.Reloaded += () => { if (ShowsHome) Home.Refresh(); };
+        Lists.Reloaded += () => { if (SelectedGame is { } game) GameIcons.Tell(game.FolderPath); };   // its icon file may be what changed
         Lists.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(ListsViewModel.IsListOpen)) return;
@@ -80,7 +81,7 @@ public sealed partial class MainViewModel : ObservableObject
         var data = read();
         if (ImageSize.Of(data) is not { } size) throw new ArgumentException("That isn't a picture Sidecar can show. JPEG, PNG and WebP work.");
         if (size.Width * size.Height > ImageSize.MostPixels) throw new ArgumentException($"That picture is too large ({size.Width} by {size.Height}).");
-        GamePicture.Set(gameFolder, data, recycleBin, name);
+        GamePicture.Set(gameFolder, name == GamePicture.Icon ? ImageSize.Shrink(data, 64) : data, recycleBin, name);   // the switcher opens every game's
     });
 
     public void RemovePicture(string gameFolder, string name = GamePicture.Picture) => ChangePicture(gameFolder, () => GamePicture.Remove(gameFolder, recycleBin, name));

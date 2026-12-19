@@ -31,8 +31,8 @@ public partial class TrackerPanel : UserControl
         if (row.Goals is [var only]) Open(only);
         else Menus.Show(at, row.Goals.Select(g =>
         {
-            if (g.Entry.Links.Count < 2) return Menus.Item(g.Entry.Title, () => Open(g));
-            var menu = Menus.Submenu(g.Entry.Title);
+            if (g.Entry.Links.Count < 2) return Menus.Item(row.NameOf(g), () => Open(g));
+            var menu = Menus.Submenu(row.NameOf(g));
             foreach (var link in g.Entry.Links) menu.Items.Add(Menus.Item(link.Label, () => lists.Open(link)));
             return menu;
         }));

@@ -2,7 +2,7 @@ using SkiaSharp;
 
 namespace Sidecar.App.Services;
 
-/// <summary>Reads an image's size without decoding it: a small file can hold a picture that takes gigabytes.</summary>
+/// <summary>Reads an image's size without decoding it, and makes icons small: a small file can hold a picture that takes gigabytes.</summary>
 public static class ImageSize
 {
     /// <summary>Larger ones aren't opened.</summary>
@@ -13,5 +13,17 @@ public static class ImageSize
     {
         using var image = SKCodec.Create(new SKMemoryStream(data));
         return image is null ? null : (image.Info.Width, image.Info.Height);
+    }
+
+    /// <summary>The image as it is, or as a PNG that fits in a square of that size.</summary>
+    public static byte[] Shrink(byte[] data, int most)
+    {
+        if (Of(data) is not { } size || Math.Max(size.Width, size.Height) <= most) return data;
+        using var image = SKBitmap.Decode(data) ?? throw new ArgumentException("That picture couldn't be read.");
+        var scale = (double)most / Math.Max(image.Width, image.Height);
+        using var small = image.Resize(new SKSizeI(Math.Max(1, (int)(image.Width * scale)), Math.Max(1, (int)(image.Height * scale))), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear))
+            ?? throw new ArgumentException("That picture couldn't be made smaller.");
+        using var png = small.Encode(SKEncodedImageFormat.Png, 100);
+        return png.ToArray();
     }
 }

@@ -109,6 +109,15 @@ public sealed class ListsViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Goals_with_the_same_title_are_told_apart_by_their_list()
+    {
+        Write("one", "lists/quests.yaml", "name: Quests\nentries:\n  - title: Boss\n    needs:\n      - Aim\n");
+        Open();
+        var aim = Lists.Needs.Single(n => n.Name == "Aim");
+        Assert.Equal(["Boss (Builds)", "Boss (Quests)", "Long"], aim.Goals.Select(aim.NameOf).Order());
+    }
+
+    [Fact]
     public void Narrowing_shows_one_entrys_own_amounts_until_it_is_finished()
     {
         Open();

@@ -16,9 +16,12 @@ public sealed partial class NeedRowViewModel(ListsViewModel owner, OpenNeed need
     public string CountText => need.Have.ToString(CultureInfo.CurrentCulture);
     public string TotalText => $"/ {need.Total}";
     public string For => string.Join(", ", need.For);
-    public string ForTip => $"{For}\nOpen {(Goals.Count == 1 && Goals[0].Entry.Links.Count == 0 ? "it in its list" : "its page")}";
+    public string ForTip => $"{For}\n{(Goals.Count > 1 ? "Pick one to open" : Goals is [{ Entry.Links.Count: 0 }] ? "Open it in its list" : "Open its page")}";
     /// <summary>The entries that need it, whose own links are a click away too.</summary>
     public IReadOnlyList<(GameList List, ListEntry Entry)> Goals => owner.GoalsOf(need);
+    /// <summary>An entry's title, with its list when another entry here has the same one.</summary>
+    public string NameOf((GameList List, ListEntry Entry) goal) =>
+        Goals.Count(g => Names.Same(g.Entry.Title, goal.Entry.Title)) > 1 ? $"{goal.Entry.Title} ({goal.List.Name})" : goal.Entry.Title;
     public bool ShowFor => !owner.IsFocused;
     public IReadOnlyList<ListLink> Links => need.Links;
     public bool HasLinks => Links.Count > 0;

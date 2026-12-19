@@ -16,6 +16,7 @@ public sealed class GameIcon : Control
     public static readonly StyledProperty<GameEntry?> GameProperty = AvaloniaProperty.Register<GameIcon, GameEntry?>(nameof(Game));
 
     private Bitmap? image;
+    private (string Path, DateTime Changed)? shown;
 
     public GameEntry? Game { get => GetValue(GameProperty); set => SetValue(GameProperty, value); }
 
@@ -36,6 +37,7 @@ public sealed class GameIcon : Control
     {
         base.OnDetachedFromVisualTree(e);
         GameIcons.Changed -= OnIconChanged;
+        shown = null;
         Show(null);
     }
 
@@ -44,7 +46,14 @@ public sealed class GameIcon : Control
         if (string.Equals(folder, Game?.FolderPath, StringComparison.OrdinalIgnoreCase)) Load();
     }
 
-    private void Load() => Show(Game is { } game ? Read(game.FolderPath) : null);
+    private void Load()
+    {
+        (string, DateTime)? wanted = Game is { } game && GamePicture.Find(game.FolderPath, GamePicture.Icon) is { } path ? (path, File.GetLastWriteTimeUtc(path)) : null;
+        if (wanted is not null && wanted == shown) return;
+        shown = wanted;
+        Show(wanted is { } file ? Read(file.Item1) : null);
+        if (image is null) shown = null;   // half copied, perhaps: tried again next time
+    }
 
     private void Show(Bitmap? value)
     {
@@ -54,11 +63,10 @@ public sealed class GameIcon : Control
         InvalidateVisual();
     }
 
-    private static Bitmap? Read(string folder)
+    private static Bitmap? Read(string path)
     {
         try
         {
-            if (GamePicture.Find(folder, GamePicture.Icon) is not { } path) return null;
             var data = File.ReadAllBytes(path);
             if (ImageSize.Of(data) is not { } size || size.Width * size.Height > ImageSize.MostPixels) return null;
             using var stream = new MemoryStream(data);
