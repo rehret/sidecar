@@ -264,23 +264,35 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     /// <param name="lines">An address each, with "Name: " before it or not. Without one, a site that's there keeps its name.</param>
     public static void SetLookups(GameEditor editor, GameEntry game, IReadOnlyList<LookupConfig> now, IEnumerable<string> lines)
     {
-        var known = Named(now, keepAll: true);
-        var typed = lines.Select(LookupLine).Where(l => l.Url.Length > 0).DistinctBy(l => l.Url).ToList();
-        if (typed.Where(l => l.Name is not null).GroupBy(l => Names.Key(l.Name!)).FirstOrDefault(g => g.Count() > 1) is { } twice)
+        var typed = lines.Select(LookupLine).Where(l => l.Url.Length > 0).DistinctBy(l => l.Url).Select(l => new LookupConfig { Name = l.Name ?? "", Url = l.Url }).ToList();
+        // The names links have now, which kept pages go by. One that can't be used has no links.
+        var names = new Queue<string>(Named(now).Select(n => n.Name));
+        var known = now.Select(n => new LookupConfig { Url = n.Url, Name = LookupConfig.IsUsable(n.Url) ? names.Dequeue() : n.Name }).ToList();
+        var was = LookupMatch.Of(typed, known);
+        var sites = typed.Select((t, i) => new LookupConfig { Url = t.Url, Name = t.Name.Length > 0 ? t.Name : was[i] is { } at ? known[at].Name : "" }).ToList();
+        if (sites.Where(l => l.Name.Length > 0).GroupBy(l => Names.Key(l.Name)).FirstOrDefault(g => g.Count() > 1) is { } twice)
             throw new ArgumentException($"Two sites are called \"{twice.First().Name}\". Give each a name of its own.");
+        sites = Named(sites, keepAll: true);
+
         var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var sites = typed.Select(l =>
-        {
-            var was = known.FirstOrDefault(k => k.Url == l.Url) ?? known.FirstOrDefault(k => k.IsAt(LookupConfig.Sample(l.Url)));
-            if (was is not null && l.Name is { } name && name != was.Name) renamed.TryAdd(was.Name, name);
-            return new LookupConfig { Url = l.Url, Name = l.Name ?? was?.Name ?? "" };
-        }).ToList();
-        // Kept pages go by the site's name, so both files change or neither does.
+        for (var i = 0; i < sites.Count; i++)
+            if (was[i] is { } at && LookupConfig.IsUsable(known[at].Url) && known[at].Name != sites[i].Name) renamed.TryAdd(known[at].Name, sites[i].Name);
+        // A site that's gone leaves its pages behind. They mustn't count for one that has its name now.
+        foreach (var gone in known.Where((k, at) => !was.Contains(at) && sites.Any(s => Names.Same(s.Name, k.Name)) && !renamed.ContainsKey(k.Name)))
+            renamed[gone.Name] = Free(HostOf(gone.Url), name => sites.Concat(known).Any(s => Names.Same(s.Name, name)));
+        // Both files change or neither does.
         GameFiles.Change(game.FolderPath, () =>
         {
-            editor.SetLookups(game.FolderName, Named(sites, keepAll: true), now);
+            editor.SetLookups(game.FolderName, sites, now, was);
             new TermFile(game.FolderPath).RenameSites(renamed);
         });
+    }
+
+    private static string Free(string name, Func<string, bool> isTaken)
+    {
+        var free = name;
+        for (var i = 2; isTaken(free); i++) free = $"{name} {i}";
+        return free;
     }
 
     /// <summary>"Wiki: https://..." or only the address.</summary>
@@ -296,13 +308,15 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     /// <summary>The sites that can be used, each with a name that no other has: kept pages go by it.</summary>
     private static List<LookupConfig> Named(IEnumerable<LookupConfig> sites, bool keepAll = false)
     {
+        var all = sites.Where(s => keepAll || LookupConfig.IsUsable(s.Url)).ToList();
         var named = new List<LookupConfig>();
-        foreach (var site in sites.Where(s => keepAll || LookupConfig.IsUsable(s.Url)))
+        foreach (var site in all)
         {
-            var name = string.IsNullOrWhiteSpace(site.Name) ? SiteName(site.Url) : site.Name;
-            if (named.Any(n => Names.Same(n.Name, name))) name = HostOf(site.Url);
-            for (var (plain, i) = (name, 2); named.Any(n => Names.Same(n.Name, name)); i++) name = $"{plain} {i}";
-            named.Add(new LookupConfig { Name = name, Url = site.Url });
+            // A name that was given goes before one that's made up here.
+            var isGiven = !string.IsNullOrWhiteSpace(site.Name);
+            bool IsTaken(string name) => named.Any(n => Names.Same(n.Name, name)) || !isGiven && all.Any(s => Names.Same(s.Name, name));
+            var name = isGiven ? site.Name : SiteName(site.Url);
+            named.Add(new LookupConfig { Name = IsTaken(name) ? Free(HostOf(site.Url), IsTaken) : name, Url = site.Url });
         }
         return named;
     }
@@ -316,7 +330,9 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         if (game is not { } of) return;
         if (await FormFrom(SearchBox.Read(answered)) is not { } url || game?.FolderPath != of.FolderPath) return;
         var made = new LookupConfig { Url = url };
-        var there = lookups.ToList().FindIndex(l => made.IsAt(LookupConfig.Sample(l.Url)));
+        // With several at one host it can't be told which this would replace, so it's added.
+        var here = lookups.Select((l, i) => (l.Url, At: i)).Where(l => made.IsAt(LookupConfig.Sample(l.Url))).ToList();
+        var there = here.FindIndex(l => l.Url == url) is >= 0 and var same ? here[same].At : here.Count == 1 ? here[0].At : -1;
         var first = lookups.Count == 0;
         if (SetLookups(there < 0 ? lookups.Select(l => l.Url).Append(url) : lookups.Select((l, i) => i == there ? url : l.Url)))
             report($"Goals and needs {(first ? "now have a link" : there < 0 ? "now also have a link" : "now have their link")} to {HostOf(url)}, found by name. The game's settings have its name and address.");
@@ -372,7 +388,9 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     /// <summary>Keeps a page as the one for a name, instead of what a site finds for it.</summary>
     public bool KeepPage(string name, string? site, string url) =>
-        Change(() => new TermFile(game!.FolderPath).Keep(Look.TermFor(name, site, url), Look.Kept(name, site))) is not { } failed || Told(failed);
+        // A page can stay open while its site is renamed or removed.
+        site is not null && lookups.Count > 0 && !lookups.Any(l => Names.Same(l.Name, site)) ? Told($"{site} isn't one of the look-up sites anymore. Open the link again and use the page from there.")
+        : Change(() => new TermFile(game!.FolderPath).Keep(Look.TermFor(name, site, url), Look.Kept(name, site))) is not { } failed || Told(failed);
 
     private void SyncEntries(ObservableCollection<OpenEntryViewModel> rows, List<(GameList List, ListEntry Entry)> items) =>
         Rows.Sync(rows, items, (r, i) => r.IsFor(i.List, i.Entry), i => new OpenEntryViewModel(this, i.List, i.Entry), (r, i) => r.Update(i.List, i.Entry));

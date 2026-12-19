@@ -101,7 +101,8 @@ public sealed class GameEditor(string configFolder, IRecycleBin? recycleBin = nu
 
     /// <summary>Sets the sites names are looked up at, the main one first. Each keeps its own lines and comments.</summary>
     /// <param name="shown">The ones this is a change to. Others in the file, such as one with a mistake in it, stay.</param>
-    public void SetLookups(string folder, IReadOnlyList<LookupConfig> sites, IReadOnlyList<LookupConfig> shown)
+    /// <param name="was">For each site, its place in <paramref name="shown"/>, as <see cref="LookupMatch"/> tells. Null for a new one.</param>
+    public void SetLookups(string folder, IReadOnlyList<LookupConfig> sites, IReadOnlyList<LookupConfig> shown, IReadOnlyList<int?> was)
     {
         if (sites.Any(s => !LookupConfig.IsUsable(s.Url))) throw new ArgumentException(LookupConfig.Wanted);
         Edit(folder, p =>
@@ -111,9 +112,7 @@ public sealed class GameEditor(string configFolder, IRecycleBin? recycleBin = nu
             // Which of the new sites each line in the file is: -1 for one that goes, null for one that's left alone.
             var lines = Enumerable.Range(0, count).Select(at => shown.Any(s => s.Url.Trim() == Written(at, "url")) ? (int?)-1 : null).ToList();
             for (var i = 0; i < sites.Count; i++)
-                if (lines.FindIndex(l => l == -1) >= 0 && Enumerable.Range(0, count).Where(at => lines[at] == -1 && Written(at, "url") == sites[i].Url.Trim()).Append(-1).First() is var same and >= 0) lines[same] = i;
-            for (var i = 0; i < sites.Count; i++)   // another address at a site that's there
-                if (!lines.Contains(i) && Enumerable.Range(0, count).Where(at => lines[at] == -1 && sites[i].IsAt(LookupConfig.Sample(Written(at, "url")!))).Append(-1).First() is var changed and >= 0) lines[changed] = i;
+                if (was[i] is { } place && Enumerable.Range(0, count).Where(at => lines[at] == -1 && Written(at, "url") == shown[place].Url.Trim()).Append(-1).First() is var line and >= 0) lines[line] = i;
             for (var at = count - 1; at >= 0; at--)
                 if (lines[at] == -1) { p.Take(["lookup", at]); lines.RemoveAt(at); }
             for (var at = 0; at < lines.Count; at++)

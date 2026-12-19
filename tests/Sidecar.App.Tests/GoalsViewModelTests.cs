@@ -488,6 +488,51 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Assert.Equal("Market: https://wiki.example/find/{name}\nWiki: https://shop.example/items/{some_name}", settings.LookupText);
     }
 
+    private const string WikiSite = "https://w.example/?s={name}", BuildsSite = "https://w.example/builds?q={name}", ShopSite = "https://shop.example/{name}";
+
+    [Theory]
+    // Another site at the same host takes nothing from the first.
+    [InlineData("Wiki", WikiSite, null, null, "Wiki: " + WikiSite + "\nBuilds: " + BuildsSite, "Wiki=https://kept.example/Wiki|Builds=https://w.example/builds?q=Bow")]
+    [InlineData("Wiki", WikiSite, "Builds", BuildsSite, "Wiki: " + WikiSite + "\nBuilds: https://w.example/b2?q={name}", "Wiki=https://kept.example/Wiki|Builds=https://kept.example/Builds")]
+    [InlineData("Wiki", WikiSite, "Builds", BuildsSite, WikiSite + "\nhttps://w.example/b2?q={name}", "Wiki=https://kept.example/Wiki|Builds=https://kept.example/Builds")]
+    // A site that takes the name of one that's gone doesn't get its pages.
+    [InlineData("Wiki", WikiSite, "Shop", ShopSite, "Wiki: " + ShopSite, "Wiki=https://kept.example/Shop")]
+    // The same name somewhere else is the same site, moved.
+    [InlineData("Wiki", WikiSite, "Shop", ShopSite, "Wiki: https://moved.example/{name}\nShop: " + ShopSite, "Wiki=https://kept.example/Wiki|Shop=https://kept.example/Shop")]
+    public void Kept_pages_stay_with_their_site_when_the_sites_change(string one, string at, string? two, string? alsoAt, string typed, string links)
+    {
+        var sites = new[] { (Name: one, Url: at), (Name: two, Url: alsoAt) }.Where(s => s.Name is not null).ToList();
+        Write("game.yaml", "name: One\nlookup:\n" + string.Concat(sites.Select(s => $"  # about {s.Name}\n  - name: {s.Name}\n    url: {s.Url}\n    mine: 1\n")));
+        Write("terms.yaml", "terms:\n" + string.Concat(sites.Select(s => $"  - name: Bow\n    url: https://kept.example/{s.Name}\n    site: {s.Name}\n")));
+        Open("entries:\n  - title: Bow\n");
+        Assert.True(Lists.SetLookups(typed.Split('\n')));
+        Assert.Equal(links, string.Join("|", Row("Bow").Found.Select(f => $"{f.Name}={f.Url}")));
+        if (typed.Contains("moved")) Assert.Contains("# about Wiki\n  - name: Wiki\n    url: https://moved.example/{name}\n    mine: 1", Read("game.yaml").Replace("\r\n", "\n"));
+    }
+
+    [Fact]
+    public async Task A_name_another_site_has_is_refused_and_a_page_from_before_a_rename_changes_nothing()
+    {
+        Write("game.yaml", $"name: One\nlookup:\n  - name: Wiki\n    url: {WikiSite}\n  - name: Shop\n    url: {ShopSite}\n");
+        Write("terms.yaml", "terms:\n  - name: Bow\n    url: https://kept.example/Wiki\n    site: Wiki\n");
+        Open("entries:\n  - title: Bow\n");
+        var before = Read("game.yaml");
+        Assert.False(Lists.SetLookups([WikiSite, "Wiki: " + ShopSite]));
+        Assert.Equal(before, Read("game.yaml"));
+        Row("Bow").Found[1].FixCommand.Execute(null);
+        var page = main.SelectedPage!;
+        Assert.True(Lists.SetLookups(["Wiki: " + WikiSite, "Store: " + ShopSite]));
+        var terms = Read("terms.yaml");
+        page.Check!.Keep("https://shop.example/right");
+        Assert.Equal(terms, Read("terms.yaml"));
+        Assert.Contains("Shop isn't one of", main.StatusMessage);
+        // A search that's there already, picked again at a host with two of them.
+        Assert.True(Lists.SetLookups(["Wiki: " + WikiSite, "Builds: " + BuildsSite]));
+        before = Read("game.yaml");
+        await Lists.UseSearch($$"""{"Form":"{{BuildsSite}}","Text":"","At":"https://w.example/"}""");
+        Assert.Equal(before, Read("game.yaml"));
+    }
+
     [Fact]
     public async Task A_link_is_copied_or_moved_to_a_goal_picked_by_name()
     {
