@@ -76,6 +76,7 @@
               </StackPanel>
             </Border>
             <TextBlock Classes="hint" Text="Where every game and its notes are kept. Changing it points Sidecar at another folder; nothing is moved." />
+            <SelectableTextBlock Classes="hint" Text="{Binding Version}" Margin="0,16,0,0" />
           </StackPanel>
 
           <Border Classes="warning" CornerRadius="8" Padding="14,10" IsVisible="{Binding SelectedProblems, Converter={x:Static ObjectConverters.IsNotNull}}">

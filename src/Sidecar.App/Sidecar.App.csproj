@@ -10,6 +10,8 @@
     <!-- NativeWebView throws on attach without a manifest listing supported OS versions. -->
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- The pipeline gives published builds theirs. -->
+    <Version>0.0.0-dev</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -33,5 +35,12 @@
     <!-- Takes the icon out of a game's program. Windows only. -->
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
   </ItemGroup>
+
+  <!-- Debug symbols of the native drawing libraries, 105 MB that nobody here reads. -->
+  <Target Name="LeaveOutNativeSymbols" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb' and $([System.String]::Copy('%(Filename)').StartsWith('lib'))" />
+    </ItemGroup>
+  </Target>
 
 </Project>

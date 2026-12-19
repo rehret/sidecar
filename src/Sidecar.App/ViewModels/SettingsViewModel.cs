@@ -44,6 +44,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool generalOpen;
 
     public bool HasSelection => SelectedGame?.Config is not null;
+    public string Version => $"Sidecar {AppVersion.Text}";
     public string Heading => SelectedGame?.DisplayName ?? "General";
     public bool NoPages => Pages.Count == 0;
     public bool NoApps => Apps.Count == 0;

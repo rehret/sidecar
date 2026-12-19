@@ -1,0 +1,94 @@
+name: Build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+
+# A newer push makes an older run on the same branch pointless. Version tags always finish.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+permissions:
+  contents: read
+
+jobs:
+  editor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: editor
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: editor/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Check that the committed editor is built from this source
+        run: git diff --exit-code --stat -- ../src/Sidecar.App/Editor
+
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test -c Release
+      - name: Publish
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('v0.0.0-build.{0}', github.run_number) }}
+        run: dotnet publish src/Sidecar.App -c Release -r win-x64 --self-contained -p:Version="${VERSION#v}" -o out/Sidecar
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
+        with:
+          name: Sidecar
+          path: out
+          retention-days: 1
+          if-no-files-found: error
+
+  release:
+    needs: [editor, app]
+    if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Sidecar
+          path: out
+      - name: Release a version
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          (cd out && zip -qr "../Sidecar-$TAG.zip" Sidecar)
+          case "$TAG" in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
+          gh release create "$TAG" "Sidecar-$TAG.zip" --verify-tag --title "Sidecar ${TAG#v}" --generate-notes $kind
+      - name: Replace the latest build
+        if: github.ref_type == 'branch'
+        run: |
+          (cd out && zip -qr ../Sidecar-latest.zip Sidecar)
+          notes="Build $GITHUB_RUN_NUMBER of main, from $GITHUB_SHA. Replaced on every push."
+          if gh release view latest > /dev/null 2>&1; then
+            gh release upload latest Sidecar-latest.zip --clobber
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+            gh release edit latest --notes "$notes"
+          else
+            gh release create latest Sidecar-latest.zip --target "$GITHUB_SHA" --prerelease --title "Latest build" --notes "$notes"
+          fi
