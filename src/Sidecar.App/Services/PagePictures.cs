@@ -16,11 +16,12 @@ public sealed class PagePictures(string folder, HttpMessageHandler? handler = nu
     /// <summary>
     /// Run in a page that has settled: how large its view is, the picture it declares for previews, and where the
     /// largest picture is that stands out. Menus and headers don't count, nor does one among equals, such as a
-    /// gallery or the tiles of a map. Answers nothing while the page loads.
+    /// gallery or the tiles of a map. Answers nothing while the page loads, and "none" where it asks to sign in.
     /// </summary>
     public const string Script = """
         (() => {
           if (document.readyState !== 'complete') return '';
+          if ([...document.querySelectorAll('input[type=password]')].some(i => i.getClientRects().length > 0)) return 'none';
           const wide = innerWidth, high = innerHeight, found = [];
           const add = e => {
             const r = e.getBoundingClientRect();

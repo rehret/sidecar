@@ -8,8 +8,7 @@ namespace Sidecar.Core.Lists;
 /// <summary>
 /// Every change to a game's lists, progress and playthroughs. Items are found by name in the file
 /// as it is at that moment, so an edit made elsewhere is never written over at a stale position.
-/// Changes that touch a list and its progress write the new name to the progress first and take the
-/// old one out last, so a failure in between never loses a tick.
+/// Changes that touch a list and its progress happen whole or not at all.
 /// </summary>
 /// <param name="today">The day to write on what changes; the computer's own when not given.</param>
 public sealed class ListEditor(string game, string playthrough, IRecycleBin? recycleBin = null, DateOnly? today = null)
@@ -118,7 +117,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         return unique;
     }
 
-    public void RenameEntry(GameList list, string title, string newTitle)
+    public void RenameEntry(GameList list, string title, string newTitle) => Whole(() =>
     {
         Require(newTitle, "An entry needs a title.");
         newTitle = newTitle.Trim();
@@ -137,7 +136,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
             EveryInclude(p, title, newTitle);
         });
         foreach (var user in users) ForgetEntry(user, list.File, title);
-    }
+    });
 
     private static List<NeedRef> PartsOf(Progress progress, string list, string title) =>
         progress.Held.Where(n => n.IsPart && string.Equals(n.List, list, StringComparison.OrdinalIgnoreCase) && Names.Same(n.Goal!, title)).ToList();
@@ -165,7 +164,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     /// Takes the entry out, along with where it stood and its parts. What else the player holds stays. When it was the
     /// only one ever started, the rest stay in Later rather than all being open again.
     /// </summary>
-    public void RemoveEntry(GameList list, string title)
+    public void RemoveEntry(GameList list, string title) => Whole(() =>
     {
         var users = UsersOf(list);
         RequireReadable(users);
@@ -176,12 +175,19 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         });
         foreach (var user in users)
         {
-            var track = new Tracker([list], ListFiles.LoadProgress(game, user));
+            var had = new Tracker([list], ListFiles.LoadProgress(game, user)).HasSections(list);
             ForgetEntry(user, list.File, title);
-            if (track.HasSections(list) && !new Tracker([list], ListFiles.LoadProgress(game, user)).HasSections(list)
-                && list.Entries.FirstOrDefault(e => !Names.Same(e.Title, title)) is { } other)
-                PutState(user, (track.ProgressOf(list, other) ?? new EntryProgress(list.File, other.Title, null, false)) with { Working = false });
+            if (had) KeepSections(user, list, title);
         }
+    });
+
+    /// <summary>After the last thing that said a list has sections was forgotten, has another entry say it: the rest stay in Later.</summary>
+    /// <param name="gone">An entry that isn't in the list anymore.</param>
+    private void KeepSections(string user, GameList list, string gone)
+    {
+        var track = new Tracker([list], ListFiles.LoadProgress(game, user));
+        if (!track.HasSections(list) && list.Entries.FirstOrDefault(e => !Names.Same(e.Title, gone)) is { } other)
+            PutState(user, (track.ProgressOf(list, other) ?? new EntryProgress(list.File, other.Title, null, false)) with { Working = false });
     }
 
     /// <summary>Connects an entry to a card, or with null takes the connection away.</summary>
@@ -313,13 +319,13 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     });
 
     /// <summary>Takes a need out. What's had of it stays, except for a part, which is nothing without its entry.</summary>
-    public void RemoveNeed(GameList list, string title, string need)
+    public void RemoveNeed(GameList list, string title, string need) => Whole(() =>
     {
         var users = NeedOf(list, title, need).Part ? UsersOf(list) : [];
         RequireReadable(users);
         Edit(list, p => p.Remove(NeedPath(p, title, need)));
         MoveHave(users, new NeedRef(need, list.File, title), null);
-    }
+    });
 
     /// <summary>As the file is now.</summary>
     private static Need NeedOf(GameList list, string title, string need)
@@ -355,7 +361,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     /// Makes a need a part of its entry alone, or one that's shared by name again. What's had goes along, unless another
     /// entry needs the name too: then it was had for that one as well, and stays where it is.
     /// </summary>
-    public void SetPart(GameList list, string title, string need, bool part)
+    public void SetPart(GameList list, string title, string need, bool part) => Whole(() =>
     {
         var now = NeedOf(list, title, need);
         if (now.Part == part) return;
@@ -372,10 +378,10 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         NeedRef own = new(now.Name, list.File, title), shared = now.Name;
         if (!part) MoveHave(users, own, shared);
         else if (!others) MoveHave(users, shared, own);
-    }
+    });
 
     /// <summary>Moves a need, with its links, to another entry of the same list.</summary>
-    public void MoveNeedTo(GameList list, string title, string need, string target)
+    public void MoveNeedTo(GameList list, string title, string need, string target) => Whole(() =>
     {
         var moving = NeedOf(list, title, need);
         if (Names.Same(title, target)) return;
@@ -385,12 +391,11 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         {
             var to = Entry(p, target);
             if (NeedIndex(p, to, need) >= 0) throw new ArgumentException($"\"{target}\" already needs \"{moving.Name}\".");
-            p.Append(["entries", to, "needs"], NeedItem(moving));
-            foreach (var link in moving.Links) p.Append([.. NeedPath(p, target, need), "links"], LinkItem(link));
-            p.Remove(NeedPath(p, title, need));
+            if (Entry(p, title) is var at && NeedIndex(p, at, need) is var i and >= 0) p.MoveTo(["entries", at, "needs", i], ["entries", to, "needs"]);
+            else throw new GameChangedException();
         });
         MoveHave(users, new NeedRef(moving.Name, list.File, title), new NeedRef(moving.Name, list.File, target));
-    }
+    });
 
     /// <summary>Changes whether something is used up, everywhere it's needed. One name is one thing across the game.</summary>
     public void SetUsedUp(string name, bool usedUp) => EveryNeed(name, (p, path) => Mark(p, path, "usedUp", usedUp));
@@ -403,7 +408,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     }
 
     /// <summary>Renames something in every list of the game, and in what each playthrough has. Returns how many entries changed.</summary>
-    public int RenameNeed(string name, string newName)
+    public int RenameNeed(string name, string newName) => Whole(() =>
     {
         Require(newName, "A need has to have a name.");
         newName = newName.Trim();
@@ -429,7 +434,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         }
         new TermFile(game).Rename(name, newName);
         return changed;
-    }
+    });
 
     /// <summary>In what was used up on finished entries, except where the name is the entry's own part.</summary>
     private void RenameSpent(string user, string name, string newName)
@@ -449,7 +454,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     /// Renames a need in one entry only, which makes it another thing: the new name's kind applies, and what's had stays
     /// with the old name. A part stays what it is, with what's had of it.
     /// </summary>
-    public void RenameNeedHere(GameList list, string title, string name, string newName)
+    public void RenameNeedHere(GameList list, string title, string name, string newName) => Whole(() =>
     {
         Require(newName, "A need has to have a name.");
         newName = newName.Trim();
@@ -467,14 +472,14 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         if (part) MoveHave(users, new NeedRef(name, list.File, title), new NeedRef(newName, list.File, title));
         foreach (var user in users)
             if (ListFiles.LoadProgress(game, user).Entries.LastOrDefault(e => Matches(e, list.File, title)) is { Spent.Count: > 0 } state) PutState(user, Respent(state, name, newName));
-    }
+    });
 
     /// <summary>
     /// Turns entries into needs of one goal in the same list: a new entry where the first of them was, or
     /// one that's there. Links come along, notes go to the goal's, and a finished entry becomes
     /// something that's had, in each playthrough.
     /// </summary>
-    public Grouped Group(GameList list, IReadOnlyList<string> titles, string goal)
+    public Grouped Group(GameList list, IReadOnlyList<string> titles, string goal) => Whole(() =>
     {
         Require(goal, "The goal needs a name.");
         goal = Names.Clean(goal);
@@ -529,9 +534,19 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
                 EveryInclude(p, entry.Title, null);
             }
         });
-        foreach (var user in users) foreach (var entry in moving) ForgetEntry(user, list.File, entry.Title);
+        foreach (var user in users)
+        {
+            var track = new Tracker([now], ListFiles.LoadProgress(game, user));
+            // The goal is worked on if any of them was. Either way it says so, which keeps the rest in Later.
+            if (track.HasSections(now))
+            {
+                var state = track.State.Entries.LastOrDefault(e => Matches(e, now.File, goal)) ?? new EntryProgress(now.File, goal, null, false);
+                PutState(user, state with { Working = state.Working == true || moving.Any(e => track.PlaceOf(now, e) == GoalPlace.Working) });
+            }
+            foreach (var entry in moving) ForgetEntry(user, list.File, entry.Title);
+        }
         return new Grouped(goal, paths.Select((path, i) => (path, before[i], File.ReadAllBytes(path))).ToList());
-    }
+    });
 
     /// <summary>Puts the files back as they were, unless one has changed since.</summary>
     public void Undo(Grouped grouped)
@@ -779,7 +794,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     }
 
     /// <summary>Gives progress that matched no entry to one that's in the list, with the parts it had.</summary>
-    public void Reattach(GameList list, EntryProgress leftover, string title)
+    public void Reattach(GameList list, EntryProgress leftover, string title) => Whole(() =>
     {
         var parts = PartsOf(ListFiles.LoadProgress(game, playthrough), leftover.List, leftover.Title);
         EditProgress(playthrough, p =>
@@ -788,13 +803,17 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
             PutState(p, leftover with { List = list.File, Title = title });
         });
         foreach (var part in parts) MoveHave([playthrough], part, part with { List = list.File, Goal = title });
-    }
+    });
 
     /// <summary>Gives something had that nothing needs to another need.</summary>
     public void ReattachHave(NeedRef have, NeedRef need) => MoveHave([playthrough], have, need);
 
     /// <summary>Drops progress that matches no entry.</summary>
-    public void Forget(EntryProgress leftover) => ForgetEntry(playthrough, leftover.List, leftover.Title);
+    public void Forget(EntryProgress leftover) => Whole(() =>
+    {
+        ForgetEntry(playthrough, leftover.List, leftover.Title);
+        if (leftover.Working is not null && ListFiles.Lists(game, playthrough).FirstOrDefault(l => string.Equals(l.File, leftover.List, StringComparison.OrdinalIgnoreCase)) is { } list) KeepSections(playthrough, list, leftover.Title);
+    });
 
     private void ForgetEntry(string user, string list, string title)
     {
@@ -846,6 +865,16 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     }
 
     // ---- helpers ----
+
+    /// <summary>For changes that reach a list and what playthroughs have: all of it, or nothing.</summary>
+    private T Whole<T>(Func<T> change)
+    {
+        var result = default(T)!;
+        GameFiles.Change(game, () => { result = change(); });
+        return result;
+    }
+
+    private void Whole(Action change) => GameFiles.Change(game, change);
 
     private static readonly Progress NoProgress = new("", new Dictionary<string, int>(), [], []);
 

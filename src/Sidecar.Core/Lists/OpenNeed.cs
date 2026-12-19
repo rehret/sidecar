@@ -5,7 +5,9 @@ namespace Sidecar.Core.Lists;
 public sealed record OpenNeed(NeedRef Need, int Have, int Total, bool Counted, bool UsedUp, IReadOnlyList<ListLink> Links, IReadOnlyList<string> For)
 {
     public string Name => Need.Shown;
-    public bool Met => Have >= Total;
+    /// <summary>What finished goals take isn't there until it's used on them, however much is held.</summary>
+    public bool Met => Have >= Total && !TakenByFinished;
+    public bool TakenByFinished => UsedUp && ForFinished.Count > 0;
     public bool Nice { get; init; }
 
     /// <summary>Finished goals it would be used up on, with how many each still takes.</summary>

@@ -75,9 +75,11 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
         var track = Read();
         var list = track.Lists.FirstOrDefault(l => Same(l.File, listFile)) ?? throw new GameChangedException();
         var entry = EntryIn(list, title);
-        var along = track.AllSmaller(track.NodeOf(list, entry)).Where(n => n.Entry is not null && !track.IsFinished(n.List!, n.Entry) && (Same(n.List!.File, listFile) || track.PlaceOf(n.List, n.Entry) == GoalPlace.Later));
-        return lists.Start([(list, entry.Title), .. along.Select(n => (n.List!, n.Entry!.Title))]);
+        return lists.Start([(list, entry.Title), .. ToStart(track, track.AllSmaller(track.NodeOf(list, entry)), listFile)]);
     }
+
+    private static IEnumerable<(GameList List, string Title)> ToStart(Tracker track, IEnumerable<GoalNode> included, string listFile) =>
+        included.Where(n => n.Entry is not null && !track.IsFinished(n.List!, n.Entry) && (Same(n.List!.File, listFile) || track.PlaceOf(n.List, n.Entry) == GoalPlace.Later)).Select(n => (n.List!, n.Entry!.Title));
 
     /// <summary>
     /// Connects a goal that's there to a card. What the goal includes moves to the card where the other has a card too;
@@ -125,13 +127,13 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     {
         RequireReadable();
         GoalNode Node(Tracker track, GoalOrCard of, string? id) => of.List is { } list && track.Lists.FirstOrDefault(l => Same(l.File, list.File)) is { } now ? track.NodeOf(now, EntryIn(now, of.Title!)) : track.NodeOfCard(id!);
-        string? held = null;
+        string? held = null, took = null;
         if (bigger.Card is not null && smaller.Card is not null)
         {
             var (big, small) = (IdOf(bigger.Card), IdOf(Again(smaller.Card)));
             var track = Read();
             Refuse(track, Node(track, bigger, big), Node(track, smaller, small));
-            AddInclude(held = big, small);
+            AddInclude(held = big, took = small);
         }
         else if (bigger.List is { } list && smaller.List is { } other && Same(list.File, other.File))
         {
@@ -141,10 +143,12 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
         }
         else throw new ArgumentException($"\"{bigger.Name}\" can't include \"{smaller.Name}\": goals in different lists need a card in Reference each, and a card can only include other cards.");
 
-        // What's being worked on takes its parts along.
+        // What's being worked on takes the new one along, with what that includes. Others that were put in Later stay there.
         var after = Read();
         var node = held is not null ? after.NodeOfCard(held) : Node(after, bigger, null);
-        if (node.Entry is not null && after.PlaceOf(node.List!, node.Entry) == GoalPlace.Working) StartIn(node.List!.File, node.Entry.Title);
+        var added = took is not null ? after.NodeOfCard(took) : Node(after, smaller, null);
+        if (node.Entry is null || after.PlaceOf(node.List!, node.Entry) != GoalPlace.Working || added.Entry is not null && after.PlaceOf(added.List!, added.Entry) is GoalPlace.Working or GoalPlace.Finished) return;
+        if (ToStart(after, after.AllSmaller(added).Prepend(added), node.List!.File).ToList() is { Count: > 0 } goals) lists.Start(goals);
 
         void Refuse(Tracker track, GoalNode big, GoalNode small)
         {
@@ -204,6 +208,7 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     /// <summary>Puts a card among the pages in the sidebar.</summary>
     public IReadOnlyList<FileChange> Pin(ReferenceItem card) => GameFiles.Change(game, () =>
     {
+        if (card.Id is null) RequireReadable();   // a list that can't be read may mention any id
         var id = IdOf(card);
         if (GameLibrary.LoadGame(game).Config?.Pages.Any(p => Same(p.Card, id)) == true) return;
         Sidebar.AddPage(Folder, new PageConfig { Title = card.Name, Url = card.File is null ? card.Url! : "", Card = id });

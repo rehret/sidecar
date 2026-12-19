@@ -1,0 +1,119 @@
+using Sidecar.Core.Config;
+using Sidecar.Core.IO;
+using Sidecar.Core.Lists;
+using Sidecar.Core.Notes;
+using Sidecar.Core.Reference;
+
+namespace Sidecar.Core.Tests.Reference;
+
+/// <summary>What changes to goals must leave alone: other goals' places, comments, and every file when one can't be written.</summary>
+public sealed class GoalSafetyTests : IDisposable
+{
+    private sealed class Bin : IRecycleBin
+    {
+        public void Delete(string path) => File.Delete(path);
+        public void DeleteFolder(string path) => Directory.Delete(path, true);
+    }
+
+    private static readonly DateOnly Day1 = new(2026, 12, 19);
+    private readonly TempDir dir = new();
+    private string Game => dir.Combine("games", "one");
+    private ListEditor Editor => new(Game, "main", new Bin(), Day1);
+    private CardEditor Cards => new(Game, "main", new Bin(), Day1);
+    private ReferenceFiles Files => new(Game, new Bin());
+    private Tracker Track => new(ListFiles.Lists(Game, "main"), ListFiles.LoadProgress(Game, "main"), CardEditor.Includes(Files.Load().Items));
+    private GameList List => ListFiles.Lists(Game, "main").Single(l => l.File == "a");
+    private string Places => string.Join(" ", List.Entries.Select(e => $"{e.Title}:{Track.PlaceOf(List, e)}"));
+
+    public GoalSafetyTests() => Write("game.yaml", "name: One\n");
+    public void Dispose() => dir.Dispose();
+
+    private string PathOf(string file) => Path.Combine([Game, .. file.Split('/')]);
+    private string Read(string file) => File.ReadAllText(PathOf(file));
+
+    private void Write(string file, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(PathOf(file))!);
+        File.WriteAllText(PathOf(file), text.Replace("\r\n", "\n"));
+    }
+
+    [Fact]
+    public void Including_another_goal_starts_only_that_one()
+    {
+        Write("lists/a.yaml", "entries:\n  - title: Big\n    includes: [One]\n  - title: One\n  - title: Two\n    includes: [Three]\n  - title: Three\n");
+        Cards.Start("a", "Big");
+        Editor.PutInLater(List, "One");
+        Cards.Include(new GoalOrCard(null, List, "Big"), new GoalOrCard(null, List, "Two"));
+        Assert.Equal("Big:Working One:Later Two:Working Three:Working", Places);
+    }
+
+    [Fact]
+    public void Grouping_the_only_started_goal_keeps_the_rest_in_Later()
+    {
+        Write("lists/a.yaml", "entries:\n  - title: One\n  - title: Two\n  - title: Three\n");
+        Cards.Start("a", "One");
+        Editor.Group(List, ["One"], "Goal");
+        Assert.Equal("Goal:Working Two:Later Three:Later", Places);
+        Editor.Group(List, ["Two"], "Other");
+        Assert.Equal("Goal:Working Other:Later Three:Later", Places);
+    }
+
+    [Fact]
+    public void Forgetting_a_leftover_keeps_the_sections()
+    {
+        Write("lists/a.yaml", "entries:\n  - title: One\n  - title: Two\n");
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: a\n    title: Gone\n    working: true\n");
+        Editor.Forget(ListFiles.LoadProgress(Game, "main").Entries.Single());
+        Assert.Equal("One:Later Two:Later", Places);
+        Assert.DoesNotContain("Gone", Read("playthroughs/main/progress.yaml"));
+    }
+
+    [Fact]
+    public void A_moved_need_is_written_as_it_was()
+    {
+        Write("lists/a.yaml", "entries:\n  - title: One\n    needs:\n      # from the vendor\n      - name: Aim\n        source: Fortuna   # rotation C\n        about: |\n          two\n            lines\n      - Key\n  - title: Two\n  - title: Three\n    needs:\n    - Rank\n");
+        Editor.MoveNeedTo(List, "One", "Aim", "Two");
+        Assert.Equal("entries:\n  - title: One\n    needs:\n      - Key\n  - title: Two\n    needs:\n      # from the vendor\n      - name: Aim\n        source: Fortuna   # rotation C\n        about: |\n          two\n            lines\n  - title: Three\n    needs:\n    - Rank\n", Read("lists/a.yaml"));
+        Editor.MoveNeedTo(List, "Two", "Aim", "Three");   // into a list that's written further left
+        Assert.EndsWith("    needs:\n    - Rank\n    # from the vendor\n    - name: Aim\n      source: Fortuna   # rotation C\n      about: |\n        two\n          lines\n", Read("lists/a.yaml"));
+        Assert.Equal(["Key"], List.Entries[0].Needs.Select(n => n.Name));
+    }
+
+    [Fact]
+    public void A_change_to_a_need_happens_whole_or_not_at_all()
+    {
+        Write("lists/a.yaml", "entries:\n  - title: One\n    needs:\n      - Aim\n      - name: Own\n        part: true\n  - title: Two\n");
+        Write("playthroughs/main/progress.yaml", "have:\n  - Aim\n  - name: Own\n    list: a\n    goal: One\nentries:\n  - list: a\n    title: One\n    working: true\n");
+        var before = Read("lists/a.yaml");
+        using (new FileStream(PathOf("playthroughs/main/progress.yaml"), FileMode.Open, FileAccess.Read, FileShare.Read))   // another program has it open
+            foreach (var change in new Action[]
+            {
+                () => Editor.SetPart(List, "One", "Aim", true), () => Editor.RemoveNeed(List, "One", "Own"), () => Editor.MoveNeedTo(List, "One", "Own", "Two"),
+                () => Editor.RenameNeedHere(List, "One", "Own", "Mine"), () => Editor.RenameNeed("Aim", "Steady"), () => Editor.RenameEntry(List, "One", "First"), () => Editor.RemoveEntry(List, "One"),
+            })
+            {
+                Assert.ThrowsAny<Exception>(change);
+                Assert.Equal(before, Read("lists/a.yaml"));
+            }
+    }
+
+    [Fact]
+    public async Task Pinning_is_refused_while_a_list_has_a_mistake_in_it()
+    {
+        Write("lists/a.yaml", "entries:\n  - title: [oops\n");
+        Write("reference.yaml", "items:\n  - title: A\n    url: https://x.example/a\n");
+        var pin = Task.Run(() => Cards.Pin(Files.Load().Items.Single()));
+        var error = await Assert.ThrowsAsync<IOException>(() => pin.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Contains("Fix that first", error.Message);
+    }
+
+    [Theory]
+    [InlineData("Dante & Noctua")]
+    [InlineData("AC/DC #1 = 2")]
+    public void Any_name_can_be_looked_up_and_asked_about(string name)
+    {
+        var looks = new LookUps("https://wiki.example/?search={name}", []);
+        Assert.Equal(name, looks.Open(looks.For(name)!).Ask);
+        Assert.Null(looks.NameIn("https://wiki.example/?search=Aim&page=2"));
+    }
+}

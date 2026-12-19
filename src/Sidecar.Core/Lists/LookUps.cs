@@ -25,8 +25,9 @@ public sealed partial class LookUps(string? address, IReadOnlyList<Term> terms, 
         if (address is null) return null;
         var parts = address.Split(LookupConfig.Place);
         if (url.Length <= parts[0].Length + parts[1].Length || !url.StartsWith(parts[0], StringComparison.OrdinalIgnoreCase) || !url.EndsWith(parts[1], StringComparison.OrdinalIgnoreCase)) return null;
-        var name = Decoded(url[parts[0].Length..^parts[1].Length]);
-        return string.IsNullOrWhiteSpace(name) || name.IndexOfAny(['/', '&', '#', '=']) >= 0 && parts[1].Length == 0 ? null : name;
+        // As written: in a name they're escaped, and bare ones mean there's more to the address.
+        var written = url[parts[0].Length..^parts[1].Length];
+        return Decoded(written) is var name && string.IsNullOrWhiteSpace(name) || parts[1].Length == 0 && written.IndexOfAny(['/', '&', '#', '=']) >= 0 ? null : name;
     }
 
     private static string Decoded(string text) => Uri.UnescapeDataString(text.Replace('+', ' '));

@@ -121,7 +121,7 @@ public sealed class PageHost : Panel
     }
 
     /// <summary>Where a view is, as far as taking a picture of it goes.</summary>
-    private sealed class Visit
+    private sealed class Visit   // addresses compare as text: to a Uri, #a and #b are the same
     {
         /// <summary>The address it was sent to, and where that led.</summary>
         public Uri Asked = null!;
@@ -141,10 +141,10 @@ public sealed class PageHost : Panel
     private async Task TakePicture(PageViewModel page, NativeWebView view)
     {
         if (!visits.TryGetValue(page, out var visit)) return;
-        if (visit.At != page.Current) (visit.At, visit.Since) = (page.Current, DateTime.UtcNow);
+        if (visit.At?.AbsoluteUri != page.Current.AbsoluteUri) (visit.At, visit.Since) = (page.Current, DateTime.UtcNow);
         if (takingPicture || !visit.IsLoaded || !IsEffectivelyVisible || DateTime.UtcNow - visit.Since < Settled) return;
         // A site can send a card's address on to another of its own.
-        var sentOn = page.Current == visit.Landed && SiteIcons.SiteOf(visit.Asked) == SiteIcons.SiteOf(page.Current);
+        var sentOn = page.Current.AbsoluteUri == visit.Landed?.AbsoluteUri && SiteIcons.SiteOf(visit.Asked) == SiteIcons.SiteOf(page.Current);
         var address = PagePictures.AddressOf((sentOn ? visit.Asked : page.Current).AbsoluteUri);
         if (PictureWanted?.Invoke(address) is not { } asked || visit.Tried == (address, asked)) return;
         takingPicture = true;
@@ -153,7 +153,7 @@ public sealed class PageHost : Panel
             if (await view.InvokeScript(PagePictures.Script) is not { } answer || answer.Trim('"').Length == 0) return;   // still loading
             visit.Tried = (address, asked);
             var shown = page.Current;
-            if (await PageSnapshot.Take(view) is not { } snapshot || page.Current != shown || !visit.IsLoaded) return;
+            if (await PageSnapshot.Take(view) is not { } snapshot || page.Current.AbsoluteUri != shown.AbsoluteUri || !visit.IsLoaded) return;
             if (await PagePictures.ForThisMachine.Take(address, answer, snapshot)) PictureTaken?.Invoke();
         }
         catch (Exception) { }   // closing; the card does without

@@ -136,22 +136,29 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         return chosen;
     }
 
+    /// <summary>One of the options to pick from. Two can read the same.</summary>
+    private sealed record PickOption(int At, string Text)
+    {
+        public override string ToString() => Text;
+    }
+
     public async Task<int?> Pick(string title, string message, IReadOnlyList<string> options)
     {
+        var all = options.Select((o, i) => new PickOption(i, o)).ToList();
         var filter = new TextBox { PlaceholderText = "Find" };
-        var list = new ListBox { ItemsSource = options, MinWidth = 420, MaxHeight = 340, MinHeight = 120 };
+        var list = new ListBox { ItemsSource = all, MinWidth = 420, MaxHeight = 340, MinHeight = 120 };
         filter.TextChanged += (_, _) =>
         {
             var words = Core.Search.SearchIndex.WordsIn(filter.Text ?? "");
-            list.ItemsSource = options.Where(o => words.All(w => Core.Search.SearchIndex.PlaceOf(w, o) >= 0)).ToList();
+            list.ItemsSource = all.Where(o => words.All(w => Core.Search.SearchIndex.PlaceOf(w, o.Text) >= 0)).ToList();
             list.SelectedIndex = 0;
         };
         int? result = null;
-        var window = Build(title, message, new StackPanel { Spacing = 8, Children = { filter, list } }, [("OK", true), ("Cancel", false)], ok => { if (ok) result = options.ToList().IndexOf((string)list.SelectedItem!); }, () => list.SelectedItem is not null);
+        var window = Build(title, message, new StackPanel { Spacing = 8, Children = { filter, list } }, [("OK", true), ("Cancel", false)], ok => { if (ok) result = ((PickOption)list.SelectedItem!).At; }, () => list.SelectedItem is not null);
         list.DoubleTapped += (_, e) =>
         {
-            if (list.SelectedItem is not string picked || e.Source is not Avalonia.Visual at || Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<ListBoxItem>(at, includeSelf: true) is null) return;
-            result = options.ToList().IndexOf(picked);
+            if (list.SelectedItem is not PickOption picked || e.Source is not Avalonia.Visual at || Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<ListBoxItem>(at, includeSelf: true) is null) return;
+            result = picked.At;
             window.Close();
         };
         window.Opened += (_, _) => filter.Focus();

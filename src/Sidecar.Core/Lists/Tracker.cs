@@ -144,6 +144,11 @@ public sealed class Tracker
         return Gather(wanted, nice: true).Where(n => !n.Met || n.For.Count > n.ForFinished.Count).ToList();
     }
 
+    /// <summary>What a finished goal still takes of a nice to have, or null for nothing.</summary>
+    public OpenNeed? StillTakes(GameList list, ListEntry entry, NeedRef need) =>
+        IsFinished(list, entry) && OwnNeeds(entry).FirstOrDefault(n => n.Need == need && n.Nice) is { } own && Unspent(list, entry, own) is var amount and > 0
+            ? Gather([new Wanted(list, entry, own, amount, true)], nice: true)[0] : null;
+
     private IReadOnlyList<(GameList List, ListEntry Entry)> Among(EntryId? only)
     {
         if (only is null) return Active().ToList();

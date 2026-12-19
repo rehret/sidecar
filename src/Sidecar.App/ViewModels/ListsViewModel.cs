@@ -410,9 +410,11 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
             await Dialogs.Inform("Include another", bigger.Card is null ? "A goal can include others in the same list, and there are none left. With a card in Reference each, they can be in different lists." : "There's nothing else in Reference to include.");
             return;
         }
-        choices = choices.OrderBy(c => c.Text, StringComparer.CurrentCultureIgnoreCase).ToList();
+        // Two of one name say what else they are.
+        static string Telling(GoalOrCard c) => c.Card is { } of ? of.File ?? of.Url ?? "" : c.List!.Name;
+        choices = choices.Select(c => choices.Count(o => Names.Same(o.Text, c.Text)) > 1 ? (Text: $"{c.Text} ({Telling(c.Choice)})", c.Choice) : c).OrderBy(c => c.Text, StringComparer.CurrentCultureIgnoreCase).ToList();
         if (await Dialogs.Pick("Include another", $"What's part of \"{bigger.Name}\"? It keeps its own links, needs and tick.", choices.Select(c => c.Text).ToList()) is not { } at) return;
-        DoWithCards(c => c.Include(bigger, choices[at].Choice), () => $"{bigger.Name} includes {choices[at].Text} now");
+        DoWithCards(c => c.Include(bigger, choices[at].Choice), () => $"{bigger.Name} includes {choices[at].Choice.Name} now");
     }
 
     public void Exclude(GoalNode bigger, GoalNode smaller) =>
@@ -426,9 +428,12 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         if (entry.Card is null || OpenCard?.Invoke(entry.Card) != true) ShowList(list.File, entry.Title);
     }
 
+    /// <summary>Ticking means having enough, and using it on the finished goals that take it. Unticking means having none.</summary>
+    public void Tick(OpenNeed need) => SetHave(need, need.Met ? 0 : Math.Max(need.Have, need.Total));
+
     public void SetHave(OpenNeed need, int amount)
     {
-        if (need.UsedUp && need.ForFinished.Count > 0 && amount >= need.Total)
+        if (need.TakenByFinished && amount >= need.Total)
         {
             // It's used up on goals that are finished already, so it would leave the panel without a trace.
             IReadOnlyList<FileChange> done = [];

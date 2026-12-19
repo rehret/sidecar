@@ -44,7 +44,7 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, ListE
         if (IsFinished && need.Nice && UsedUp)
         {
             if (IsMet) Owner.Do(e => e.Unspend(screen.List, title, Name));
-            else if (Track.NiceToHave(new EntryId(screen.File, title)).FirstOrDefault(n => n.Need == Ref) is { } open) Owner.SetHave(open, open.Total);
+            else if (Track.StillTakes(screen.List, entry, Ref) is { } open) Owner.Tick(open);
         }
         else if (CanTick) Owner.SetHave(Ref, IsMet ? 0 : need.Count);
         OnPropertyChanged(nameof(IsMet));   // the tick shows what's so, also when it didn't take

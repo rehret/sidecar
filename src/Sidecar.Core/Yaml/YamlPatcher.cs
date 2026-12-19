@@ -11,7 +11,19 @@ namespace Sidecar.Core.Yaml;
 /// </summary>
 public sealed partial class YamlPatcher(string text)
 {
-    public string Text { get; private set; } = text;
+    public string Text
+    {
+        get;
+        private set
+        {
+            if (field == value) return;
+            (field, tree) = (value, null);
+        }
+    } = text;
+
+    /// <summary>The text as it is now, parsed. Looking things up is most of the work, so it's kept until the text changes.</summary>
+    private YamlTree Tree => tree ??= YamlTree.Parse(Text);
+    private YamlTree? tree;
 
     private string Newline => Text.Contains("\r\n") ? "\r\n" : "\n";
 
@@ -76,14 +88,32 @@ public sealed partial class YamlPatcher(string text)
     }
 
     /// <summary>Appends a mapping item to a list, creating the list if its key is missing or empty.</summary>
-    public void Append(IReadOnlyList<object> listPath, IReadOnlyList<KeyValuePair<string, object?>> item)
+    public void Append(IReadOnlyList<object> listPath, IReadOnlyList<KeyValuePair<string, object?>> item) =>
+        AppendText(listPath, (dash, offset) => ItemText(item, dash, offset));
+
+    /// <summary>Moves an item, as it's written and with any comment right above it, to the end of another list.</summary>
+    internal void MoveTo(IReadOnlyList<object> itemPath, IReadOnlyList<object> listPath)
+    {
+        var (list, last) = ResolveParent(itemPath);
+        var (line, end) = ItemLines(list!, (int)last, itemPath);
+        var start = WithComments(list!, (int)last);
+        var was = Text[line..].TakeWhile(c => c is ' ' or '\t').Count();
+        var lines = Text[start..end].TrimEnd('\r', '\n').Split('\n');
+        RemoveRange(start, end);
+        // Every line by as much, which keeps what's inside where it was to the dash, also in a block of text.
+        AppendText(listPath, (dash, _) => string.Join('\n', lines.Select(l => l.Trim().Length == 0 ? l
+            : dash >= was ? Indent(dash - was) + l : l[Math.Min(was - dash, l.TakeWhile(c => c == ' ').Count())..])));
+    }
+
+    /// <param name="text">Writes the item, from the column of its dash and how far after that its contents start.</param>
+    private void AppendText(IReadOnlyList<object> listPath, Func<int, int, string> text)
     {
         var (parent, last) = ResolveParent(listPath);
         if (last is not string key) throw new YamlPatchException("Lists are found by their key.");
 
         if (parent is null)
         {
-            AppendRootLine($"{key}:{Newline}{ItemText(item, 2, 2)}");
+            AppendRootLine($"{key}:{Newline}{text(2, 2)}");
             return;
         }
         RequireBlockMapping(parent, listPath);
@@ -91,7 +121,7 @@ public sealed partial class YamlPatcher(string text)
         var i = parent.FindKey(key);
         if (i < 0)
         {
-            InsertAfterContent(parent.End, $"{Indent(keyColumn)}{key}:{Newline}{ItemText(item, keyColumn + 2, 2)}");
+            InsertAfterContent(parent.End, $"{Indent(keyColumn)}{key}:{Newline}{text(keyColumn + 2, 2)}");
             return;
         }
 
@@ -104,7 +134,7 @@ public sealed partial class YamlPatcher(string text)
                 // Drop any "[]", then start the list on the next line, so a comment after the key stays on its line.
                 var colon = ColonAfter(k);
                 if (v.Kind == YamlNodeKind.Sequence) Replace(colon, v.End, "");
-                Insert(LineContentEnd(colon), Newline + ItemText(item, keyColumn + 2, 2));
+                Insert(LineContentEnd(colon), Newline + text(keyColumn + 2, 2));
                 return;
             }
             case { Kind: YamlNodeKind.Sequence, IsFlow: false }:
@@ -112,7 +142,7 @@ public sealed partial class YamlPatcher(string text)
                 var dash = Column(v.Start);
                 var first = v.Items[0];
                 var offset = first.Kind == YamlNodeKind.Mapping && !first.IsFlow ? Column(first.Start) - dash : 2;
-                InsertAfterContent(v.End, ItemText(item, dash, offset));
+                InsertAfterContent(v.End, text(dash, offset));
                 return;
             }
             default:
@@ -191,7 +221,7 @@ public sealed partial class YamlPatcher(string text)
 
     private YamlNodeInfo? Resolve(IReadOnlyList<object> path)
     {
-        var node = YamlTree.Parse(Text).Root;
+        var node = Tree.Root;
         foreach (var segment in path)
         {
             if (node is null) return null;
@@ -211,7 +241,7 @@ public sealed partial class YamlPatcher(string text)
         if (path.Count == 0) throw new ArgumentException("Empty path.");
         var parentPath = path.Take(path.Count - 1).ToList();
         var parent = Resolve(parentPath);
-        if (parent is null && (parentPath.Count > 0 || YamlTree.Parse(Text).Root is not null))
+        if (parent is null && (parentPath.Count > 0 || Tree.Root is not null))
             throw new YamlPatchException($"Nothing at {string.Join(".", parentPath)}.");
         if (parent is { Kind: YamlNodeKind.Scalar, IsPlainEmpty: true } && parentPath.Count == 0) return (null, path[^1]);
         return (parent, path[^1]);

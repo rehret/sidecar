@@ -14,8 +14,8 @@ public static class GameFiles
         try { change(); }
         catch
         {
-            foreach (var done in Compare(before, Read(game)))
-                try { Put(done.Path, done.Before); }
+            foreach (var path in before.Keys.Union(Paths(game), StringComparer.OrdinalIgnoreCase).ToList())
+                try { if (!(File.Exists(path) ? File.ReadAllBytes(path) : null).SameAs(before.GetValueOrDefault(path))) Put(path, before.GetValueOrDefault(path)); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // the first failure is the one to report
             throw;
         }
@@ -33,15 +33,17 @@ public static class GameFiles
         before.Keys.Union(after.Keys, StringComparer.OrdinalIgnoreCase).Select(p => new FileChange(p, before.GetValueOrDefault(p), after.GetValueOrDefault(p))).Where(c => !c.Before.SameAs(c.After)).ToList();
 
     /// <summary>The files Sidecar keeps its data in. Never notes, pictures or the files in reference/.</summary>
-    private static Dictionary<string, byte[]> Read(string game)
+    private static List<string> Paths(string game)
     {
         var playthroughs = Path.Combine(game, ListFiles.PlaythroughsFolder);
         var folders = new[] { ListFiles.SharedLists(game) }
             .Concat(Directory.Exists(playthroughs) ? Directory.EnumerateDirectories(playthroughs).SelectMany(p => new[] { p, Path.Combine(p, ListFiles.ListsFolder) }) : []).Where(Directory.Exists);
         return new[] { GameLibrary.GameFileName, ReferenceFiles.IndexName, TermFile.Name }.Select(f => Path.Combine(game, f)).Where(File.Exists)
             .Concat(folders.SelectMany(f => Directory.EnumerateFiles(f, "*" + ListFiles.Extension)))
-            .ToDictionary(p => p, File.ReadAllBytes, StringComparer.OrdinalIgnoreCase);
+            .ToList();
     }
+
+    private static Dictionary<string, byte[]> Read(string game) => Paths(game).ToDictionary(p => p, File.ReadAllBytes, StringComparer.OrdinalIgnoreCase);
 
     private static void Put(string path, byte[]? data)
     {

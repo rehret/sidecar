@@ -26,6 +26,6 @@ public sealed partial class TopNeedViewModel(ListsViewModel owner, OpenNeed need
     }
 
     /// <summary>Ticking means having enough; unticking means having none.</summary>
-    [RelayCommand] private void Toggle() => owner.SetHave(need, need.Met ? 0 : need.Total);
+    [RelayCommand] private void Toggle() => owner.Tick(need);
     [RelayCommand] private void AddOne() => owner.SetHave(need, need.Have + 1);
 }
