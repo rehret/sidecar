@@ -202,7 +202,7 @@ public sealed partial class MainViewModel : ObservableObject
                 Reference.OpenFile(item.File!, item.At);
                 break;
             case SearchKind.WebPage:
-                Reference.OpenFound(item.IsWhole ? item.Text : item.Context, item.Url!);
+                Reference.OpenFound(item.IsWhole ? item.Text : item.Context, item.Url!, !item.IsWhole);
                 break;
             case SearchKind.Page:
                 if (Pages.FirstOrDefault(p => !p.IsLinked && p.Url.AbsoluteUri == new Uri(item.Url!).AbsoluteUri) is { } page) OpenPage(page);

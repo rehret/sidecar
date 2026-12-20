@@ -28,7 +28,8 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
     public bool IsFinished { get; private set; }
     public bool ShowsShare => Share > 0;
     public bool CanStart { get; private set; } = true;
-    public string PinText => owner.IsPinned(Item) ? "Take out of the sidebar" : "Pin to the sidebar";
+    public bool IsPinned => owner.IsPinned(Item);
+    public string PinText => IsPinned ? "Take out of the sidebar" : "Pin to the sidebar";
 
     public bool HasGoal { get; private set; }
     public bool HasSource => !IsPage && Item.Source is not null;
@@ -81,8 +82,6 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
     public bool ShowsText => Text is not null && Picture is null;
     public bool ShowsQuote => Text is not null && Picture is not null;
     public bool ShowsAddress => IsPage && Picture is null && Text is null;
-    /// <summary>A click on the card opens its own page, so the website gets a button.</summary>
-    public bool ShowsSiteButton => IsPage && owner.HasMore(Item);
     public string? Site => IsPage ? LinkLabel.Short(Item.Url!, "") : null;
     public string? Address => IsPage ? Item.Url : null;
 

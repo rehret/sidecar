@@ -110,14 +110,29 @@ public sealed class GoalCardTests : IDisposable
     }
 
     [Fact]
-    public void A_web_page_card_that_opens_its_own_page_has_a_button_for_the_website()
+    public void A_click_opens_the_thing_itself_whatever_else_there_is_to_a_card()
     {
         Pinned();
-        Assert.True(Card("Boss").ShowsSiteButton);
-        Assert.False(Card("Ranks").ShowsSiteButton);   // a click opens the website already
-        Assert.False(Card("Keys").ShowsSiteButton);
-        Card("Boss").OpenWebPageCommand.Execute(null);
+        Write("notes/A.md", "[[Boss]]");
+        Lists.Reload();
+        Card("Boss").OpenCommand.Execute(null);
         Assert.Equal("https://b.example/boss", main.SelectedPage!.Current.AbsoluteUri);
+        Assert.Null(Reference.Opened);
+        Card("Boss").OpenOwnPageCommand.Execute(null);
+        Assert.Equal("Boss", Reference.Opened!.Goal!.Title);
+        Card("Keys").OpenCommand.Execute(null);
+        Assert.NotNull(Reference.Opened!.Table);
+    }
+
+    [Fact]
+    public void A_card_found_by_its_notes_opens_where_they_are()
+    {
+        Write("reference.yaml", Index.Replace("\r\n", "\n").Replace("title: Boss\n", "title: Boss\n    notes: Bring a lantern\n"));
+        Lists.Reload();
+        Reference.OpenFound("Boss", "https://b.example/boss", inside: true);
+        Assert.Equal("Bring a lantern", Reference.Opened!.Notes);
+        Reference.OpenFound("Boss", "https://b.example/boss", inside: false);
+        Assert.Null(Reference.Opened);
     }
 
     [Fact]
@@ -191,7 +206,7 @@ public sealed class GoalCardTests : IDisposable
     }
 
     [Fact]
-    public async Task A_plain_web_page_opens_the_website_until_there_is_more_to_the_card()
+    public async Task A_card_shows_its_goal_on_its_own_page()
     {
         Card("Boss").OpenCommand.Execute(null);
         Assert.Equal("https://b.example/boss", main.SelectedPage!.Url.AbsoluteUri);
@@ -200,7 +215,7 @@ public sealed class GoalCardTests : IDisposable
         await Start("Long: night route", "Long run");
         Assert.Equal("Long", dialogs.Starting!.Lookup);
         Assert.Equal("Long run", Lists.Track.Active().Single().Entry.Title);
-        Card("Long: night route").OpenCommand.Execute(null);
+        Card("Long: night route").OpenOwnPageCommand.Execute(null);
         Assert.True(Reference.IsOpen);
         Assert.Equal("Long run", Reference.Opened!.Goal!.Title);
         Assert.Equal("Builds · working on it in Goals", Reference.Opened.Standing);
@@ -213,7 +228,7 @@ public sealed class GoalCardTests : IDisposable
     {
         await Start("Long: night route", "Long");
         Lists.Do(e => e.AddNeed(Lists.Track.Lists[0], "Long", "Aim", null, false));
-        Card("Long: night route").OpenCommand.Execute(null);
+        Card("Long: night route").OpenOwnPageCommand.Execute(null);
         var page = Reference.Opened!;
         Assert.False(page.CanFinish);
         page.Goal!.Needs.Single().ToggleCommand.Execute(null);
@@ -249,7 +264,7 @@ public sealed class GoalCardTests : IDisposable
         await Card("Boss").IncludeCommand.ExecuteAsync(null);
         Assert.Equal(["Keys", "Long: night route", "Ranks"], dialogs.Pickable);
         Assert.Equal("Includes Keys", Card("Boss").Detail);
-        Card("Boss").OpenCommand.Execute(null);
+        Card("Boss").OpenOwnPageCommand.Execute(null);
         Assert.Equal("Keys", Reference.Opened!.Includes.Single().Name);
         Reference.Opened.Includes.Single().OpenCommand.Execute(null);
         Assert.NotNull(Reference.Opened!.Table);
@@ -321,7 +336,7 @@ public sealed class GoalCardTests : IDisposable
         dialogs.Answers.Enqueue(new ReferenceAnswer(0, "Vault", null, null));
         await Reference.Add([Page("https://b.example/vault")], "Vault", highlighted: "Wait for the flare - then run");
         Assert.Equal("Wait for the flare - then run", Card("Vault").Text);
-        Card("Vault").OpenCommand.Execute(null);
+        Card("Vault").OpenOwnPageCommand.Execute(null);
         Assert.Equal("Wait for the flare - then run", Reference.Opened!.Highlighted);
         Reference.Opened.OpenWebPageCommand.Execute(null);
         Assert.Equal("https://b.example/vault#:~:text=Wait%20for%20the%20flare%20-%20then%20run", main.SelectedPage!.Url.AbsoluteUri);
@@ -333,15 +348,16 @@ public sealed class GoalCardTests : IDisposable
     }
 
     [Fact]
-    public void Searching_for_a_card_with_notes_opens_the_card_and_a_plain_one_its_website()
+    public void Searching_for_a_card_opens_its_website()
     {
         Write("reference.yaml", Index.Replace("    url: https://b.example/boss", "    url: https://b.example/boss\n    notes: Shoot the eye"));
         Lists.Reload();
         var found = SearchIndex.Of([new SearchGame(main.SelectedGame!, "main")]);
         main.OpenFound(found.Find("boss", _ => true, 1).Single());
-        Assert.Equal("Boss", Reference.Opened!.Name);
-        main.OpenFound(found.Find("ranks", _ => true, 1).Single());
+        Assert.Equal("https://b.example/boss", main.SelectedPage!.Url.AbsoluteUri);
         Assert.True(main.ShowsPage);
+        main.OpenFound(found.Find("the eye", _ => true, 1).Single());   // in its notes, so those show
+        Assert.Equal("Boss", Reference.Opened!.Name);
     }
 
     [Fact]

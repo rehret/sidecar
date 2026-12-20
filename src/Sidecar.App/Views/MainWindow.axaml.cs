@@ -8,6 +8,7 @@ using Avalonia.Data.Converters;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Sidecar.App.Controls;
 using Sidecar.App.Services;
 using Sidecar.App.ViewModels;
 using Sidecar.Core.Config;
@@ -275,7 +276,7 @@ public partial class MainWindow : Window
     /// <summary>A click on the page that's already selected changes no selection, but still means: show it.</summary>
     private void OnPageTapped(object? sender, TappedEventArgs e)
     {
-        if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is { DataContext: PageViewModel page }) ViewModel.OpenPage(page);
+        if (!PageListBox.IsOnButton(e) && (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is { DataContext: PageViewModel page }) ViewModel.OpenPage(page);
     }
 
     private void OnPageKey(object? sender, KeyEventArgs e)

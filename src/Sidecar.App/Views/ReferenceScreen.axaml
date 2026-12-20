@@ -15,7 +15,7 @@
       </Button>
     </DataTemplate>
     <DataTemplate x:Key="Card" x:DataType="vm:ReferenceCardViewModel">
-      <Button Classes="tile" Margin="8" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+      <Button Classes="tile acts" Margin="8" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
         <Button.ContextFlyout>
           <MenuFlyout>
             <MenuItem Header="Open the page" Command="{Binding OpenWebPageCommand}" IsVisible="{Binding IsPage}" />
@@ -53,14 +53,21 @@
         <DockPanel>
           <StackPanel DockPanel.Dock="Bottom" Margin="16,11,16,13" Spacing="2">
             <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-            <TextBlock Classes="hint" Text="{Binding Detail}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+            <TextBlock Classes="hint" Text="{Binding Detail}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsPage}" />
+            <!-- The card opens the website, and this what Sidecar has on it -->
+            <Button Classes="quiet strip" Command="{Binding OpenOwnPageCommand}" IsVisible="{Binding IsPage}" ToolTip.Tip="Its goal, notes and what it includes" AutomationProperties.Name="{Binding Name, StringFormat='Goal and notes of {0}'}">
+              <DockPanel>
+                <Path DockPanel.Dock="Right" Classes="icon" Data="{StaticResource IconForward}" Margin="6,0,0,0" />
+                <TextBlock Classes="hint" Text="{Binding Detail}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              </DockPanel>
+            </Button>
           </StackPanel>
           <ProgressBar DockPanel.Dock="Bottom" Value="{Binding Share, Mode=OneWay}" Maximum="1" Height="3" MinHeight="3" MinWidth="0" CornerRadius="0" IsVisible="{Binding ShowsShare}" Classes.finished="{Binding IsFinished}" AutomationProperties.Name="How far along" />
           <Border Height="150" ClipToBounds="True" CornerRadius="11,11,0,0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
             <Panel>
               <Image Source="{Binding Picture}" Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality" />
               <c:TablePreview Rows="{Binding Rows}" VerticalAlignment="Top" />
-              <TextBlock Text="{Binding Text}" IsVisible="{Binding ShowsText}" Classes="preview" Classes.narrow="{Binding ShowsSiteButton}" FontSize="12" LineHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
+              <TextBlock Text="{Binding Text}" IsVisible="{Binding ShowsText}" Classes="preview" FontSize="12" LineHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
               <Border Background="{DynamicResource PanelBrush}" Opacity="0.94" VerticalAlignment="Bottom" Padding="16,7" IsVisible="{Binding ShowsQuote}">
                 <TextBlock Text="{Binding Text}" FontSize="12" LineHeight="17" MaxLines="3" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
               </Border>
@@ -72,10 +79,11 @@
                 </StackPanel>
                 <TextBlock Classes="hint" Text="{Binding Address}" MaxLines="3" TextTrimming="CharacterEllipsis" />
               </StackPanel>
-              <!-- The card itself opens its goal and notes -->
-              <Button Classes="site" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" Command="{Binding OpenWebPageCommand}" IsVisible="{Binding ShowsSiteButton}" ToolTip.Tip="{Binding Site, StringFormat='Open {0}'}" AutomationProperties.Name="Open the website">
-                <StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="icon" Data="{StaticResource IconGlobe}" /><TextBlock Text="Open" /></StackPanel>
-              </Button>
+              <StackPanel Classes="over" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8">
+                <Button Classes="site more" Classes.on="{Binding IsPinned}" Command="{Binding SwitchPinCommand}" ToolTip.Tip="{Binding PinText}" AutomationProperties.Name="{Binding PinText}"><Path Classes="icon" Data="{StaticResource IconPin}" /></Button>
+                <Button Classes="site more" Command="{Binding EditCommand}" ToolTip.Tip="{Binding EditText}" AutomationProperties.Name="Edit card"><Path Classes="icon" Data="{StaticResource IconEdit}" /></Button>
+                <c:MoreButton Classes="site" AutomationProperties.Name="Card actions" />
+              </StackPanel>
             </Panel>
           </Border>
         </DockPanel>

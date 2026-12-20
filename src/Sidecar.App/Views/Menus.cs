@@ -1,6 +1,7 @@
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Sidecar.App.Controls;
 
 namespace Sidecar.App.Views;
 
@@ -24,10 +25,11 @@ internal static class Menus
 
     public static void Show(Control at, IEnumerable<Control> items) => Made(items).ShowAt(at);
 
-    /// <summary>Opens a row's menu where it was right-clicked, or at the row for the keyboard's menu key.</summary>
+    /// <summary>Opens a row's menu where it was right-clicked, at its three dots, or at the row for the keyboard's menu key.</summary>
     public static void Show(Control at, ContextRequestedEventArgs e, IEnumerable<Control> items)
     {
-        Made(items).ShowAt(at, showAtPointer: e.TryGetPosition(at, out _));
+        if (e.Source is MoreButton button) button.Show(Made(items));
+        else Made(items).ShowAt(at, showAtPointer: e.TryGetPosition(at, out _));
         e.Handled = true;
     }
 

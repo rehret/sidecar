@@ -79,6 +79,7 @@
                     <Button DockPanel.Dock="Right" Classes="quiet small" Margin="0,-4" IsVisible="{Binding IsLinked}" Click="OnCloseLinked" ToolTip.Tip="Close" AutomationProperties.Name="Close page">
                       <Path Classes="icon" Data="{StaticResource IconClose}" />
                     </Button>
+                    <c:MoreButton DockPanel.Dock="Right" Margin="0,-4" AutomationProperties.Name="Page actions" />
                     <Panel DockPanel.Dock="Left" Margin="0,0,10,0">
                       <Path Classes="icon" Data="{StaticResource IconGlobe}" IsVisible="{Binding ShowsGlobe}" />
                       <Image Source="{Binding Icon}" IsVisible="{Binding ShowsIcon}" Width="16" Height="16" RenderOptions.BitmapInterpolationMode="HighQuality" />
@@ -99,11 +100,14 @@
             <ItemsControl ItemsSource="{Binding Lists.Lists}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ListItemViewModel">
-                  <Button Classes="quiet row" Classes.current="{Binding IsOpen}" Command="{Binding OpenCommand}" ContextRequested="OnListMenu" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+                  <Button Classes="quiet row acts" Classes.current="{Binding IsOpen}" Command="{Binding OpenCommand}" ContextRequested="OnListMenu" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
                     <DockPanel>
                       <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconList}" Margin="0,0,10,0" />
-                      <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding CountText}" VerticalAlignment="Center" IsVisible="{Binding !HasProblems}" />
-                      <TextBlock DockPanel.Dock="Right" Classes="hint" Text="check file" Foreground="{DynamicResource DangerTextBrush}" VerticalAlignment="Center" IsVisible="{Binding HasProblems}" />
+                      <Panel DockPanel.Dock="Right" MinWidth="24">
+                        <TextBlock Classes="hint under" Text="{Binding CountText}" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding !HasProblems}" />
+                        <TextBlock Classes="hint under" Text="check file" Foreground="{DynamicResource DangerTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding HasProblems}" />
+                        <c:MoreButton HorizontalAlignment="Right" Margin="0,-4" AutomationProperties.Name="List actions" />
+                      </Panel>
                       <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                     </DockPanel>
                   </Button>
@@ -119,7 +123,7 @@
             <ItemsControl ItemsSource="{Binding Apps}" c:DragToReorder.Command="{Binding ReorderAppsCommand}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:AppButtonViewModel">
-                  <Button Classes="quiet row" Command="{Binding LaunchCommand}" ToolTip.Tip="{Binding ToolTip}" AutomationProperties.Name="{Binding Name}">
+                  <Button Classes="quiet row acts" Command="{Binding LaunchCommand}" ToolTip.Tip="{Binding ToolTip}" AutomationProperties.Name="{Binding Name}">
                     <Button.ContextFlyout>
                       <MenuFlyout>
                         <MenuItem Header="Start" Command="{Binding LaunchCommand}" />
@@ -131,7 +135,10 @@
                     </Button.ContextFlyout>
                     <DockPanel>
                       <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconPlay}" Margin="0,0,10,0" />
-                      <TextBlock DockPanel.Dock="Right" Classes="hint" Text="Started" VerticalAlignment="Center" IsVisible="{Binding JustStarted}" />
+                      <Panel DockPanel.Dock="Right" MinWidth="24">
+                        <TextBlock Classes="hint under" Text="Started" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding JustStarted}" />
+                        <c:MoreButton HorizontalAlignment="Right" Margin="0,-4" AutomationProperties.Name="App actions" />
+                      </Panel>
                       <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                     </DockPanel>
                   </Button>

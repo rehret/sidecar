@@ -109,10 +109,8 @@ public sealed class NoteLinksTests : IDisposable
         Assert.Equal(["Gate"], goal.Mentions.Select(m => m.Title));
         Assert.False(main.Lists.OpenList.Entries.Single(e => e.Title == "Bow").HasMentions);
 
-        // A web page card that a note links to has more to it than its website.
         var map = main.Reference.Cards.Single(c => c.Name == "Map of it");
-        Assert.True(map.ShowsSiteButton);
-        map.OpenCommand.Execute(null);
+        map.OpenOwnPageCommand.Execute(null);
         Assert.Equal(["Gate"], main.Reference.Opened!.Mentions.Select(m => m.Title));
         Show("World");
         main.Reference.Opened.Mentions[0].OpenCommand.Execute(null);

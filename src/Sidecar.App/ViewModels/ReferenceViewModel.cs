@@ -335,15 +335,13 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         old?.Close();
     }
 
+    /// <summary>Opens the thing itself: a website, or else the picture, table or text. A web page card's goal and notes are on its own page.</summary>
     /// <param name="at">The row or line to bring into view.</param>
     public void OpenItem(ReferenceItem item, int? at = null)
     {
-        if (item.File is null && !HasMore(item)) OpenWebPage(item);
+        if (item.File is null) OpenWebPage(item);
         else OpenOwnPage(item, at);
     }
-
-    /// <summary>More to a web page card than its address, so it opens its own page rather than the website.</summary>
-    internal bool HasMore(ReferenceItem item) => item.Notes is not null || item.Text is not null || item.Includes.Count > 0 || Lists?.Track.GoalOf(item.Id) is not null || Lists?.MentionsOf(item).Count > 0;
 
     /// <summary>Opens a web page card's website, at the text that was highlighted on it.</summary>
     public void OpenWebPage(ReferenceItem item) => openLink(new ListLink(item.Name, item.Text is { } text ? TextFragment.For(item.Url!, text) : item.Url!));
@@ -359,9 +357,13 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     private static bool Same(string? a, string? b) => a is not null && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Opens the card that an address and title belong to, or else the address.</summary>
-    public void OpenFound(string title, string url)
+    /// <param name="inside">It was found in the card's notes or highlighted text, which are on its own page.</param>
+    public void OpenFound(string title, string url, bool inside)
     {
-        if ((all.FirstOrDefault(c => c.Item.Url == url && c.Name == title) ?? all.FirstOrDefault(c => c.Item.Url == url)) is { } card) OpenItem(card.Item);
+        if ((all.FirstOrDefault(c => c.Item.Url == url && c.Name == title) ?? all.FirstOrDefault(c => c.Item.Url == url)) is { } card)
+        {
+            if (inside) OpenOwnPage(card.Item); else OpenItem(card.Item);
+        }
         else openLink(new ListLink(title, url));
     }
 
