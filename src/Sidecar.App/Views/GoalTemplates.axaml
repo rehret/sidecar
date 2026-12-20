@@ -53,7 +53,7 @@
         <TextBlock Text="{Binding Name}" MaxWidth="220" TextTrimming="CharacterEllipsis" />
         <Panel>
           <Path Classes="icon under" Data="{StaticResource IconExternal}" />
-          <c:MoreButton Padding="3" Margin="-3" AutomationProperties.Name="Website actions" />
+          <c:MoreButton Padding="0" Margin="-4" AutomationProperties.Name="Website actions" />
         </Panel>
       </StackPanel>
     </Button>
