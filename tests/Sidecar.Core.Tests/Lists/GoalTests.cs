@@ -311,6 +311,30 @@ public sealed class GoalTests : IDisposable
     }
 
     [Fact]
+    public void A_need_changes_all_at_once_or_not_at_all()
+    {
+        Editor().AddNeed(List, "Scout", "Engine", null, false);
+        Editor().AddNeed(List, "Fleet", "Engine", null, false);
+        Editor().SetHave(Part("Scout", "Engine"), 0);
+        Need Of(string goal, string name) => Entry(Track(), goal).Needs.Single(n => n.Name == name);
+
+        // For this goal alone, the others keep theirs.
+        Editor().ChangeNeed(List, "Scout", "Engine", new("Motor", 3, true, true, true), everywhere: true);
+        Assert.True(Of("Scout", "Motor") is { Amount: 3, UsedUp: true, Part: true, Nice: true });
+        Assert.True(Of("Fleet", "Engine") is { Amount: null, UsedUp: false, Part: false, Nice: false });
+        // A part that gets another name and is shared from then on takes no other goal's part along.
+        Editor().ChangeNeed(List, "Scout", "Motor", new("Drive", null, false, false, false), everywhere: true);
+        Assert.True(Of("Scout", "Drive") is { Amount: null, UsedUp: false, Part: false, Nice: false });
+        Editor().ChangeNeed(List, "Fleet", "Engine", new("Core", 2, true, false, false), everywhere: true);
+        Assert.True(Of("Fleet", "Core") is { Amount: 2, UsedUp: true });
+
+        var before = Read("lists/ships.yaml");
+        Assert.Throws<ArgumentException>(() => Editor().ChangeNeed(List, "Scout", "Drive", new("Core", 5, false, false, true), everywhere: true));   // taken
+        Assert.Throws<ArgumentException>(() => Editor().ChangeNeed(List, "Scout", "Drive", new("Other", 0, false, false, true), everywhere: true));
+        Assert.Equal(before, Read("lists/ships.yaml"));
+    }
+
+    [Fact]
     public void A_part_is_left_out_of_what_goes_by_name()
     {
         Editor().AddNeed(List, "Fleet", "Blueprint", null, false);

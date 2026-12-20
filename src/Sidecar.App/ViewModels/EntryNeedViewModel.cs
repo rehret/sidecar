@@ -19,7 +19,6 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, ListE
     private bool UsedUp => Track.IsUsedUp(need);
     public string Name => need.Name;
     public string Detail => string.Join(" · ", new[] { ShowsCount ? null : need.Amount?.ToString(), UsedUp ? "gets used up" : null, need.Part ? "only this goal" : null }.Where(s => s is not null));
-    public string KindText => UsedUp ? "I keep it" : "It gets used up";
     public ObservableCollection<LinkRowViewModel> Links { get; } = [];
 
     // ---- having it ----
@@ -35,8 +34,6 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, ListE
 
     /// <summary>Where its name leads, besides its own links.</summary>
     public ObservableCollection<LinkChipViewModel> Found { get; } = [];
-    public string PartText => need.Part ? "Share it with other goals" : "Only for this goal";
-    public string NiceText => need.Nice ? "Make it required" : "Make it nice to have";
 
     [RelayCommand]
     private void Toggle()
@@ -51,9 +48,6 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, ListE
     }
 
     [RelayCommand] private void AddOne() => Owner.SetHave(Ref, Track.Have(Ref) + 1);
-
-    [RelayCommand] private void SwitchPart() => Owner.Do(e => e.SetPart(screen.List, title, Name, !need.Part));
-    [RelayCommand] private void SwitchNice() => Owner.Do(e => e.SetNice(screen.List, title, Name, !need.Nice));
 
     [RelayCommand]
     private async Task MoveToGoal()
@@ -74,32 +68,19 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, ListE
     }
 
     [RelayCommand]
-    private async Task Rename()
+    private async Task Edit()
     {
-        if (screen.Dialogs is not { } dialogs || await dialogs.AskText("Rename need", "New name:", Name) is not { } name || name == Name) return;
-        if (need.Part) { Owner.Do(e => e.RenameNeedHere(screen.List, title, Name, name)); return; }
-        var users = Owner.Everywhere.Lists.SelectMany(l => l.Entries).Count(e => e.Needs.Any(n => !n.Part && Names.Same(n.Name, Name)));
-        var where = users < 2 || Names.Same(name, Name) ? 0
-            : await dialogs.Choose("Rename need", $"{users} entries need \"{Name}\".", $"Rename in all {users}", "Only here");
-        if (where == 0) Owner.Do(e => e.RenameNeed(Name, name));
-        else if (where == 1) Owner.Do(e => e.RenameNeedHere(screen.List, title, Name, name));
-    }
-
-    [RelayCommand]
-    private async Task ChangeAmount()
-    {
-        if (screen.Dialogs is null || await screen.Dialogs.EditText("Amount", $"How many of \"{Name}\"? Leave it empty if the number doesn't matter.", need.Amount?.ToString() ?? "", lines: 1) is not { } text) return;
-        int? amount = null;
-        if (!string.IsNullOrWhiteSpace(text))
+        var now = new NeedChange(Name, need.Amount, UsedUp, need.Part, need.Nice);
+        if (screen.Dialogs is not { } dialogs || await dialogs.EditNeed(now) is not { } to || to == now) return;
+        var everywhere = true;
+        if (!need.Part && !to.Part && !Names.Same(to.Name, Name) && Owner.Everywhere.Lists.SelectMany(l => l.Entries).Count(e => e.Needs.Any(n => !n.Part && Names.Same(n.Name, Name))) is var users and > 1)
         {
-            if (!int.TryParse(text.Trim(), out var typed)) { await screen.Dialogs.Inform("Amount", "The amount has to be a whole number."); return; }
-            amount = typed;
+            var where = await dialogs.Choose("Rename need", $"{users} entries need \"{Name}\".", $"Rename in all {users}", "Only here");
+            if (where < 0) return;
+            everywhere = where == 0;
         }
-        Owner.Do(e => e.SetAmount(screen.List, title, Name, amount));
+        Owner.Do(e => e.ChangeNeed(screen.List, title, Name, to, everywhere));
     }
-
-    /// <summary>Applies everywhere it's needed: one name is one thing in a game, unless it's a part.</summary>
-    [RelayCommand] private void SwitchKind() => Owner.Do(e => { if (need.Part) e.SetUsedUp(screen.List, title, Name, !UsedUp); else e.SetUsedUp(Name, !UsedUp); });
 
     [RelayCommand]
     private async Task AddLink()

@@ -417,7 +417,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public NoteLinkEditor? NoteLinks => game is null || Playthrough is null ? null : new NoteLinkEditor(game.FolderPath, Playthrough.Folder, recycleBin);
 
     /// <summary>Renames a goal, also in the notes that link to it.</summary>
-    public bool RenameGoal(GameList list, string title, string newTitle)
+    public bool RenameGoal(GameList list, string title, string newTitle, string? lookup = null)
     {
         if (NoteLinks is not { } links || list.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) is not { } goal) return false;
         LinkedRename? done = null;
@@ -425,6 +425,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         var worked = Do(e => done = links.Rename(NoteTargets.Of(list, goal), () =>
         {
             e.RenameEntry(list, title, newTitle);
+            if (lookup is not null) e.SetLookup(list, newTitle.Trim(), lookup);
             return newTitle.Trim();
         }));
         if (worked && done is { } renamed)

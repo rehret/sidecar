@@ -129,7 +129,7 @@ public sealed class NoteLinksTests : IDisposable
         Notes.OnEditorChanged("Typed. [[Find Bow]] [[Map of it]]", load);
         main.Lists.ShowList("goals");
         dialogs.Answers.Enqueue("Get Bow");
-        await main.Lists.OpenList!.Entries.Single(e => e.Title == "Find Bow").RenameCommand.ExecuteAsync(null);
+        await main.Lists.OpenList!.Entries.Single(e => e.Title == "Find Bow").EditCommand.ExecuteAsync(null);
         Assert.Equal("Typed. [[Get Bow]] [[Map of it]]", Read("notes/Gate.md"));
         Assert.Equal(Read("notes/Gate.md"), shown);
         main.Lists.UndoCommand.Execute(null);

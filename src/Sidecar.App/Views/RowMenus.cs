@@ -23,7 +23,7 @@ internal static class RowMenus
         if (row.IsWorking) yield return Menus.Item("Put in Later", () => row.PutInLaterCommand.Execute(null));
         yield return Menus.Item("Add link...", () => row.AddLinkCommand.Execute(null));
         yield return Menus.Item("Notes...", () => row.EditNotesCommand.Execute(null));
-        yield return Menus.Item("Rename...", () => row.RenameCommand.Execute(null));
+        yield return Menus.Item("Edit...", () => row.EditCommand.Execute(null));
         yield return Menus.Item("Copy name", () => row.CopyNameCommand.Execute(null));
     }
 
@@ -39,8 +39,7 @@ internal static class RowMenus
         {
             var row = new EntryNeedViewModel(new ListScreenViewModel(lists, only), goal, own);
             yield return Menus.Item("Add link...", () => row.AddLinkCommand.Execute(null));
-            yield return Menus.Item("Amount...", () => row.ChangeAmountCommand.Execute(null));
-            yield return Menus.Item("Rename...", () => row.RenameCommand.Execute(null));
+            yield return Menus.Item("Edit...", () => row.EditCommand.Execute(null));
         }
         yield return Menus.Item("Copy name", () => lists.CopyName(need.Need.Name));
     }

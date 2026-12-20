@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Sidecar.App.Controls;
+using Sidecar.App.Services;
 using Sidecar.App.ViewModels;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
@@ -195,10 +196,29 @@ public sealed partial class GoalsViewModelTests : IDisposable
         await Row("Trial").Needs.Single().MoveToGoalCommand.ExecuteAsync(null);
         Assert.Null(main.StatusMessage);
         Assert.False(Row("Trial").HasNeeds);
-        Row("Quest").Needs.Single().SwitchPartCommand.Execute(null);
+        await EditNeed(n => n with { Part = true });
         Assert.Contains("Quest: Key", Panel);
-        Row("Quest").Needs.Single().SwitchNiceCommand.Execute(null);
+        await EditNeed(n => n with { Nice = true });
         Assert.Contains("(Quest: Key)", Panel);
+    }
+
+    private Task EditNeed(Func<NeedChange, NeedChange> edit)
+    {
+        dialogs.Answers.Enqueue(edit);
+        return Row("Quest").Needs.Concat(Row("Quest").NiceNeeds).Single().EditCommand.ExecuteAsync(null);
+    }
+
+    [Fact]
+    public async Task A_goal_s_title_and_look_up_name_change_together()
+    {
+        Open();
+        dialogs.Answers.Enqueue(new GoalAnswer("Journey", "The Quest"));
+        await Row("Quest").EditCommand.ExecuteAsync(null);
+        Assert.Contains("title: Journey", Read("lists/goals.yaml"));
+        Assert.Contains("lookup: The Quest", Read("lists/goals.yaml"));
+        Lists.UndoCommand.Execute(null);
+        Assert.DoesNotContain("lookup: The Quest", Read("lists/goals.yaml"));
+        Assert.Contains("title: Quest", Read("lists/goals.yaml"));
     }
 
     // ---- pages found by name ----

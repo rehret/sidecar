@@ -316,7 +316,7 @@
   <!-- On a card's picture, so it has a ground of its own -->
   <Style Selector="TextBlock.preview"><Setter Property="Margin" Value="16,12" /></Style>
   <Style Selector="Button.strip"><Setter Property="Padding" Value="8,3" /><Setter Property="Margin" Value="-8,0,-8,-4" /><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
-  <Style Selector="Button.site.on Path.icon"><Setter Property="Stroke" Value="{DynamicResource AccentBrush}" /></Style>
+  <Style Selector="Button.site.on Path.icon, Button.pinned Path.icon"><Setter Property="Stroke" Value="{DynamicResource AccentBrush}" /></Style>
   <Style Selector="Button.site"><Setter Property="Padding" Value="6" /><Setter Property="FontSize" Value="12" /><Setter Property="CornerRadius" Value="8" /></Style>
   <Style Selector="Button.site:not(.accent) /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource PanelBrush}" />

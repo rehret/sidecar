@@ -20,20 +20,18 @@
             <TextBlock x:Name="SourceText" Text="Where it came from" />
           </StackPanel>
         </Button>
-        <Button Classes="quiet" ToolTip.Tip="Change this item" AutomationProperties.Name="Item actions">
+        <Button Classes="quiet" Classes.pinned="{Binding IsPinned}" Command="{Binding SwitchPinCommand}" IsVisible="{Binding !IsPage}" ToolTip.Tip="{Binding PinText}" AutomationProperties.Name="{Binding PinText}">
+          <Path Classes="icon" Data="{StaticResource IconPin}" />
+        </Button>
+        <Button Classes="quiet" Command="{Binding EditCommand}" IsVisible="{Binding !IsPage}" ToolTip.Tip="{Binding EditLabel}" AutomationProperties.Name="Edit card">
+          <Path Classes="icon" Data="{StaticResource IconEdit}" />
+        </Button>
+        <Button Classes="quiet" ToolTip.Tip="More" AutomationProperties.Name="Item actions">
           <Path Classes="icon dots" Data="{StaticResource IconMore}" />
           <Button.Flyout>
             <MenuFlyout Placement="BottomEdgeAlignedRight">
-              <MenuItem Header="{Binding EditLabel}" Command="{Binding EditCommand}" />
               <MenuItem Header="{Binding NotesText}" Command="{Binding EditNotesCommand}" />
               <MenuItem Header="Include another..." Command="{Binding IncludeCommand}" />
-              <MenuItem Header="Picture" IsVisible="{Binding IsPage}">
-                <MenuItem Header="Choose one..." Command="{Binding ChoosePictureCommand}" />
-                <MenuItem Header="Take it again" Command="{Binding TakePictureAgainCommand}" />
-                <MenuItem Header="None" Command="{Binding RemovePictureCommand}" />
-              </MenuItem>
-              <MenuItem Header="{Binding PinText}" Command="{Binding SwitchPinCommand}" />
-              <MenuItem Header="Open in your browser" Command="{Binding OpenInBrowserCommand}" IsVisible="{Binding IsPage}" />
               <MenuItem Header="Copy link" Command="{Binding CopyLinkCommand}" IsVisible="{Binding IsPage}" />
               <MenuItem Header="Open in another program" Command="{Binding OpenFileCommand}" IsVisible="{Binding CanOpenFile}" />
               <MenuItem Header="Replace with what you copied" Click="OnReplaceByPaste" IsVisible="{Binding !IsPage}" />
@@ -44,7 +42,37 @@
         </Button>
       </StackPanel>
       <DockPanel>
-        <ItemsControl x:Name="GroupList" DockPanel.Dock="Right" ItemsSource="{Binding Labels}" VerticalAlignment="Center">
+        <StackPanel x:Name="TagList" DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" Margin="6,0,0,0" VerticalAlignment="Center">
+          <ItemsControl ItemsSource="{Binding Tags}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TagChoiceViewModel">
+                <Button Classes="chip" Padding="11,3" Command="{Binding PickCommand}" ToolTip.Tip="Take this tag off" AutomationProperties.Name="{Binding Name, StringFormat='Take off the tag {0}'}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis" MaxWidth="160" />
+                    <Path Classes="icon" Data="{StaticResource IconClose}" Width="8" Height="8" Stretch="Uniform" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Classes="quiet" Padding="8,3" ToolTip.Tip="Tag this card" AutomationProperties.Name="Add a tag">
+            <StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="icon" Data="{StaticResource IconPlus}" /><TextBlock Classes="hint" Text="Tag" VerticalAlignment="Center" /></StackPanel>
+            <Button.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedLeft" ItemsSource="{Binding TagChoices}">
+                <MenuFlyout.ItemContainerTheme>
+                  <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:TagChoiceViewModel">
+                    <Setter Property="Header" Value="{Binding Name}" />
+                    <Setter Property="Command" Value="{Binding PickCommand}" />
+                    <Setter Property="ToggleType" Value="CheckBox" />
+                    <Setter Property="IsChecked" Value="{Binding IsOn, Mode=OneWay}" />
+                  </ControlTheme>
+                </MenuFlyout.ItemContainerTheme>
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+        </StackPanel>
+        <ItemsControl x:Name="GroupList" DockPanel.Dock="Right" ItemsSource="{Binding Groups}" VerticalAlignment="Center">
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="x:String">
@@ -66,16 +94,23 @@
       <ScrollViewer IsVisible="{Binding IsPage}">
         <StackPanel Spacing="18" MaxWidth="820" HorizontalAlignment="Left" Margin="2,0,24,24">
           <TextBlock Classes="hint" FontSize="13" Text="{Binding Standing}" />
-          <StackPanel Orientation="Horizontal" Spacing="8">
+          <WrapPanel ItemSpacing="8" LineSpacing="8">
             <Button Classes="accent" Content="Open the page" Command="{Binding OpenWebPageCommand}" ToolTip.Tip="{Binding Address}" />
+            <Button Content="Open in your browser" Command="{Binding OpenInBrowserCommand}" />
+            <Button Content="Edit" Command="{Binding EditCommand}" ToolTip.Tip="{Binding EditLabel}" AutomationProperties.Name="Edit card" />
             <Button Content="{Binding PinText}" Command="{Binding SwitchPinCommand}" />
-          </StackPanel>
-          <DockPanel HorizontalAlignment="Left" Margin="0,-8,0,0">
-            <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding EditCommand}" ToolTip.Tip="Change the address" AutomationProperties.Name="Change the address" Margin="4,0,0,0">
-              <Path Classes="icon" Data="{StaticResource IconEdit}" />
+            <Button AutomationProperties.Name="Picture">
+              <StackPanel Orientation="Horizontal" Spacing="4"><TextBlock Text="Picture" /><Path Classes="icon" Data="{StaticResource IconChevron}" /></StackPanel>
+              <Button.Flyout>
+                <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                  <MenuItem Header="Choose one..." Command="{Binding ChoosePictureCommand}" />
+                  <MenuItem Header="Take it again" Command="{Binding TakePictureAgainCommand}" />
+                  <MenuItem Header="None" Command="{Binding RemovePictureCommand}" />
+                </MenuFlyout>
+              </Button.Flyout>
             </Button>
-            <TextBlock Classes="hint" Text="{Binding Address}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Address}" />
-          </DockPanel>
+          </WrapPanel>
+          <TextBlock Classes="hint" Margin="0,-8,0,0" Text="{Binding Address}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Address}" />
           <v:CardDetails />
         </StackPanel>
       </ScrollViewer>

@@ -36,6 +36,10 @@ public interface IDialogs
     Task<ReferenceAnswer?> EditReference(ReferenceForm form);
     /// <summary>Asks what to call a goal, how to look it up and which list it goes in.</summary>
     Task<StartAnswer?> StartGoal(StartForm form);
+    /// <summary>Asks what a need should be.</summary>
+    Task<NeedChange?> EditNeed(NeedChange need);
+    /// <summary>Asks for a goal's title and the name it's looked up by.</summary>
+    Task<GoalAnswer?> EditGoal(GoalAnswer goal);
     /// <summary>Asks for a look-up site.</summary>
     Task<LookupConfig?> EditSite(SiteFormViewModel form);
     /// <summary>Shows the look-up sites, to change them there.</summary>
@@ -258,8 +262,7 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         kind.SelectionChanged += (_, _) => source.IsEnabled = form.Choices[kind.SelectedIndex].Kind != ReferenceKind.Page;
         source.IsEnabled = form.Choices.Count == 0 || form.Choices[0].Kind != ReferenceKind.Page;
 
-        var problem = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, IsVisible = false };
-        problem[!TextBlock.ForegroundProperty] = problem.GetResourceObservable("DangerTextBrush").ToBinding();
+        var problem = Problem();
         bool IsFilledIn()
         {
             var isFile = form.HasSource && source.IsEnabled;
@@ -305,6 +308,58 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         window.Opened += (_, _) => { title.Focus(); title.SelectAll(); };
         await window.ShowDialog(owner);
         return result;
+    }
+
+    public async Task<NeedChange?> EditNeed(NeedChange need)
+    {
+        var name = new TextBox { Text = need.Name };
+        var amount = new TextBox { Text = need.Amount?.ToString() ?? "", PlaceholderText = "Optional" };
+        var kept = new RadioButton { Content = "I keep it, one covers every goal", IsChecked = !need.UsedUp };
+        var usedUp = new RadioButton { Content = "It gets used up, each goal needs its own", IsChecked = need.UsedUp };
+        var part = new CheckBox { Content = "Only for this goal", IsChecked = need.Part };
+        var nice = new CheckBox { Content = "Nice to have, the goal can be finished without it", IsChecked = need.Nice };
+        var problem = Problem();
+        int? typed = null;
+        bool IsFilledIn()
+        {
+            typed = null;
+            var wrong = string.IsNullOrWhiteSpace(name.Text) ? "Give it a name first." : null;
+            if (!string.IsNullOrWhiteSpace(amount.Text))
+            {
+                if (int.TryParse(amount.Text, System.Globalization.NumberStyles.AllowLeadingWhite | System.Globalization.NumberStyles.AllowTrailingWhite | System.Globalization.NumberStyles.AllowThousands, System.Globalization.CultureInfo.CurrentCulture, out var count) && count > 0) typed = count;
+                else wrong ??= "The amount has to be a whole number, 1 or more.";
+            }
+            problem.Text = wrong;
+            problem.IsVisible = wrong is not null;
+            return wrong is null;
+        }
+        NeedChange? result = null;
+        var form = Form(("Name", name), ("Amount", amount), ("Kind", new StackPanel { Children = { kept, usedUp } }), ("", part), ("", nice));
+        var window = Build("Edit need", "Keeping it or using it up is the same for every goal that needs it, unless it's only for this one.", new StackPanel { Spacing = 10, Children = { form, problem } }, [("OK", true), ("Cancel", false)],
+            ok => { if (ok) result = new NeedChange(name.Text!.Trim(), typed, usedUp.IsChecked == true, part.IsChecked == true, nice.IsChecked == true); }, IsFilledIn);
+        window.Opened += (_, _) => { name.Focus(); name.SelectAll(); };
+        await window.ShowDialog(owner);
+        return result;
+    }
+
+    public async Task<GoalAnswer?> EditGoal(GoalAnswer goal)
+    {
+        var title = new TextBox { Text = goal.Title };
+        var lookup = new TextBox { Text = goal.Lookup, PlaceholderText = "Optional, the title when empty" };
+        GoalAnswer? result = null;
+        var window = Build("Edit goal", "Its title, and the name to look it up by when the sites call it something else.", Form(("Title", title), ("Look up as", lookup)), [("OK", true), ("Cancel", false)],
+            ok => { if (ok) result = new GoalAnswer(title.Text!.Trim(), lookup.Text?.Trim() ?? ""); }, () => !string.IsNullOrWhiteSpace(title.Text));
+        window.Opened += (_, _) => { title.Focus(); title.SelectAll(); };
+        await window.ShowDialog(owner);
+        return result;
+    }
+
+    /// <summary>Says what's wrong with a form.</summary>
+    private static TextBlock Problem()
+    {
+        var problem = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap, IsVisible = false };
+        problem[!TextBlock.ForegroundProperty] = problem.GetResourceObservable("DangerTextBrush").ToBinding();
+        return problem;
     }
 
     private static string Describe(PasteChoice choice) => choice.Kind switch

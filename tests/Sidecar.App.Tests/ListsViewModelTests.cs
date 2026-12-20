@@ -451,13 +451,14 @@ public sealed class ListsViewModelTests : IDisposable
         Assert.Same(boss, screen.Entries[0]);
         Assert.True(boss.IsOpen);
 
-        dialogs.Answers.Enqueue("Steady");
+        Func<NeedChange, NeedChange> Named(string name) => n => n with { Name = name };
+        dialogs.Answers.Enqueue(Named("Steady"));
         dialogs.Answers.Enqueue(0);
-        await boss.Needs[0].RenameCommand.ExecuteAsync(null);
+        await boss.Needs[0].EditCommand.ExecuteAsync(null);
         Assert.All(screen.Entries.Take(2), e => Assert.Equal("Steady", e.Needs[0].Name));
-        dialogs.Answers.Enqueue("Quick");
+        dialogs.Answers.Enqueue(Named("Quick"));
         dialogs.Answers.Enqueue(1);
-        await boss.Needs[0].RenameCommand.ExecuteAsync(null);
+        await boss.Needs[0].EditCommand.ExecuteAsync(null);
         Assert.Equal(["Quick", "Steady"], screen.Entries.Take(2).Select(e => e.Needs[0].Name));
 
         boss.SetStage("Farming");
@@ -468,7 +469,7 @@ public sealed class ListsViewModelTests : IDisposable
         await screen.EditStagesCommand.ExecuteAsync(null);
         Assert.False(boss.HasStages);
         dialogs.Answers.Enqueue("Final boss");
-        await boss.RenameCommand.ExecuteAsync(null);
+        await boss.EditCommand.ExecuteAsync(null);
         Assert.True(screen.Entries[0].IsOpen);
         dialogs.Answers.Enqueue(true);
         await screen.Entries[0].DeleteCommand.ExecuteAsync(null);

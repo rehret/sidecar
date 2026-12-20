@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sidecar.App.Controls;
+using Sidecar.App.Services;
 using Sidecar.Core.Lists;
 
 namespace Sidecar.App.ViewModels;
@@ -105,13 +106,6 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     [RelayCommand] private void PutInLater() => Owner.PutInLater(screen.List, Title);
     [RelayCommand] private Task Include() => Owner.Include(Node);
 
-    [RelayCommand]
-    private async Task EditLookup()
-    {
-        if (screen.Dialogs is null || await screen.Dialogs.EditText("Look up as", $"The name to look \"{Title}\" up by. Leave it empty to use the title.", entry.LookupName, lines: 1) is not { } name) return;
-        Owner.Do(e => e.SetLookup(screen.List, Title, name));
-    }
-
     /// <summary>The goal's card is a web page, whose address is kept with the card.</summary>
     public bool HasCardPage => Owner.CardPage(entry) is not null;
     public string DoneText => IsFinished ? "Not finished after all" : screen.List.Stages.LastOrDefault() ?? "Done";
@@ -133,11 +127,14 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
 
     public void SetStage(string stage) => Owner.SetStage(screen.List, Title, stage);
 
+    /// <summary>Its title, and the name it's looked up by.</summary>
     [RelayCommand]
-    private async Task Rename()
+    private async Task Edit()
     {
-        if (screen.Dialogs is null || await screen.Dialogs.AskText("Rename entry", "New title:", Title) is not { } title || title == Title) return;
-        if (Owner.RenameGoal(screen.List, Title, title) && screen.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) is { } renamed) renamed.IsOpen = IsOpen;
+        var now = new GoalAnswer(Title, entry.Lookup ?? "");
+        if (screen.Dialogs is null || await screen.Dialogs.EditGoal(now) is not { } to || to == now) return;
+        if (to.Title == Title) Owner.Do(e => e.SetLookup(screen.List, Title, to.Lookup));
+        else if (Owner.RenameGoal(screen.List, Title, to.Title, to.Lookup) && screen.Entries.FirstOrDefault(e => Names.Same(e.Title, to.Title)) is { } renamed) renamed.IsOpen = IsOpen;
     }
 
     [RelayCommand]

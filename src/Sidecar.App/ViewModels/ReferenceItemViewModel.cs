@@ -36,7 +36,10 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
 
     public ReferenceItem Item { get; private set; }
     public string Name => Item.Name;
-    public IReadOnlyList<string> Labels => [.. Item.Groups, .. Item.Tags];
+    public IReadOnlyList<string> Groups => Item.Groups;
+    /// <summary>Its tags. Picking one takes it off.</summary>
+    public IReadOnlyList<TagChoiceViewModel> Tags => TagChoices.Where(t => t.IsOn).ToList();
+    public IReadOnlyList<TagChoiceViewModel> TagChoices => owner.TagChoicesFor(Item);
     public string? SourceSite => GameLibrary.IsWebUrl(Item.Source) ? LinkLabel.Short(Item.Source!, "") : null;
     public TableViewModel? Table { get; }
     public bool IsMissing => Item.IsMissing;
@@ -89,7 +92,8 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     public bool HasHighlighted => Highlighted is not null;
     public bool IsPage => Item.Kind == ReferenceKind.Page;
     public string? Address => Item.Url;
-    public string PinText => owner.IsPinned(Item) ? "Take out of the sidebar" : "Pin to the sidebar";
+    public bool IsPinned => owner.IsPinned(Item);
+    public string PinText => IsPinned ? "Take out of the sidebar" : "Pin to the sidebar";
     /// <summary>A picture, table or text keeps the room unless there's something to show below it.</summary>
     public bool ShowsBelow => !IsPage && (HasGoal || HasNotes || HasIncludes || HasMentions);
 

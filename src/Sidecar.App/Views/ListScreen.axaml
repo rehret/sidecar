@@ -24,14 +24,13 @@
                   <MenuItem Header="Add need" Command="{Binding AddNeedCommand}" />
                   <MenuItem Header="Notes..." Command="{Binding EditNotesCommand}" />
                   <MenuItem Header="Include another..." Command="{Binding IncludeCommand}" />
-                  <MenuItem Header="Look up as..." Command="{Binding EditLookupCommand}" />
                   <Separator />
                   <MenuItem Header="Start working on this" Command="{Binding StartCommand}" IsVisible="{Binding CanStart}" />
                   <MenuItem Header="Put in Later" Command="{Binding PutInLaterCommand}" IsVisible="{Binding IsWorking}" />
                   <MenuItem Header="{Binding DoneText}" Command="{Binding ToggleDoneCommand}" />
                   <Separator />
                   <MenuItem Header="Disconnect from its card" Command="{Binding DisconnectCommand}" IsVisible="{Binding HasCard}" />
-                  <MenuItem Header="Rename..." Command="{Binding RenameCommand}" />
+                  <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
                   <MenuItem Header="Copy name" Command="{Binding CopyNameCommand}" />
                   <MenuItem Header="Move to another list..." Command="{Binding MoveToListCommand}" />
                   <MenuItem Header="Move up" Command="{Binding MoveUpCommand}" />

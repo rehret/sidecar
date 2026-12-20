@@ -4,7 +4,7 @@
                     xmlns:c="using:Sidecar.App.Controls">
   <!-- Rows of a goal, also used on a card's own page -->
   <DataTemplate x:Key="Link" x:DataType="vm:LinkRowViewModel">
-    <DockPanel Background="Transparent" c:RowMenu.Opens="True">
+    <DockPanel Classes="acts" Background="Transparent" c:RowMenu.Opens="True">
       <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconGlobe}" Margin="0,0,8,0" />
       <Button DockPanel.Dock="Right" Classes="quiet small" ToolTip.Tip="Change this link" AutomationProperties.Name="Link actions">
         <Path Classes="icon dots" Data="{StaticResource IconMore}" />
@@ -23,6 +23,9 @@
           </MenuFlyout>
         </Button.Flyout>
       </Button>
+      <Button DockPanel.Dock="Right" Classes="quiet small more" Command="{Binding EditCommand}" ToolTip.Tip="Change this link" AutomationProperties.Name="Edit link">
+        <Path Classes="icon" Data="{StaticResource IconEdit}" />
+      </Button>
       <Button Classes="link" Command="{Binding OpenCommand}" Content="{Binding Label}" ToolTip.Tip="{Binding Url}" />
     </DockPanel>
   </DataTemplate>
@@ -36,7 +39,7 @@
     </Button>
   </DataTemplate>
   <DataTemplate x:Key="Found" x:DataType="vm:LinkChipViewModel">
-    <Button Classes="web" Margin="6,0,0,0" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}">
+    <Button Classes="web acts" Margin="6,0,0,0" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}">
       <Button.ContextFlyout>
         <MenuFlyout>
           <MenuItem Header="Open" Command="{Binding OpenCommand}" />
@@ -48,25 +51,24 @@
       </Button.ContextFlyout>
       <StackPanel Orientation="Horizontal" Spacing="5">
         <TextBlock Text="{Binding Name}" MaxWidth="220" TextTrimming="CharacterEllipsis" />
-        <Path Classes="icon" Data="{StaticResource IconExternal}" />
+        <Panel>
+          <Path Classes="icon under" Data="{StaticResource IconExternal}" />
+          <c:MoreButton Padding="3" Margin="-3" AutomationProperties.Name="Website actions" />
+        </Panel>
       </StackPanel>
     </Button>
   </DataTemplate>
   <ItemsPanelTemplate x:Key="Across"><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
   <DataTemplate x:Key="Need" x:DataType="vm:EntryNeedViewModel">
     <StackPanel>
-      <DockPanel Background="Transparent" c:RowMenu.Opens="True">
+      <DockPanel Classes="acts" Background="Transparent" c:RowMenu.Opens="True">
         <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsMet, Mode=OneWay}" Command="{Binding ToggleCommand}" IsEnabled="{Binding CanTick}" MinWidth="0" MinHeight="0" Padding="0" Margin="0,0,10,0"
                   VerticalAlignment="Center" ToolTip.Tip="Have it" AutomationProperties.Name="{Binding Name}" />
         <Button DockPanel.Dock="Right" Classes="quiet small" ToolTip.Tip="Change this need" AutomationProperties.Name="Need actions">
           <Path Classes="icon dots" Data="{StaticResource IconMore}" />
           <Button.Flyout>
             <MenuFlyout Placement="BottomEdgeAlignedRight">
-              <MenuItem Header="Rename..." Command="{Binding RenameCommand}" />
-              <MenuItem Header="Amount..." Command="{Binding ChangeAmountCommand}" />
-              <MenuItem Header="{Binding KindText}" Command="{Binding SwitchKindCommand}" />
-              <MenuItem Header="{Binding PartText}" Command="{Binding SwitchPartCommand}" />
-              <MenuItem Header="{Binding NiceText}" Command="{Binding SwitchNiceCommand}" />
+              <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
               <MenuItem Header="Add link..." Command="{Binding AddLinkCommand}" />
               <MenuItem Header="Copy name" Command="{Binding CopyNameCommand}" />
               <Separator />
@@ -76,6 +78,9 @@
               <MenuItem Header="Remove" Command="{Binding RemoveCommand}" />
             </MenuFlyout>
           </Button.Flyout>
+        </Button>
+        <Button DockPanel.Dock="Right" Classes="quiet small more" Command="{Binding EditCommand}" ToolTip.Tip="Name, amount and kind" AutomationProperties.Name="Edit need">
+          <Path Classes="icon" Data="{StaticResource IconEdit}" />
         </Button>
         <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding AddOneCommand}" IsVisible="{Binding CanAddOne}" ToolTip.Tip="One more" AutomationProperties.Name="One more">
           <Path Classes="icon" Data="{StaticResource IconPlus}" />
