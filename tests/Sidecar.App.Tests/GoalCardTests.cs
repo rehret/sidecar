@@ -240,6 +240,26 @@ public sealed class GoalCardTests : IDisposable
     }
 
     [Fact]
+    public async Task A_goal_is_connected_to_a_card_from_its_list()
+    {
+        Write("lists/farm.yaml", "entries:\n  - title: My boss\n    links: [\"https://b.example/boss\"]\n  - title: Ranks\n  - title: Other\n");
+        Lists.Reload();
+        Lists.ShowList("farm");
+        EntryRowViewModel Row(string title) => Lists.OpenList!.Entries.Single(e => e.Title == title);
+        Assert.Equal((true, false), (Row("My boss").CanConnect, Row("My boss").HasCardPage));
+        dialogs.Answers.Enqueue("Boss");
+        await Row("My boss").ConnectCommand.ExecuteAsync(null);
+        Assert.Equal(["Boss", "Keys", "Long: night route", "Ranks"], dialogs.Pickable);   // the one that looks the same comes first
+        Assert.Equal((false, true), (Row("My boss").CanConnect, Row("My boss").HasCardPage));
+        Assert.Equal("My boss", Lists.Track.GoalOf(Card("Boss").Item.Id)!.Value.Entry.Title);
+        dialogs.Answers.Enqueue(null);
+        await Row("Ranks").ConnectCommand.ExecuteAsync(null);
+        Assert.Equal(["Ranks", "Keys", "Long: night route"], dialogs.Pickable);   // one that has a goal isn't there
+        Assert.True(Row("Ranks").CanConnect);
+        Reference.UndoCommand.Execute(null);
+    }
+
+    [Fact]
     public async Task A_goal_that_looks_the_same_is_offered_to_connect()
     {
         Write("lists/farm.yaml", "entries:\n  - title: My boss\n    links: [\"https://b.example/boss\"]\n    needs:\n      - Key\n  - title: Other\n");

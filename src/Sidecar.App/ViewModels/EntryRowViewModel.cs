@@ -40,6 +40,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     public bool IsLater => Place == GoalPlace.Later;
     public bool IsWorking => Place == GoalPlace.Working;
     public bool HasCard => Owner.CardOf(entry) is not null;
+    public bool CanConnect => !HasCard && Owner.HasCards;
     /// <summary>How much of all it takes is there.</summary>
     public string? CountText => IsFinished || Owner.Track.Total(Node) is not { Count: > 0 } needs ? null : $"{needs.Count(n => n.Met)} of {needs.Count}";
     public bool ShowsNeedHint => !HasNeeds && !HasNiceNeeds && !HasIncludes && Form is null;
@@ -79,6 +80,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     public bool HasSummary => !IsOpen && Summary.Length > 0;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSummary))] private bool isOpen;
+    partial void OnIsOpenChanged(bool value) => screen.TellOpened();
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsBare), nameof(ShowsNeedHint), nameof(ShowsActions))] private NeedFormViewModel? form;
 
     public void Update(ListEntry value)
@@ -111,6 +113,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     [RelayCommand] private void CopyName() => Owner.CopyName(Title);
     [RelayCommand] private Task MoveToList() => Owner.MoveToList(screen.List, Title);
 
+    [RelayCommand] private Task Connect() => Owner.Connect(screen.List, entry);
     [RelayCommand] private void Disconnect() => Owner.DoWithCards(c => c.Disconnect(screen.List, Title), () => $"{Title} isn't connected to its card anymore");
 
     [RelayCommand]

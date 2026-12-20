@@ -522,6 +522,22 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     private GoalOrCard AsChoice(GoalNode node) => new(CardWith(node.Card), node.List, node.Entry?.Title);
 
+    public bool HasCards => Cards.Count > 0;
+
+    /// <summary>Connects a goal to a card that's there, as starting from the card does.</summary>
+    public async Task Connect(GameList list, ListEntry entry)
+    {
+        if (Dialogs is null) return;
+        var free = Cards.Where(c => c.Id is null || Track.GoalOf(c.Id) is null).ToList();
+        if (free.Count == 0) { await Dialogs.Inform("Connect to a card", "Every card in Reference has a goal already."); return; }
+        var choices = free.Select(c => (Text: free.Count(o => Names.Same(o.Name, c.Name)) > 1 ? $"{c.Name} ({c.File ?? c.Url})" : c.Name, Card: c)).ToList();
+        // What looks like the same thing comes first.
+        bool Alike(ReferenceItem card) => Names.Same(card.Name, entry.Title) || card.Url is not null && entry.Links.Any(l => l.Url == card.Url);
+        choices = Names.InOrder(choices, c => c.Text).OrderByDescending(c => Alike(c.Card)).ToList();
+        if (await Dialogs.Pick("Connect to a card", $"Which card in Reference is \"{entry.Title}\" for?", choices.Select(c => c.Text).ToList()) is not { } at) return;
+        DoWithCards(c => c.Connect(choices[at].Card, list, entry.Title), () => $"{entry.Title} is connected to its card now");
+    }
+
     /// <summary>Asks what else belongs to a goal or card, and makes it part of it.</summary>
     /// <param name="card">For a card that nothing refers to yet, which the tracker doesn't know.</param>
     public async Task Include(GoalNode? node, ReferenceItem? card = null)

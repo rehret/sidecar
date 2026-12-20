@@ -67,7 +67,26 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GameList l
         Rows.Sync(Leftovers, left, (r, l) => r.IsSame(l), l => l, (_, _) => { });
         var disagreeing = owner.Track.Disagreements().Where(n => list.Entries.Any(e => e.Needs.Any(x => Names.Same(x.Name, n)))).ToList();
         Rows.Sync(Disagreements, disagreeing, (r, n) => r.Name == n, n => new DisagreementViewModel(owner, n), (_, _) => { });
+        TellOpened();
         OnPropertyChanged(string.Empty);
+    }
+
+    public bool HasSeveral => Entries.Count > 1;
+    private bool CanExpand => Entries.Any(e => !e.IsOpen);
+    private bool CanCollapse => Entries.Any(e => e.IsOpen);
+    [RelayCommand(CanExecute = nameof(CanExpand))] private void ExpandAll() => OpenAll(true);
+    [RelayCommand(CanExecute = nameof(CanCollapse))] private void CollapseAll() => OpenAll(false);
+
+    private void OpenAll(bool open)
+    {
+        foreach (var entry in Entries.ToList()) entry.IsOpen = open;
+    }
+
+    /// <summary>A goal opened up or closed, or there are others.</summary>
+    internal void TellOpened()
+    {
+        ExpandAllCommand.NotifyCanExecuteChanged();
+        CollapseAllCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand]

@@ -29,6 +29,7 @@
                   <MenuItem Header="Put in Later" Command="{Binding PutInLaterCommand}" IsVisible="{Binding IsWorking}" />
                   <MenuItem Header="{Binding DoneText}" Command="{Binding ToggleDoneCommand}" />
                   <Separator />
+                  <MenuItem Header="Connect to a card..." Command="{Binding ConnectCommand}" IsVisible="{Binding CanConnect}" />
                   <MenuItem Header="Disconnect from its card" Command="{Binding DisconnectCommand}" IsVisible="{Binding HasCard}" />
                   <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
                   <MenuItem Header="Copy name" Command="{Binding CopyNameCommand}" />
@@ -38,6 +39,9 @@
                   <MenuItem Header="Delete..." Command="{Binding DeleteCommand}" />
                 </MenuFlyout>
               </Button.Flyout>
+            </Button>
+            <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding OpenCardPageCommand}" IsVisible="{Binding HasCardPage}" ToolTip.Tip="Open its page" AutomationProperties.Name="Open its page">
+              <Path Classes="icon" Data="{StaticResource IconGlobe}" />
             </Button>
             <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding OpenCardCommand}" IsVisible="{Binding HasCard}" ToolTip.Tip="Open its card" AutomationProperties.Name="Open its card">
               <Path Classes="icon" Data="{StaticResource IconBook}" />
@@ -107,6 +111,10 @@
                  TextWrapping="Wrap"
                  Text="Nothing here yet. Add something you want to reach or do. What it takes, such as keys or materials, goes inside it. You can also open a page and use &quot;Add to list&quot; in its bar." />
 
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4" Margin="0,-4" IsVisible="{Binding HasSeveral}">
+        <Button Classes="quiet" Content="Expand all" Command="{Binding ExpandAllCommand}" />
+        <Button Classes="quiet" Content="Collapse all" Command="{Binding CollapseAllCommand}" />
+      </StackPanel>
       <ItemsControl ItemsSource="{Binding Entries}" ItemTemplate="{StaticResource Entry}" IsVisible="{Binding HasNoSections}" c:DragToReorder.Command="{Binding ReorderEntriesCommand}" />
       <StackPanel IsVisible="{Binding HasSections}">
         <TextBlock Classes="heading" Text="{Binding WorkingHeading}" Margin="2,8,0,8" />

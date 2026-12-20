@@ -267,6 +267,20 @@ public sealed partial class GoalsViewModelTests : IDisposable
         """;
 
     [Fact]
+    public void All_goals_open_up_and_close_at_once()
+    {
+        var screen = Open();
+        Assert.Equal((true, false), (screen.ExpandAllCommand.CanExecute(null), screen.CollapseAllCommand.CanExecute(null)));
+        Row("Boss").IsOpen = true;
+        Assert.Equal((true, true), (screen.ExpandAllCommand.CanExecute(null), screen.CollapseAllCommand.CanExecute(null)));
+        screen.ExpandAllCommand.Execute(null);
+        Assert.All(screen.Entries, e => Assert.True(e.IsOpen));
+        Assert.False(screen.ExpandAllCommand.CanExecute(null));
+        screen.CollapseAllCommand.Execute(null);
+        Assert.All(screen.Entries, e => Assert.False(e.IsOpen));
+    }
+
+    [Fact]
     public void Links_found_by_name_go_by_the_name_their_site_was_given()
     {
         Write("game.yaml", "name: One\nlookup:\n  - name: one.market\n    url: https://one.market/{name}\n  - name: One Wiki (new)\n    url: https://wiki.example/{name}\n");
