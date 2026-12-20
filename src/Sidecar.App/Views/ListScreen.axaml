@@ -39,6 +39,9 @@
                 </MenuFlyout>
               </Button.Flyout>
             </Button>
+            <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding OpenCardCommand}" IsVisible="{Binding HasCard}" ToolTip.Tip="Open its card" AutomationProperties.Name="Open its card">
+              <Path Classes="icon" Data="{StaticResource IconBook}" />
+            </Button>
             <Button DockPanel.Dock="Right" Padding="10,4" Margin="6,0,0,0" Content="Start" Command="{Binding StartCommand}" IsVisible="{Binding IsLater}" />
             <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding CountText}" VerticalAlignment="Center" Margin="8,0" />
             <Button DockPanel.Dock="Right" Padding="10,4" MaxWidth="220" Click="OnStage" IsVisible="{Binding HasStages}" ToolTip.Tip="Change the stage" AutomationProperties.Name="Stage">

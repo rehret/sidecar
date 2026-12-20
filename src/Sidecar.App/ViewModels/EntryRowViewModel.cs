@@ -95,12 +95,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
         OnPropertyChanged(string.Empty);
     }
 
-    /// <summary>A goal with a card has a page of its own; others open up in place.</summary>
-    [RelayCommand]
-    private void ToggleOpen()
-    {
-        if (entry.Card is null || Owner.OpenCard?.Invoke(entry.Card) != true) IsOpen = !IsOpen;
-    }
+    [RelayCommand] private void ToggleOpen() => IsOpen = !IsOpen;
 
     [RelayCommand] private void Start() => Owner.Start(screen.List, Title);
     [RelayCommand] private void PutInLater() => Owner.PutInLater(screen.List, Title);

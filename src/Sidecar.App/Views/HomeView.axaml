@@ -126,7 +126,7 @@
               <StackPanel>
                 <TextBlock Classes="section" Text="Closest to done" />
                 <DockPanel Classes="acts" Margin="0,0,0,14" Background="Transparent" ContextRequested="OnTopMenu">
-                  <c:MoreButton DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,-6,0" AutomationProperties.Name="Goal actions" />
+                  <c:MoreButton DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0" AutomationProperties.Name="Goal actions" />
                   <Panel DockPanel.Dock="Left" Width="64" Height="64" Margin="0,0,20,0">
                     <c:ProgressRing Thickness="5" Value="{Binding Share}" Track="{DynamicResource StrongLineBrush}" Fill="{DynamicResource AccentBrush}" />
                     <TextBlock Text="{Binding RingText}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -145,7 +145,7 @@
                     <DataTemplate x:DataType="vm:TopNeedViewModel">
                       <Border Classes="rule acts" Padding="0,9" MinHeight="54" Background="Transparent" ContextRequested="OnNeedMenu">
                         <DockPanel>
-                          <c:MoreButton DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,-6,0" AutomationProperties.Name="Need actions" />
+                          <c:MoreButton DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0" AutomationProperties.Name="Need actions" />
                           <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Met, Mode=OneWay}" Command="{Binding ToggleCommand}" MinWidth="0" MinHeight="0" Padding="0" Margin="2,0,14,0" VerticalAlignment="Center" ToolTip.Tip="Have it" AutomationProperties.Name="{Binding Name}" />
                           <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Chip}" VerticalAlignment="Center" MaxWidth="460">
                       <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel HorizontalAlignment="Right" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>

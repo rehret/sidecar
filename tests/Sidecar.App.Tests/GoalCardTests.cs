@@ -250,7 +250,12 @@ public sealed class GoalCardTests : IDisposable
         Lists.ShowList("farm");
         var row = Lists.OpenList!.Working.Single();
         Assert.False(row.HasLinks);   // the link is the card already
+        // It opens up in place like any other goal, and its card has a button.
         row.ToggleOpenCommand.Execute(null);
+        Assert.Equal((true, false), (row.IsOpen, Reference.IsOpen));
+        row.ToggleOpenCommand.Execute(null);
+        Assert.False(row.IsOpen);
+        row.OpenCardCommand.Execute(null);
         Assert.Equal("Boss", Reference.Opened!.Name);
         Reference.UndoCommand.Execute(null);
         Assert.DoesNotContain("card:", Read("lists/farm.yaml"));
