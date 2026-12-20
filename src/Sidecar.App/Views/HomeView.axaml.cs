@@ -6,6 +6,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Sidecar.App.Controls;
 using Sidecar.App.Services;
 using Sidecar.App.ViewModels;
 using Sidecar.Core.Config;
@@ -82,14 +83,9 @@ public partial class HomeView : UserControl
         Go.MaxWidth = beside ? Bounds.Width * 0.6 : double.PositiveInfinity;
         Go.ItemsAlignment = beside ? WrapPanelItemsAlignment.End : WrapPanelItemsAlignment.Start;
         // In one column, what happened last time comes before the goals.
-        Grid.SetColumn(StoryPart, wide ? 1 : 0);
-        Grid.SetRow(StoryPart, wide || home.HasLast ? 0 : 1);
-        Grid.SetRow(GoalsPart, !wide && home.HasLast ? 1 : 0);
-        var goalsWidth = wide ? (Bounds.Width - 2 * side - 24) * 1.75 / 2.75 : Bounds.Width - 2 * side;
+        (Columns.IsWide, Columns.RightFirst) = (wide, home.HasLast);
+        var goalsWidth = wide ? BalancedColumns.LeftWidth(Bounds.Width - 2 * side, Columns.Spacing) : Bounds.Width - 2 * side;
         GoalColumns = Math.Clamp((int)(goalsWidth / 290), 1, home.Goals.Count == 3 ? 3 : 2);
-        Columns.ColumnSpacing = wide ? 24 : 0;
-        Columns.RowSpacing = wide ? 0 : 24;
-        Columns.ColumnDefinitions[1].Width = wide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
     }
 
     private void ShowPicture()

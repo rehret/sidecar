@@ -120,6 +120,19 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
+    public void What_was_got_since_the_last_time_is_listed_without_what_the_recap_names()
+    {
+        main.SelectedPage = main.Pages[0];
+        Lists.SetHave(Lists.Track.Needs().Single(n => n.Name == "Ore"), 3);
+        At(18, 19);
+        Assert.Contains("got Ore", Home.Recap);
+        Assert.False(Home.HasLately);
+        Lists.SetHave(Lists.Track.Needs().Single(n => n.Name == "North key"), 1);
+        main.GoHome();
+        Assert.Equal("North key", Home.Lately.Single().Name);
+    }
+
+    [Fact]
     public void Nothing_written_tells_what_is_known_and_the_box_is_about_that_session()
     {
         main.SelectedPage = main.Pages[0];
@@ -130,6 +143,7 @@ public sealed class HomeViewModelTests : IDisposable
         At(18, 19);
         Assert.Equal("Last played Monday, 4 days ago", Home.Played);
         Assert.Equal("You finished Read up, got Ore, and had Wiki open.", Home.Recap);
+        Assert.False(Home.HasLately);   // it would say the same again
         Assert.True(Home.ShowsLastBox && !Home.ShowsNowBox);
         main.OpenPage(main.Pages[1]);   // starts Friday's session
         main.GoHome();

@@ -16,7 +16,7 @@ namespace Sidecar.App.ViewModels;
 /// </summary>
 public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
 {
-    private const int FewEntries = 3, ManyEntries = 8, MostGoals = 4, MostLately = 6, LongAwayDays = 14;
+    private const int FewEntries = 3, MostListed = 3, ManyEntries = 8, MostGoals = 4, MostLately = 6, LongAwayDays = 14;
 
     private readonly MainViewModel main;
     private readonly PlaySessions plays;
@@ -137,7 +137,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
         var people = Person.In(journal.Entries);
         Rows.Keep(People, people.Select(p => new PersonViewModel(this, p.Name, Same(p.Name, person))).ToList(), p => p.Shows);
         Rows.Keep(PersonLines, people.FirstOrDefault(p => Same(p.Name, person))?.Entries.Select(Row).ToList() ?? [], r => r.Shows);
-        Rows.Keep(Lately, (last?.Day ?? latest?.Date) is { } since ? Reached(since, DateOnly.MaxValue).Select(r => r.Row).Take(MostLately).ToList() : [], r => r);
+        Rows.Keep(Lately, (last?.Day ?? latest?.Date) is { } since ? Reached(since, DateOnly.MaxValue).Select(r => r.Row).Except(Recap is null ? [] : Named(last!)).Take(MostLately).ToList() : [], r => r);
         Problems = string.Join("\n", new[] { Lists.Problem }.Concat(journal.Problems).Where(p => p is not null)) is { Length: > 0 } text ? text : null;
         OnPropertyChanged(string.Empty);
     }
@@ -167,9 +167,14 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
             .Select(x => (new LatelyRow(x.Name, When.Day(x.Date!.Value, Today), x.Date.Value), x.Finished));
     }
 
+    private List<(LatelyRow Row, bool Finished)> ReachedIn(PlaySession session) => Reached(session.Day, DateOnly.FromDateTime(session.End)).ToList();
+
+    /// <summary>What the recap of a session names, rather than only counts.</summary>
+    private IEnumerable<LatelyRow> Named(PlaySession session) => ReachedIn(session).GroupBy(r => r.Finished).SelectMany(g => g.Take(MostListed)).Select(r => r.Row);
+
     private string Told(PlaySession session)
     {
-        var reached = Reached(session.Day, DateOnly.FromDateTime(session.End)).ToList();
+        var reached = ReachedIn(session);
         var parts = new List<string>();
         if (reached.Any(r => r.Finished)) parts.Add("finished " + Listed(reached.Where(r => r.Finished).Select(r => r.Row.Name).ToList()));
         if (reached.Any(r => !r.Finished)) parts.Add("got " + Listed(reached.Where(r => !r.Finished).Select(r => r.Row.Name).ToList()));
@@ -177,7 +182,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
         return parts.Count == 0 ? "Nothing was written down that time." : $"You {Joined(parts, parts.Count > 2 ? ", and " : " and ")}.";
     }
 
-    private static string Listed(IReadOnlyList<string> names, int most = 3) =>
+    private static string Listed(IReadOnlyList<string> names, int most = MostListed) =>
         names.Count <= most ? Joined(names, " and ") : $"{string.Join(", ", names.Take(most))} and {names.Count - most} more";
 
     private static string Joined(IReadOnlyList<string> parts, string beforeLast) =>
