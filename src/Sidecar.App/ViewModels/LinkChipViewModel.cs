@@ -23,8 +23,8 @@ public sealed partial class LinkChipViewModel(string name, ListLink link, ListsV
     [RelayCommand] private void Copy() => owner.CopyAddress(link);
     [RelayCommand] private void Fix() => owner.Fix(link);
 
-    /// <summary>Short names, or whole ones where two would read the same.</summary>
+    /// <summary>Short names, or whole ones where two would read the same. A site keeps the name it was given in the settings.</summary>
     public static IReadOnlyList<LinkChipViewModel> For(IEnumerable<ListLink> links, string game, ListsViewModel owner) =>
-        links.GroupBy(l => LinkLabel.Short(l.Label, game), StringComparer.OrdinalIgnoreCase)
+        links.GroupBy(l => l.Found?.Site ?? LinkLabel.Short(l.Label, game), StringComparer.OrdinalIgnoreCase)
             .SelectMany(g => g.Select(l => new LinkChipViewModel(g.Count() == 1 ? g.Key : l.Label, l, owner))).ToList();
 }

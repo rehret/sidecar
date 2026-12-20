@@ -267,6 +267,18 @@ public sealed partial class GoalsViewModelTests : IDisposable
         """;
 
     [Fact]
+    public void Links_found_by_name_go_by_the_name_their_site_was_given()
+    {
+        Write("game.yaml", "name: One\nlookup:\n  - name: one.market\n    url: https://one.market/{name}\n  - name: One Wiki (new)\n    url: https://wiki.example/{name}\n");
+        Open();
+        Lists.Start(Lists.OpenList!.List, "Trial");
+        string[] names = ["one.market", "One Wiki (new)"];
+        Assert.Equal(names, main.Home.Top!.Links.Select(l => l.Name));
+        Assert.Equal(names, main.Home.Top.Needs.Single().Links.Select(l => l.Name));
+        Assert.Equal(names, Row("Trial").Found.Select(l => l.Name));
+    }
+
+    [Fact]
     public void Links_that_differ_in_the_name_bring_an_offer_that_gives_every_name_a_link()
     {
         var screen = Open(Linked);
