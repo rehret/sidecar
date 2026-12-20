@@ -60,7 +60,7 @@
             <Panel>
               <Image Source="{Binding Picture}" Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality" />
               <c:TablePreview Rows="{Binding Rows}" VerticalAlignment="Top" />
-              <TextBlock Text="{Binding Text}" IsVisible="{Binding ShowsText}" FontSize="12" LineHeight="18" Margin="16,12" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
+              <TextBlock Text="{Binding Text}" IsVisible="{Binding ShowsText}" Classes="preview" Classes.narrow="{Binding ShowsSiteButton}" FontSize="12" LineHeight="18" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
               <Border Background="{DynamicResource PanelBrush}" Opacity="0.94" VerticalAlignment="Bottom" Padding="16,7" IsVisible="{Binding ShowsQuote}">
                 <TextBlock Text="{Binding Text}" FontSize="12" LineHeight="17" MaxLines="3" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
               </Border>
