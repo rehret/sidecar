@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -29,7 +30,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         this.rescueFolder = rescueFolder ?? AppSettings.RescuedNotesFolder;
         this.report = report;
         this.recycleBin = recycleBin ?? new WindowsRecycleBin();
-        Picker = new NotePickerViewModel(() => Notes, () => SelectedNote, note => { SelectedNote = note; Used?.Invoke(); });
+        Picker = new NotePickerViewModel(() => Notes, () => SelectedNote, note => { back.Clear(); SelectedNote = note; OnPropertyChanged(nameof(CanGoBack)); Used?.Invoke(); });
         saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         saveTimer.Tick += (_, _) => { saveTimer.Stop(); Flush(); };
     }
@@ -46,6 +47,95 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
     public event Action<int>? LineWanted;
 
     public void GoToLine(int line) => LineWanted?.Invoke(line);
+
+    // ---- links between notes ----
+
+    private readonly Stack<(string Path, int Line)> back = new();
+    private NoteMap map = NoteMap.Empty;
+
+    /// <summary>A link in the note was followed: its text, and the line it's on.</summary>
+    public event Action<string, int>? LinkFollowed;
+
+    public void OnLink(string text, int line) => LinkFollowed?.Invoke(text, line);
+
+    /// <summary>What "[[" can link to, the way the editor takes it.</summary>
+    [ObservableProperty] private string linkChoices = "[]";
+
+    /// <summary>The notes that link to the open one.</summary>
+    public ObservableCollection<MentionViewModel> Mentions { get; } = [];
+    public bool HasMentions => Mentions.Count > 0;
+    public string MentionsText => Mentions.Count == 1 ? "Mentioned in 1 note" : $"Mentioned in {Mentions.Count} notes";
+    [ObservableProperty] private bool showsMentions = true;
+    [RelayCommand] private void SwitchMentions() => ShowsMentions = !ShowsMentions;
+
+    public bool CanGoBack => back.Count > 0;
+
+    /// <summary>For renaming notes with the links to them.</summary>
+    public Func<NoteLinkEditor?>? Links { get; set; }
+
+    /// <summary>The notes, or what they can link to, were read again.</summary>
+    public void ShowLinks(NoteMap now, IReadOnlyList<LinkChoice> choices)
+    {
+        map = now;
+        LinkChoices = JsonSerializer.Serialize(choices, JsonSerializerOptions.Web);
+        ShowMentions();
+    }
+
+    private void ShowMentions()
+    {
+        Rows.Keep(Mentions, MentionViewModel.For(SelectedNote is { } note ? map.Mentions(NoteTargets.Of(note.Path)) : [], m => Follow(m.Path, m.Line, 0)), m => m.Shows);
+        OnPropertyChanged(nameof(HasMentions));
+        OnPropertyChanged(nameof(MentionsText));
+    }
+
+    /// <summary>The open note as it's typed, which can be ahead of its file.</summary>
+    public NoteContents? Typed => session is null ? null : NoteContents.Of(session.Path, session.EditorText);
+
+    /// <summary>Opens a note from the one that's open, to come back to.</summary>
+    public void Follow(string path, int? line, int from)
+    {
+        if (Notes.FirstOrDefault(n => string.Equals(n.Path, path, StringComparison.OrdinalIgnoreCase)) is not { } note) return;
+        if (SelectedNote is { } open && open != note)
+        {
+            back.Push((open.Path, from));
+            OnPropertyChanged(nameof(CanGoBack));
+        }
+        SelectedNote = note;
+        if (line is { } at) GoToLine(at);
+        Used?.Invoke();
+    }
+
+    [RelayCommand]
+    private void GoBack()
+    {
+        while (back.TryPop(out var place))
+        {
+            if (Notes.FirstOrDefault(n => string.Equals(n.Path, place.Path, StringComparison.OrdinalIgnoreCase)) is not { } note) continue;   // renamed or gone
+            SelectedNote = note;
+            if (place.Line > 0) GoToLine(place.Line);
+            break;
+        }
+        OnPropertyChanged(nameof(CanGoBack));
+    }
+
+    /// <summary>Makes a note for a link that led nowhere, and opens it.</summary>
+    public void CreateFrom(string title, int from)
+    {
+        if (Game?.Config is null) return;
+        try
+        {
+            Flush();
+            var path = NoteFiles.Create(Game.NotesPath, title);
+            ReloadList(SelectedNote?.Path);
+            openingNewNote = true;
+            try { Follow(path, null, from); }
+            finally { openingNewNote = false; }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report($"Couldn't create the note: {e.Message}"); }
+    }
+
+    /// <summary>Sidecar itself just changed notes: shows the open one as it is now, before more is typed in it.</summary>
+    public void TakeChanges() => _ = RefreshFromDisk();
 
     private int loadId;
 
@@ -76,6 +166,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
             return;
         }
         var reopen = sameGame ? SelectedNote?.Path : null;
+        if (!sameGame) { back.Clear(); OnPropertyChanged(nameof(CanGoBack)); }
         FlushOrCopy();
         watcher?.Dispose();
         watcher = null;
@@ -96,6 +187,7 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedNoteChanged(NoteItem? oldValue, NoteItem? newValue)
     {
+        ShowMentions();
         if (keepSession) return;
         if (session is not null && oldValue is not null && session.Path == oldValue.Path) FlushOrCopy();
         session = null;
@@ -208,9 +300,10 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
         try
         {
             FlushOrCopy();
-            var newPath = NoteFiles.Rename(note.Path, title);
+            var newPath = Links?.Invoke() is { } links ? links.RenameNote(note.Path, title) : NoteFiles.Rename(note.Path, title);
             session?.MovedTo(newPath);
             ReloadList(selectPath: newPath);
+            TakeChanges();   // it can link to itself
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report($"Couldn't rename the note: {e.Message}"); }
     }

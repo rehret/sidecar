@@ -150,6 +150,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
             Everywhere = game is null ? Empty : new Tracker(ListFiles.AllLists(game.FolderPath), Empty.State);
             Track = game is null || Playthrough is null ? Empty
                 : new Tracker(ListFiles.Lists(game.FolderPath, Playthrough.Folder), ListFiles.LoadProgress(game.FolderPath, Playthrough.Folder), CardEditor.Includes(Cards));
+            Map = game is null ? NoteMap.Empty : MapOf(game);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -375,6 +376,59 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         Nice.Clear();
     }
 
+    // ---- notes that link to goals and cards ----
+
+    private readonly NoteReader noteReader = new();
+
+    /// <summary>How the game's notes are linked.</summary>
+    public NoteMap Map { get; private set; } = NoteMap.Empty;
+
+    /// <summary>The notes panel, whose note can be one that a change reaches.</summary>
+    public NotesViewModel? Notes { get; set; }
+
+    /// <summary>Opens a note at a line.</summary>
+    public Action<NoteMention>? OpenMention { get; set; }
+
+    private NoteMap MapOf(GameEntry of)
+    {
+        var paths = NoteFiles.List(of.NotesPath);
+        return new NoteMap(NoteTargets.Of(paths, Cards, Track.Lists), noteReader.Read(paths));
+    }
+
+    /// <summary>The notes that link to a goal or to its card, which are one thing to the player.</summary>
+    public IReadOnlyList<MentionViewModel> MentionsOf(GameList list, ListEntry goal) =>
+        Show(Map.Mentions([NoteTargets.Of(list, goal), .. CardOf(goal) is { } card ? new[] { NoteTargets.Of(card) } : []]));
+
+    public IReadOnlyList<MentionViewModel> MentionsOf(ReferenceItem card) =>
+        Show(Map.Mentions([NoteTargets.Of(card), .. Track.GoalOf(card.Id) is { } goal ? new[] { NoteTargets.Of(goal.List, goal.Entry) } : []]));
+
+    private IReadOnlyList<MentionViewModel> Show(IReadOnlyList<NoteMention> mentions) => MentionViewModel.For(mentions, m => OpenMention?.Invoke(m));
+
+    /// <summary>What a note can link to. A goal that's called the same as its card is there once.</summary>
+    public IReadOnlyList<LinkChoice> LinkChoices() =>
+        NoteTargets.Of([], Cards, []).All.Concat(Track.Lists.SelectMany(l => l.Entries.Where(e => CardOf(e) is not { } card || !Names.Same(card.Name, e.Title)).Select(e => NoteTargets.Of(l, e))))
+            .Select(t => new LinkChoice(t.Name, Map.Targets.TextFor(t), t.Kind == NoteTargetKind.Card ? "card" : "goal", null))
+            .Concat(Map.Targets.All.Where(t => t.Kind == NoteTargetKind.Note).Select(t => new LinkChoice(t.Name, Map.Targets.TextFor(t), "note", Map.Note(t.Where)?.Headings.Select(h => h.Text).ToList())))
+            .DistinctBy(c => Names.Key(c.Text)).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+    public NoteLinkEditor? NoteLinks => game is null || Playthrough is null ? null : new NoteLinkEditor(game.FolderPath, Playthrough.Folder, recycleBin);
+
+    /// <summary>Renames a goal, also in the notes that link to it.</summary>
+    public bool RenameGoal(GameList list, string title, string newTitle)
+    {
+        if (NoteLinks is not { } links || list.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) is not { } goal) return false;
+        IReadOnlyList<FileChange> done = [];
+        Notes?.Flush();
+        var worked = Do(e => done = links.Rename(NoteTargets.Of(list, goal), () =>
+        {
+            e.RenameEntry(list, title, newTitle);
+            return newTitle.Trim();
+        }));
+        if (worked) SayWithUndo($"{title} is called {newTitle.Trim()} now", done);
+        Notes?.TakeChanges();
+        return worked;
+    }
+
     // ---- changing ----
 
     /// <summary>Makes a change and reads everything again. Returns what went wrong, or null. An earlier Undo is over.</summary>
@@ -597,7 +651,9 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     {
         if (undo is not { } back) return;
         var done = undoing;
+        if (done.Count > 0) Notes?.Flush();
         if (Do(back)) TellSettings(done);
+        if (done.Count > 0) Notes?.TakeChanges();
     }
 
     private void ClearNotice() => (undo, CanUndo, Notice) = (null, false, null);

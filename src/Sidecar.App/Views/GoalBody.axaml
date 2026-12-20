@@ -26,6 +26,10 @@
       <TextBlock Classes="hint" FontWeight="SemiBold" Text="Includes" />
       <ItemsControl ItemsSource="{Binding Includes}" ItemTemplate="{StaticResource Included}" />
     </StackPanel>
+    <StackPanel IsVisible="{Binding HasMentions}" Spacing="2">
+      <TextBlock Classes="hint" FontWeight="SemiBold" Text="Mentioned in" />
+      <ItemsControl ItemsSource="{Binding Mentions}" ItemTemplate="{StaticResource Mention}" Margin="-8,0,0,0" />
+    </StackPanel>
     <TextBlock Classes="hint" TextWrapping="Wrap" IsVisible="{Binding ShowsNeedHint}"
                Text="Does it take something first, such as three keys, some materials or a level? Add each as a need and tick it when you have it. If it's just something to do, leave it as it is." />
     <WrapPanel ItemSpacing="4" Margin="-8,0,0,0" IsVisible="{Binding ShowsActions}">

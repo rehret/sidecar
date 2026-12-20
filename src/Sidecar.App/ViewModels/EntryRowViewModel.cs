@@ -24,6 +24,9 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     /// <summary>What's part of it.</summary>
     public ObservableCollection<IncludedViewModel> Includes { get; } = [];
     public bool HasIncludes => Includes.Count > 0;
+    /// <summary>The notes that link to it.</summary>
+    public ObservableCollection<MentionViewModel> Mentions { get; } = [];
+    public bool HasMentions => Mentions.Count > 0;
     private GoalNode Node => Owner.Track.NodeOf(screen.List, entry);
     private string? Within => Owner.Track.Bigger(Node) is { Count: > 0 } bigger ? "Part of " + string.Join(", ", bigger.Select(Owner.NameOf)) : null;
 
@@ -42,7 +45,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     public bool ShowsActions => Form is null;
     public string AddNeedText => HasNeeds || HasNiceNeeds ? "Add a need" : "Add what it needs";
     public bool HasLinks => Links.Count > 0;
-    public bool IsBare => !HasNotes && !HasNeeds && !HasNiceNeeds && !HasIncludes && !HasLinks && Form is null;
+    public bool IsBare => !HasNotes && !HasNeeds && !HasNiceNeeds && !HasIncludes && !HasLinks && !HasMentions && Form is null;
     public ObservableCollection<LinkRowViewModel> Links { get; } = [];
     public ObservableCollection<EntryNeedViewModel> Needs { get; } = [];
 
@@ -87,6 +90,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
             Rows.Sync(rows, entry.Needs.Where(n => n.Nice == nice).ToList(), (r, n) => Names.Same(r.Name, n.Name), n => new EntryNeedViewModel(screen, entry, n), (r, n) => r.Update(screen, entry, n));
         var node = Node;
         Rows.Sync(Includes, Owner.Track.Smaller(node), (r, n) => r.IsFor(n), n => new IncludedViewModel(Owner, node, n), (r, n) => r.Update(node, n));
+        Rows.Keep(Mentions, Owner.MentionsOf(screen.List, entry), m => m.Shows);
         OnPropertyChanged(string.Empty);
     }
 
@@ -133,7 +137,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     private async Task Rename()
     {
         if (screen.Dialogs is null || await screen.Dialogs.AskText("Rename entry", "New title:", Title) is not { } title || title == Title) return;
-        if (Owner.Do(e => e.RenameEntry(screen.List, Title, title)) && screen.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) is { } renamed) renamed.IsOpen = IsOpen;
+        if (Owner.RenameGoal(screen.List, Title, title) && screen.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) is { } renamed) renamed.IsOpen = IsOpen;
     }
 
     [RelayCommand]

@@ -78,6 +78,9 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     public bool CanFinish => Goal is { IsFinished: false } && owner.Lists!.Track is { } track && track.CanFinish(track.GoalOf(Item.Id)!.Value.Entry);
     public ObservableCollection<IncludedViewModel> Includes { get; } = [];
     public bool HasIncludes => Includes.Count > 0;
+    /// <summary>The notes that link to it. With a goal, that shows them.</summary>
+    public ObservableCollection<MentionViewModel> Mentions { get; } = [];
+    public bool HasMentions => Mentions.Count > 0;
     public string Standing { get; private set; } = "";
     public string? Notes => Item.Notes;
     public bool HasNotes => Notes is not null;
@@ -88,7 +91,7 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     public string? Address => Item.Url;
     public string PinText => owner.IsPinned(Item) ? "Take out of the sidebar" : "Pin to the sidebar";
     /// <summary>A picture, table or text keeps the room unless there's something to show below it.</summary>
-    public bool ShowsBelow => !IsPage && (HasGoal || HasNotes || HasIncludes);
+    public bool ShowsBelow => !IsPage && (HasGoal || HasNotes || HasIncludes || HasMentions);
 
     private void ReadGoal()
     {
@@ -107,6 +110,7 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
             Rows.Sync(Includes, lists.Track.Smaller(node), (r, n) => r.IsFor(n), n => new IncludedViewModel(lists, node, n), (r, n) => r.Update(node, n));
         }
         else Includes.Clear();
+        Rows.Keep(Mentions, Goal is null && owner.Lists is { } of ? of.MentionsOf(Item) : [], m => m.Shows);
         var place = goal is not { } at ? null : owner.Lists!.Track.PlaceOf(at.List, at.Entry) switch
         {
             GoalPlace.Working => $"working on it in {at.List.Name}",

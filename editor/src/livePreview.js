@@ -5,6 +5,7 @@
 // changed, apart from a checkbox click, which toggles "[ ]" and "[x]".
 import { syntaxTree } from "@codemirror/language";
 import { Decoration, EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
+import { isKnown, noteLinksIn, targets } from "./noteLinks.js";
 
 const hide = Decoration.replace({});
 const lineDeco = Object.fromEntries(
@@ -147,6 +148,16 @@ export function buildDecorations(state, visibleRanges, focused) {
         if (name === "Table") styleLines(node, "table");
       },
     });
+    for (const link of noteLinksIn(state, from, to)) {
+      style(isKnown(state, link.text) ? "cm-lp-link" : "cm-lp-link cm-lp-missing", link.shownFrom, link.shownTo);
+      if (onSelectedLine(link.from, link.to)) {
+        style("cm-lp-mark", link.from, link.shownFrom);
+        style("cm-lp-mark", link.shownTo, link.to);
+      } else {
+        hideRange(link.from, link.shownFrom);
+        hideRange(link.shownTo, link.to);
+      }
+    }
   }
   return Decoration.set(decos, true);
 }
@@ -171,7 +182,8 @@ export const livePreview = ViewPlugin.fromClass(
     update(update) {
       // A long note is parsed in the background, so a new tree can arrive without any edit.
       if (update.docChanged || update.viewportChanged || update.selectionSet || update.focusChanged
-        || syntaxTree(update.startState) !== syntaxTree(update.state))
+        || syntaxTree(update.startState) !== syntaxTree(update.state)
+        || update.startState.field(targets, false) !== update.state.field(targets, false))
         this.decorations = buildDecorations(update.state, update.view.visibleRanges, update.view.hasFocus);
     }
   },
@@ -189,6 +201,7 @@ export const livePreviewTheme = EditorView.baseTheme({
   ".cm-lp-strike": { textDecoration: "line-through" },
   ".cm-lp-code": { fontFamily: "var(--mono)", fontSize: "0.92em", backgroundColor: "var(--code)", borderRadius: "4px", padding: "1px 4px" },
   ".cm-lp-link": { color: "var(--accent)", textDecoration: "underline", textDecorationColor: "var(--accent-faint)", textUnderlineOffset: "3px" },
+  ".cm-lp-missing": { color: "var(--muted)", textDecorationStyle: "dashed" },
   "&.cm-ctrl .cm-lp-link": { cursor: "pointer" },
   ".cm-lp-bullet": { display: "inline-block", width: "1ch", textAlign: "center", color: "var(--muted)" },
   ".cm-lp-task": { margin: "0 0.5em 0 0", width: "15px", height: "15px", verticalAlign: "-2px", cursor: "pointer", accentColor: "var(--accent)" },

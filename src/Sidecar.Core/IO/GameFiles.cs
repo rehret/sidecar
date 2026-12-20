@@ -8,9 +8,10 @@ namespace Sidecar.Core.IO;
 public static class GameFiles
 {
     /// <summary>Makes a change and returns what it did to which file. When it fails halfway, what was written is put back.</summary>
-    public static IReadOnlyList<FileChange> Change(string game, Action change)
+    /// <param name="also">Notes it can reach, which are left out otherwise.</param>
+    public static IReadOnlyList<FileChange> Change(string game, Action change, IReadOnlyList<string>? also = null)
     {
-        var before = Read(game);
+        var before = Read(game, also);
         try { change(); }
         catch
         {
@@ -19,14 +20,14 @@ public static class GameFiles
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // the first failure is the one to report
             throw;
         }
-        return Compare(before, Read(game));
+        return Compare(before, Read(game, also));
     }
 
     /// <summary>Puts the files back, unless one has changed since.</summary>
     public static void Undo(string game, IReadOnlyList<FileChange> done)
     {
         if (!Directory.Exists(game) || done.Any(c => !(File.Exists(c.Path) ? File.ReadAllBytes(c.Path) : null).SameAs(c.After))) throw new GameChangedException();
-        Change(game, () => { foreach (var change in done) Put(change.Path, change.Before); });
+        Change(game, () => { foreach (var change in done) Put(change.Path, change.Before); }, done.Select(c => c.Path).ToList());
     }
 
     private static List<FileChange> Compare(Dictionary<string, byte[]> before, Dictionary<string, byte[]> after) =>
@@ -43,7 +44,7 @@ public static class GameFiles
             .ToList();
     }
 
-    private static Dictionary<string, byte[]> Read(string game) => Paths(game).ToDictionary(p => p, File.ReadAllBytes, StringComparer.OrdinalIgnoreCase);
+    private static Dictionary<string, byte[]> Read(string game, IReadOnlyList<string>? also) => Paths(game).Concat((also ?? []).Where(File.Exists)).Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(p => p, File.ReadAllBytes, StringComparer.OrdinalIgnoreCase);
 
     private static void Put(string path, byte[]? data)
     {

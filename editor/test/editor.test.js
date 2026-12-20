@@ -5,6 +5,8 @@ import { EditorSelection, EditorState } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { buildDecorations, linkAt } from "../src/livePreview.js";
 import * as format from "../src/format.js";
+import { CompletionContext } from "@codemirror/autocomplete";
+import { completeNoteLink, noteLinkAt, setTargets, targets } from "../src/noteLinks.js";
 
 /** "|" marks the cursor, or both ends of a selection. */
 function state(text) {
@@ -144,4 +146,44 @@ test("line commands change only selected lines, after any quote or list marks", 
   assert.equal(run("1. [ ] a|", format.toggleTasks), "- [ ] a|");
   assert.equal(run("> - a|", format.toggleTasks), "> - [ ] a|");
   assert.equal(run("```\nco|de\n```", format.toggleBullets), "```\nco|de\n```");
+});
+
+const linkable = [
+  { name: "Grit Gate", text: "Grit Gate", kind: "note", headings: ["History", "People"] },
+  { name: "Map [old]", text: "Map old", kind: "card" },
+  { name: "Grit Gate", text: "goals/Grit Gate", kind: "goal" },
+];
+function linked(text) {
+  const at = text.indexOf("|"), doc = at < 0 ? text : text.slice(0, at) + text.slice(at + 1);
+  const s = EditorState.create({ doc, selection: { anchor: Math.max(0, at) }, extensions: [markdown({ base: markdownLanguage }), targets] });
+  return s.update({ effects: setTargets.of(linkable) }).state;
+}
+/** The link's text as drawn, with "?" after one that leads nowhere. */
+function drawnLinks(s) {
+  const doc = s.doc.toString(), hidden = [], out = [];
+  buildDecorations(s, [{ from: 0, to: doc.length }], false).between(0, doc.length, (from, to, d) => {
+    if (d.spec.class?.includes("cm-lp-link")) out.push(doc.slice(from, to) + (d.spec.class.includes("missing") ? "?" : ""));
+    else if (!d.spec.class) hidden.push(doc.slice(from, to));
+  });
+  return [out, hidden];
+}
+
+test("links to notes show their name, or the text given for them", () => {
+  assert.deepEqual(drawnLinks(linked("See [[Grit Gate]], [[grit gate#History]] and [[Map old]]")), [["Grit Gate", "grit gate#History", "Map old"], ["[[", "]]", "[[", "]]", "[[", "]]"]]);
+  const s = EditorState.create({ doc: "[[Grit Gate\u007cthe gate]] [[Nowhere]]", extensions: [markdown({ base: markdownLanguage }), targets] }).update({ effects: setTargets.of(linkable) }).state;
+  assert.deepEqual(drawnLinks(s), [["the gate", "Nowhere?"], ["[[Grit Gate|", "]]", "[[", "]]"]]);
+  assert.equal(noteLinkAt(s, 14), "Grit Gate");
+});
+
+test("links in code are code", () => {
+  assert.deepEqual(drawnLinks(linked("`[[Grit Gate]]`"))[0], []);
+  assert.deepEqual(drawnLinks(linked("```\n[[Grit Gate]]\n```"))[0], []);
+});
+
+test("two brackets offer what can be linked to, and a # offers headings", () => {
+  const offered = (text) => { const s = linked(text); return completeNoteLink(new CompletionContext(s, s.selection.main.head, false))?.options.map((o) => `${o.label} (${o.detail})`) ?? null; };
+  assert.deepEqual(offered("a [[gr|"), ["Grit Gate (Note)", "Map [old] (Reference)", "Grit Gate (Goal)"]);
+  assert.deepEqual(offered("a [[Grit Gate#|"), ["History (Heading)", "People (Heading)"]);
+  assert.equal(offered("a [gr|"), null);
+  assert.equal(offered("`[[gr|`"), null);
 });

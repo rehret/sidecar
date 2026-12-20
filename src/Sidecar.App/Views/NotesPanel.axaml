@@ -4,10 +4,18 @@
              xmlns:c="using:Sidecar.App.Controls"
              x:Class="Sidecar.App.Views.NotesPanel"
              x:DataType="vm:NotesViewModel">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries><ResourceInclude Source="/Views/GoalTemplates.axaml" /></ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
   <DockPanel IsVisible="{Binding HasGame}" Background="{DynamicResource PanelBrush}">
     <!-- The open note's title, which opens the searchable list of notes -->
     <Border x:Name="Header" DockPanel.Dock="Top" Classes="bar" Padding="6,0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
       <DockPanel>
+        <Button DockPanel.Dock="Left" Classes="quiet" Command="{Binding GoBackCommand}" IsVisible="{Binding CanGoBack}" ToolTip.Tip="Back to the note you came from" AutomationProperties.Name="Back to the previous note">
+          <Path Classes="icon" Data="{StaticResource IconBack}" />
+        </Button>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
           <Button Classes="quiet" Command="{Binding NewNoteCommand}" ToolTip.Tip="New note" AutomationProperties.Name="New note">
             <Path Classes="icon" Data="{StaticResource IconPlus}" />
@@ -55,6 +63,14 @@
       <TextBlock Classes="hint" HorizontalAlignment="Center" Text="No notes for this game yet." />
       <Button HorizontalAlignment="Center" Content="New note" Command="{Binding NewNoteCommand}" />
     </StackPanel>
+    <Border DockPanel.Dock="Bottom" IsVisible="{Binding HasMentions}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}" Padding="6,4">
+      <DockPanel>
+        <Button DockPanel.Dock="Top" Classes="quiet" Command="{Binding SwitchMentionsCommand}" HorizontalAlignment="Left" ToolTip.Tip="Notes that link to this one">
+          <TextBlock Classes="hint" Text="{Binding MentionsText}" />
+        </Button>
+        <ScrollViewer MaxHeight="130" IsVisible="{Binding ShowsMentions}"><ItemsControl ItemsSource="{Binding Mentions}" ItemTemplate="{StaticResource Mention}" /></ScrollViewer>
+      </DockPanel>
+    </Border>
     <Panel x:Name="EditorHost" IsVisible="{Binding HasNotes}" />
   </DockPanel>
 </UserControl>

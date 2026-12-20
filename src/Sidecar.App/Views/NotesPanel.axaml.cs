@@ -12,7 +12,8 @@ namespace Sidecar.App.Views;
 /// <summary>
 /// Hosts the CodeMirror editor page (Editor/index.html) in a web view. Text goes in through
 /// window.sidecar.load(); edits come back as {type:"changed", id, text}
-/// messages, and Ctrl+clicked links as {type:"open", url}, which open in the default browser.
+/// messages, and Ctrl+clicked links as {type:"open", url}, which open in the default browser,
+/// or {type:"link", text, line} for what's in Sidecar.
 /// </summary>
 public partial class NotesPanel : UserControl
 {
@@ -79,12 +80,14 @@ public partial class NotesPanel : UserControl
         {
             viewModel.EditorLoadRequested -= Load;
             viewModel.LineWanted -= GoToLine;
+            viewModel.PropertyChanged -= OnViewModelChanged;
         }
         viewModel = DataContext as NotesViewModel;
         if (viewModel is not null)
         {
             viewModel.EditorLoadRequested += Load;
             viewModel.LineWanted += GoToLine;
+            viewModel.PropertyChanged += OnViewModelChanged;
             viewModel.ResendToEditor();
         }
     }
@@ -100,6 +103,15 @@ public partial class NotesPanel : UserControl
             if (how == EditorLoad.Focus) editor.Focus();
         }
         catch (Exception) { }   // the web view is closing or restarting; "ready" resends the text if it comes back
+    }
+
+    private void OnViewModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName == nameof(NotesViewModel.LinkChoices)) SendChoices(); }
+
+    private async void SendChoices()
+    {
+        if (!editorReady || viewModel is null) return;   // "ready" sends them
+        try { await editor.InvokeScript($"window.sidecar.targets({viewModel.LinkChoices})"); }
+        catch (Exception) { }   // closing
     }
 
     private async void GoToLine(int line)
@@ -118,6 +130,7 @@ public partial class NotesPanel : UserControl
         {
             case "ready":
                 editorReady = true;
+                SendChoices();
                 if (pending is { } p) { pending = null; Load(p.Text, p.How, p.Id); }
                 // The page reloaded under an open note. Put the text back, or the next
                 // keystroke would save over the note with an empty page.
@@ -127,6 +140,9 @@ public partial class NotesPanel : UserControl
             case "changed" when message.Text is not null:
                 viewModel?.OnEditorChanged(message.Text, message.Id);
                 break;
+            case "link" when message.Text is not null:
+                viewModel?.OnLink(message.Text, message.Line);
+                break;
             case "open" when Uri.TryCreate(message.Url, UriKind.Absolute, out var url) && url.Scheme is "http" or "https":
                 _ = TopLevel.GetTopLevel(this)?.Launcher.LaunchUriAsync(url);
                 break;
@@ -135,5 +151,5 @@ public partial class NotesPanel : UserControl
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
-    private sealed record EditorMessage(string Type, string? Text, string? Url, int Id);
+    private sealed record EditorMessage(string Type, string? Text, string? Url, int Id, int Line);
 }

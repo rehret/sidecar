@@ -342,7 +342,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     }
 
     /// <summary>More to a web page card than its address, so it opens its own page rather than the website.</summary>
-    internal bool HasMore(ReferenceItem item) => item.Notes is not null || item.Text is not null || item.Includes.Count > 0 || Lists?.Track.GoalOf(item.Id) is not null;
+    internal bool HasMore(ReferenceItem item) => item.Notes is not null || item.Text is not null || item.Includes.Count > 0 || Lists?.Track.GoalOf(item.Id) is not null || Lists?.MentionsOf(item).Count > 0;
 
     /// <summary>Opens a web page card's website, at the text that was highlighted on it.</summary>
     public void OpenWebPage(ReferenceItem item) => openLink(new ListLink(item.Name, item.Text is { } text ? TextFragment.For(item.Url!, text) : item.Url!));
@@ -501,6 +501,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     {
         if (undo is not { } done) return;
         Flush();
+        Lists?.Notes?.Flush();
         undoing = done;
         Do(f =>
         {
@@ -508,6 +509,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
             return [];
         }, null);
         undoing = [];
+        Lists?.Notes?.TakeChanges();
     }
 
     private void ClearNotice() => (undo, CanUndo, Notice) = (null, false, null);
@@ -602,7 +604,17 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         if (await Dialogs.EditReference(form) is not { } answer || game?.FolderPath != of.FolderPath) return;
         var source = item.File is null ? item.Source : answer.Source;
         if (Lists?.PlaythroughFolder is null) Do(f => f.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags), $"Changed \"{Names.Clean(answer.Title)}\"");
-        else DoCards(c => c.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags), () => $"Changed \"{Names.Clean(answer.Title)}\"");
+        else
+        {
+            Lists.Notes?.Flush();
+            DoCards(c => Names.Clean(answer.Title) == item.Name || Lists.NoteLinks is not { } links ? c.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags)
+                : links.Rename(NoteTargets.Of(item), () =>
+                {
+                    c.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags);
+                    return Names.Clean(answer.Title);
+                }), () => $"Changed \"{Names.Clean(answer.Title)}\"");
+            Lists.Notes?.TakeChanges();
+        }
     }
 
     public void Delete(ReferenceItem item)

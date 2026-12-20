@@ -1,9 +1,11 @@
 // Sidecar's notes editor. C# loads a note with window.sidecar.load(text, options) and receives
-// {type: "ready"}, {type: "changed", id, text} and {type: "open", url} messages through the web view's bridge.
+// {type: "ready"}, {type: "changed", id, text}, {type: "open", url} and {type: "link", text, line} messages through the web view's bridge.
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap, drawSelection, highlightActiveLine, placeholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { deleteMarkupBackward, markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { autocompletion } from "@codemirror/autocomplete";
+import { completeNoteLink, insertNoteLink, noteLinkAt, setTargets, targets } from "./noteLinks.js";
 import { linkAt, livePreview, livePreviewTheme } from "./livePreview.js";
 import { continueList, cycleHeading, enclosing, insertLink, toggleBold, toggleBullets, toggleCode, toggleItalic, toggleQuote, toggleStrike, toggleTasks } from "./format.js";
 
@@ -15,11 +17,12 @@ function send(message) {
 
 const bar = document.getElementById("bar");
 const commands = {
-  bold: toggleBold, italic: toggleItalic, strike: toggleStrike, code: toggleCode, link: insertLink,
+  bold: toggleBold, italic: toggleItalic, strike: toggleStrike, code: toggleCode, link: insertLink, note: insertNoteLink,
   heading: cycleHeading, bullets: toggleBullets, tasks: toggleTasks, quote: toggleQuote,
 };
 const activeWhen = { bold: "StrongEmphasis", italic: "Emphasis", strike: "Strikethrough", code: "InlineCode", link: "Link" };
 
+let linkTargets = []; // kept here too, since loading a note starts with a new state
 let loadId = 0; // which load the text came from, so C# can drop a message that arrives after the next one
 
 const view = new EditorView({
@@ -45,8 +48,10 @@ function createState(text, readOnly) {
       EditorView.editable.of(!readOnly),
       readOnly ? [] : placeholder("Start typing. Markdown works too."),
       markdown({ base: markdownLanguage, addKeymap: false }),
+      targets,
       livePreview,
       livePreviewTheme,
+      autocompletion({ override: [completeNoteLink], icons: false }),
       // EditorView.theme outranks CodeMirror's defaults (monospace, black cursor, pale selection),
       // which page CSS can't. The colors are variables in index.html, one set per color scheme.
       EditorView.theme({
@@ -60,11 +65,23 @@ function createState(text, readOnly) {
         ".cm-line.cm-lp-codeblock, &.cm-focused .cm-line.cm-lp-codeblock": { backgroundColor: "var(--code)" },
         ".cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": { background: "var(--selection)" },
         ".cm-placeholder": { color: "var(--faint)" },
+        ".cm-tooltip": { backgroundColor: "var(--raised)", border: "1px solid var(--border-strong)", borderRadius: "7px", overflow: "hidden" },
+        ".cm-tooltip.cm-tooltip-autocomplete > ul": { fontFamily: "var(--sans)", fontSize: "13px", maxWidth: "min(380px, 95vw)", minWidth: "220px" },
+        ".cm-tooltip.cm-tooltip-autocomplete > ul > li": { display: "flex", gap: "12px", justifyContent: "space-between", padding: "5px 10px", lineHeight: "1.4" },
+        ".cm-tooltip-autocomplete .cm-completionLabel": { overflow: "hidden", textOverflow: "ellipsis" },
+        ".cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "var(--selection)", color: "var(--text)" },
+        ".cm-completionMatchedText": { textDecoration: "none", fontWeight: "650" },
+        ".cm-completionDetail": { color: "var(--muted)", fontStyle: "normal", marginLeft: "0" },
       }),
       EditorView.domEventHandlers({
         mousedown(event, view) {
           if (!event.ctrlKey || event.button !== 0 || !event.target.closest?.(".cm-lp-link")) return false;
           const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+          const text = pos === null ? null : noteLinkAt(view.state, pos);
+          if (text) {
+            send({ type: "link", text, line: view.state.doc.lineAt(pos).number - 1 });
+            return true;
+          }
           const url = pos === null ? null : linkAt(view.state, pos);
           if (!url) return false;
           send({ type: "open", url });
@@ -111,11 +128,17 @@ window.sidecar = {
     const head = view.state.selection.main.head, scroll = view.scrollSnapshot();
     loadId = id;
     view.setState(createState(text, readOnly));
+    view.dispatch({ effects: setTargets.of(linkTargets) });
     bar.hidden = readOnly;
     updateBar(view.state, false);
     if (keepPlace) view.dispatch({ selection: { anchor: Math.min(head, view.state.doc.length) }, effects: scroll });
     else view.scrollDOM.scrollTop = 0;
     if (focus && !readOnly) view.focus();
+  },
+  /** What "[[" can link to: [{name, text, kind: "note" | "card" | "goal", headings}]. */
+  targets(list) {
+    linkTargets = list;
+    if (view.state.field(targets, false)) view.dispatch({ effects: setTargets.of(list) });
   },
   /** Brings a line into view with the cursor on it, counted from 0. */
   goToLine(line) {

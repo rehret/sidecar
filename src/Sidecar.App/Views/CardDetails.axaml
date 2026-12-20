@@ -41,6 +41,10 @@
         <v:GoalBody DataContext="{Binding Goal}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </Border>
     </StackPanel>
+    <StackPanel IsVisible="{Binding HasMentions}" Spacing="2">
+      <TextBlock Classes="heading" Text="Mentioned in" />
+      <ItemsControl ItemsSource="{Binding Mentions}" ItemTemplate="{StaticResource Mention}" Margin="-8,0,0,0" />
+    </StackPanel>
     <StackPanel Spacing="6" IsVisible="{Binding HasNoGoal}">
       <TextBlock Classes="heading" Text="Includes" IsVisible="{Binding HasIncludes}" />
       <ItemsControl ItemsSource="{Binding Includes}" ItemTemplate="{StaticResource Included}" />

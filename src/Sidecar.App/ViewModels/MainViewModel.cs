@@ -28,6 +28,16 @@ public sealed partial class MainViewModel : ObservableObject
         Reference = new ReferenceViewModel(msg => StatusMessage = msg, link => OpenLink(new OpenedLink(link)), () => SelectedPage is { IsCard: false } page ? new ListLink(page.Title, page.Current.AbsoluteUri) : null, this.recycleBin, clock);
         Reference.Lists = Lists;
         Lists.OpenCard = Reference.OpenCard;
+        Lists.Notes = Notes;
+        Lists.OpenMention = m =>
+        {
+            if (Notes.Notes.FirstOrDefault(n => string.Equals(n.Path, m.Path, StringComparison.OrdinalIgnoreCase)) is not { } note) return;
+            OpenNote(note);
+            Notes.GoToLine(m.Line);
+        };
+        Notes.Links = () => Lists.NoteLinks;
+        Notes.LinkFollowed += (text, line) => _ = FollowLink(text, line);
+        Lists.Reloaded += () => Notes.ShowLinks(Lists.Map, Lists.LinkChoices());
         Reference.SettingsChanged += () => Reload(SelectedGame?.FolderName, launchAutostart: false);
         Lists.SettingsChanged += () => Reload(SelectedGame?.FolderName, launchAutostart: false);
         Plays = new PlaySessions(clock);
@@ -249,6 +259,44 @@ public sealed partial class MainViewModel : ObservableObject
         Notes.SelectedNote = note;
         SideWanted?.Invoke();
         Used();
+    }
+
+    /// <summary>Goes where a link in the open note leads.</summary>
+    /// <param name="line">The line it's on, to come back to.</param>
+    private async Task FollowLink(string text, int line)
+    {
+        if (text.StartsWith('#'))
+        {
+            if (Notes.Typed?.LineOf(text[1..]) is { } there) Notes.GoToLine(there);
+            else StatusMessage = $"This note has no heading \"{text[1..].Trim()}\".";
+            return;
+        }
+        Notes.Flush();
+        Lists.Reload();   // a note or card made a moment ago counts too
+        if (Lists.Map.Targets.Resolve(text) is { } match)
+        {
+            switch (match.Target.Kind)
+            {
+                case NoteTargetKind.Note:
+                    Notes.Follow(match.Target.Where, match.Heading is { } heading ? Lists.Map.Note(match.Target.Where)?.LineOf(heading) : null, line);
+                    break;
+                case NoteTargetKind.Card:
+                    if (Lists.Cards.FirstOrDefault(c => NoteTargets.Of(c) == match.Target) is { } card) Reference.OpenOwnPage(card);
+                    break;
+                case NoteTargetKind.Goal:
+                    if (Lists.Track.Lists.SelectMany(l => l.Entries.Select(e => (List: l, Entry: e))).FirstOrDefault(g => NoteTargets.Of(g.List, g.Entry) == match.Target) is { Entry: not null } goal) Lists.OpenGoal(goal.List, goal.Entry);
+                    break;
+            }
+            return;
+        }
+        if (NoteTargets.Asked(text) is { } asked)
+        {
+            StatusMessage = asked.Kind == NoteTargetKind.Card ? $"There's nothing called \"{asked.Name}\" in this game's reference material." : $"This playthrough has no goal called \"{asked.Name}\".";
+            return;
+        }
+        var title = text.Split('#')[0].Trim();
+        var game = SelectedGame;
+        if (Dialogs is not null && await Dialogs.Confirm("New note", $"Nothing is called \"{title}\" yet. Make a note with that name?", "Make note") && SelectedGame == game) Notes.CreateFrom(title, line);
     }
 
     /// <summary>Notes that the game is being played: something other than home was opened or changed.</summary>

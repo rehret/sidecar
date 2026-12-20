@@ -26,6 +26,15 @@
       <Button Classes="link" Command="{Binding OpenCommand}" Content="{Binding Label}" ToolTip.Tip="{Binding Url}" />
     </DockPanel>
   </DataTemplate>
+  <DataTemplate x:Key="Mention" x:DataType="vm:MentionViewModel">
+    <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Command="{Binding OpenCommand}" ToolTip.Tip="Open this note" AutomationProperties.Name="{Binding Title}">
+      <DockPanel>
+        <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconNotes}" Margin="0,0,8,0" />
+        <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" MaxWidth="260" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+        <TextBlock Classes="hint" Text="{Binding Line}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+      </DockPanel>
+    </Button>
+  </DataTemplate>
   <DataTemplate x:Key="Found" x:DataType="vm:LinkChipViewModel">
     <Button Classes="web" Margin="6,0,0,0" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}">
       <Button.ContextFlyout>
