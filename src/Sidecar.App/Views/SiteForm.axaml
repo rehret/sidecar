@@ -3,12 +3,12 @@
              xmlns:vm="using:Sidecar.App.ViewModels"
              x:Class="Sidecar.App.Views.SiteForm"
              x:DataType="vm:SiteFormViewModel"
-             Width="480">
+             MinWidth="480">
   <StackPanel Spacing="12">
     <StackPanel Spacing="4">
       <TextBlock Text="Address" />
       <TextBox x:Name="AddressBox" Text="{Binding Address}" PlaceholderText="https://" AutomationProperties.Name="Address" />
-      <TextBlock Classes="hint" TextWrapping="Wrap" Text="Paste the address of a page on the site that's about one thing. If you know how the site's addresses work, type {}{name} where the name goes." />
+      <TextBlock Classes="hint" TextWrapping="Wrap" Text="Paste the address of a page on the site that's about one thing. If you know how the site's addresses work, type {name} where the name goes." />
     </StackPanel>
     <StackPanel Spacing="4" IsVisible="{Binding AsksAbout}">
       <TextBlock Text="That page is about" />
