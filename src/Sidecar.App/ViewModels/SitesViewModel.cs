@@ -10,27 +10,29 @@ namespace Sidecar.App.ViewModels;
 
 /// <summary>The sites a game's names are looked up at, for the settings and the window a list opens.</summary>
 /// <param name="read">The sites as the game's file has them now.</param>
-/// <param name="change">Sets the sites. For each, its place among the ones that were read, or null for a new one. False when it didn't work.</param>
+/// <param name="change">Sets the sites: the ones that were read, what they should be, and for each its place among those, or null for a new one. False when it didn't work.</param>
 /// <param name="sample">A name from the game's lists, to show where a site leads.</param>
 /// <param name="offered">An address that the game's links have in common, to start with.</param>
-public sealed partial class SitesViewModel(Func<IReadOnlyList<LookupConfig>> read, Func<IReadOnlyList<LookupConfig>, IReadOnlyList<int?>, bool> change, Func<string> sample, Func<string?> offered, Func<IDialogs?> dialogs) : ObservableObject
+public sealed partial class SitesViewModel(Func<IReadOnlyList<LookupConfig>> read, Func<IReadOnlyList<LookupConfig>, IReadOnlyList<LookupConfig>, IReadOnlyList<int?>, bool> change, Func<string> sample, Func<string?> offered, Func<IDialogs?> dialogs) : ObservableObject
 {
     public ObservableCollection<SiteRowViewModel> Rows { get; } = [];
     public bool IsEmpty => Rows.Count == 0;
     [ObservableProperty] private SiteRowViewModel? selected;
 
+    private IReadOnlyList<LookupConfig> shown = [];   // what the rows were made from
+
     public void Refresh()
     {
         var at = Selected is null ? -1 : Rows.IndexOf(Selected);
         Rows.Clear();
-        foreach (var site in LookupSites.Usable(read())) Rows.Add(new SiteRowViewModel(site));
+        foreach (var site in LookupSites.Usable(shown = read())) Rows.Add(new SiteRowViewModel(site));
         Selected = at < 0 ? null : Rows.ElementAtOrDefault(Math.Min(at, Rows.Count - 1));
         OnPropertyChanged(nameof(IsEmpty));
     }
 
     private bool Apply(List<(LookupConfig Site, int? Was)> wanted)
     {
-        var worked = change(wanted.Select(s => s.Site).ToList(), wanted.Select(s => s.Was).ToList());
+        var worked = change(shown, wanted.Select(s => s.Site).ToList(), wanted.Select(s => s.Was).ToList());
         Refresh();
         return worked;
     }
@@ -60,7 +62,7 @@ public sealed partial class SitesViewModel(Func<IReadOnlyList<LookupConfig>> rea
     {
         if ((row ?? Selected) is not { } current || dialogs() is not { } ask) return;
         Selected = current;
-        if (await ask.Confirm("Remove site", $"Remove {current.Name}? Goals and needs lose their links to it.", "Remove"))
+        if (await ask.Confirm("Remove site", $"Remove {current.Name}? Goals and needs lose their links to it. Pages you picked by hand for it come back if you add it again.", "Remove"))
             Apply(Now.Where(s => !ReferenceEquals(s.Site, current.Site)).ToList());
     }
 

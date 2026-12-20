@@ -536,6 +536,58 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Assert.Contains("site: w.example", Read("terms.yaml"));
     }
 
+    private const string SameHost = "https://w.example/{some_name}";
+
+    private void WriteKept(string page, params (string Name, string Url)[] sites)
+    {
+        WriteSites(sites);
+        Write("terms.yaml", $"terms:\n  - name: Bow\n    url: {page}\n");
+        Lists.Reload();
+        Lists.ShowList("goals");
+    }
+
+    [Fact]
+    public async Task A_page_whose_address_shows_its_site_stays_with_it_too()
+    {
+        WriteKept("https://w.example/Bow_(item)", ("Wiki", SameHost), ("Search", WikiSite));
+        Screen().ReorderCommand.Execute(new Reorder(Site("Wiki"), 0, 1));
+        Assert.Equal("Search=https://w.example/?s=Bow|Wiki=https://w.example/Bow_(item)", BowLinks());
+
+        WriteKept("https://w.example/Bow_(item)", ("Shop", ShopSite), ("Wiki", SameHost));
+        await EditSite("Wiki", "Wiki", "https://moved.example/{name}");
+        Assert.Equal("Shop=https://shop.example/Bow|Wiki=https://w.example/Bow_(item)", BowLinks());
+    }
+
+    [Fact]
+    public async Task The_pages_of_a_removed_site_wait_for_it_and_go_to_no_other()
+    {
+        WriteSites(("Shop", ShopSite), ("Wiki", "https://old.wiki.example/{name}"));
+        dialogs.Answers.Enqueue(true);
+        await Screen().RemoveCommand.ExecuteAsync(Site("Wiki"));
+        Assert.Equal("Shop=https://kept.example/Shop", BowLinks());
+        dialogs.Answers.Enqueue(("", "https://new.wiki.example/{name}", ""));
+        await Screen().AddCommand.ExecuteAsync(null);
+        Assert.Equal("Shop=https://kept.example/Shop|Wiki=https://new.wiki.example/Bow", BowLinks());
+        dialogs.Answers.Enqueue(("Old wiki", "https://old.wiki.example/?s={name}", ""));
+        await Screen().AddCommand.ExecuteAsync(null);
+        Assert.EndsWith("|Old wiki=https://kept.example/Wiki", BowLinks());
+    }
+
+    [Fact]
+    public async Task Sites_that_changed_outside_while_their_screen_was_open_are_left_alone()
+    {
+        WriteSites(("Wiki", WikiSite), ("Shop", ShopSite));
+        var screen = Screen();
+        Write("game.yaml", $"name: One\nlookup:\n  - name: Shop\n    url: {ShopSite}\n");
+        Lists.Reload();
+        var (before, terms) = (Read("game.yaml"), Read("terms.yaml"));
+        dialogs.Answers.Enqueue(true);
+        await screen.RemoveCommand.ExecuteAsync(screen.Rows[1]);
+        Assert.Equal((before, terms), (Read("game.yaml"), Read("terms.yaml")));
+        Assert.Contains("changed outside", main.StatusMessage);
+        Assert.Equal(["Shop"], screen.Rows.Select(r => r.Name));
+    }
+
     [Fact]
     public async Task A_name_another_site_has_is_refused_and_a_page_from_before_a_rename_changes_nothing()
     {

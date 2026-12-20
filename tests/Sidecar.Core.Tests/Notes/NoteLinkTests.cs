@@ -1,4 +1,3 @@
-using Sidecar.Core.IO;
 using Sidecar.Core.Lists;
 using Sidecar.Core.Notes;
 using Sidecar.Core.Reference;
@@ -38,6 +37,25 @@ public sealed class NoteLinkTests : IDisposable
         Assert.Equal([("One", 0), ("Two", 7)], note.Headings.Select(h => (h.Text, h.Line)));
         Assert.Equal("see Gate#People and the map", note.LineAt(1));
         Assert.Equal(7, note.LineOf("two"));
+    }
+
+    [Theory]
+    [InlineData("```inline``` first\n[[Gate]]\n# Head", 1, 1)]
+    [InlineData("- item\n  ```\n  code\n    ```\n\n[[Gate]]", 1, 0)]
+    [InlineData("> ```\n> [[Gate]]\n> # no\n> ```", 0, 0)]
+    [InlineData("- item\n\n    ```\n    [[Gate]]\n    ```\n\n    [[Gate]]", 1, 0)]
+    [InlineData("text\n\n    [[Gate]]\n\n> ## Quoted [[Gate]]", 1, 1)]
+    [InlineData("Title\n===\n`` a [[Gate]] ` `` [[Gate]]", 1, 1)]
+    public void Code_is_what_Markdown_says_it_is(string text, int links, int headings)
+    {
+        foreach (var newline in new[] { "\n", "\r\n" })
+        {
+            var written = text.Replace("\n", newline);
+            var note = NoteContents.Of("a.md", written);
+            Assert.Equal((links, headings), (note.Links.Count, note.Headings.Count));
+            Assert.All(note.Links, l => Assert.Equal(("Gate", "[["), (written.Substring(l.At, 4), written.Substring(l.At - 2, 2))));
+            Assert.All(note.Links, l => Assert.Contains("[[Gate]]", written.Split('\n')[l.Line]));
+        }
     }
 
     [Theory]
@@ -85,7 +103,11 @@ public sealed class NoteLinkTests : IDisposable
         var before = Read("lists/a.yaml");
         var done = Links.Rename(NoteTargets.Of(List, List.Entries[0]), () => { Lists.RenameEntry(List, "Gate", "Door"); return "Door"; });
         Assert.Equal("To [[Door]]\n", Read("notes/Map.md"));
-        GameFiles.Undo(Game, done);
+        Write("notes/New.md", "[[Door]] too");   // typed since
+        Write("notes/Map.md", "To [[Door]] and on\n");
+        Links.Undo(done);
+        Assert.Equal(("[[Gate]] too", "To [[Gate]] and on\n"), (Read("notes/New.md"), Read("notes/Map.md")));
+        Write("notes/Map.md", "To [[Gate]]\n");
         Assert.Equal((before, "To [[Gate]]\n"), (Read("lists/a.yaml"), Read("notes/Map.md")));
     }
 

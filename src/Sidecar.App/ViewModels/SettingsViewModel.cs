@@ -144,10 +144,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }   // only for a suggestion
     }
 
-    private bool SetSites(IReadOnlyList<LookupConfig> wanted, IReadOnlyList<int?> was)
+    private bool SetSites(IReadOnlyList<LookupConfig> now, IReadOnlyList<LookupConfig> wanted, IReadOnlyList<int?> was)
     {
-        if (SelectedGame is not { Config: { } config } game) return false;
-        Apply(() => LookupSites.Change(Editor, game, config.Lookup, wanted, was));
+        if (SelectedGame is not { Config: not null } game) return false;
+        Apply(() => LookupSites.Change(Editor, game, now, wanted, was));
         return Error is null;
     }
 

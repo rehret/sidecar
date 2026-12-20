@@ -7,6 +7,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Reads Markdown: what in a note is code, and reference text for showing. -->
+    <PackageReference Include="Markdig" Version="1.6.0" />
     <PackageReference Include="YamlDotNet" Version="18.1.1" />
   </ItemGroup>
 

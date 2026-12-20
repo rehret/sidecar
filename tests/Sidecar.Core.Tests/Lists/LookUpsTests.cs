@@ -64,8 +64,8 @@ public sealed class LookUpsTests
         Assert.Equal(["https://c.example/aim", "https://fans.example/wiki/Aim_(Mod)"], Urls(looks.Choose("Aim", [], [])));
         Assert.Equal("Wiki", looks.Open(looks.Choose("Aim", [], [])[0]).Site);
         Assert.Equal("https://c.example/aim", looks.Kept("aim", "Wiki")!.Url);
-        // The site is gone: it stands in for the main one.
-        Assert.Equal(["https://c.example/aim"], Urls(At(new Term("Aim", "https://c.example/aim", "Old")).Choose("Aim", [], [])));
+        // The site is gone, and its page with it.
+        Assert.Equal(["https://wiki.example/?search=Aim&title=Special%3ASearch"], Urls(At(new Term("Aim", "https://c.example/aim", "Old")).Choose("Aim", [], [])));
     }
 
     [Fact]

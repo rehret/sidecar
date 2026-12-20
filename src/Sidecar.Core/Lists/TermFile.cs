@@ -55,16 +55,20 @@ public sealed class TermFile(string game)
         });
     }
 
-    /// <summary>Follows look-up sites that got other names.</summary>
-    /// <param name="names">New names by the old ones, all at once: two sites can trade theirs.</param>
-    public void RenameSites(IReadOnlyDictionary<string, string> names)
+    /// <summary>Writes which site each kept page is for, where that's something else now.</summary>
+    /// <param name="siteOf">Null when its address shows it.</param>
+    public void SetSites(Func<Term, string?> siteOf)
     {
-        if (names.Count == 0 || !File.Exists(PathOf)) return;
+        if (!File.Exists(PathOf)) return;
         Edit(p =>
         {
             if (p.Node(["terms"]) is not { Kind: YamlNodeKind.Sequence } list) return;
-            var changes = list.Items.Select((item, at) => (at, To: ListFiles.Text(item, "site")?.Trim() is { } site ? names.FirstOrDefault(n => Names.Same(n.Key, site)).Value : null)).Where(c => c.To is not null).ToList();
-            foreach (var (at, to) in changes) p.Set(["terms", at, "site"], to!);
+            foreach (var (item, at) in list.Items.Select((item, at) => (item, at)).ToList())
+            {
+                if (ListFiles.Text(item, "name")?.Trim() is not { Length: > 0 } name || ListFiles.Text(item, "url")?.Trim() is not { Length: > 0 } url) continue;
+                var site = ListFiles.Text(item, "site")?.Trim() is { Length: > 0 } named ? named : null;
+                if (siteOf(new Term(name, url, site)) is { } to && to != site) p.Set(["terms", at, "site"], to);
+            }
         });
     }
 

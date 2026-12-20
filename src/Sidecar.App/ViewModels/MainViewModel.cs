@@ -42,7 +42,7 @@ public sealed partial class MainViewModel : ObservableObject
         Lists.SettingsChanged += () => Reload(SelectedGame?.FolderName, launchAutostart: false);
         Plays = new PlaySessions(clock);
         Home = new HomeViewModel(this, Plays, clock);
-        foreach (var part in new ITellsWhatHappened[] { Lists, Reference, Home }) Notices.Follow(part);
+        foreach (var part in new ITellsWhatHappened[] { Lists, Reference, Home, Notes }) Notices.Follow(part);
         Lists.Changed += () => Notices.ChangedBy(Lists);
         Notes.Used += () => Used();
         Lists.Changed += () => Used();
@@ -265,14 +265,14 @@ public sealed partial class MainViewModel : ObservableObject
     /// <param name="line">The line it's on, to come back to.</param>
     private async Task FollowLink(string text, int line)
     {
-        if (text.StartsWith('#'))
+        Notes.Flush();
+        Lists.Reload();   // a note or card made a moment ago counts too
+        if (text.StartsWith('#') && Lists.Map.Targets.Resolve(text) is null)
         {
             if (Notes.Typed?.LineOf(text[1..]) is { } there) Notes.GoToLine(there);
             else StatusMessage = $"This note has no heading \"{text[1..].Trim()}\".";
             return;
         }
-        Notes.Flush();
-        Lists.Reload();   // a note or card made a moment ago counts too
         if (Lists.Map.Targets.Resolve(text) is { } match)
         {
             switch (match.Target.Kind)

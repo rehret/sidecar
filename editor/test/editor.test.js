@@ -187,3 +187,24 @@ test("two brackets offer what can be linked to, and a # offers headings", () => 
   assert.equal(offered("a [gr|"), null);
   assert.equal(offered("`[[gr|`"), null);
 });
+
+test("a link is known by its kind, and by the title a note was given", () => {
+  const s = EditorState.create({ doc: "[[Boss: Phase 2]] [[reference/Map old]] [[Boss: Phase 3]]", extensions: [markdown({ base: markdownLanguage }), targets] })
+    .update({ effects: setTargets.of([...linkable, { name: "Boss_ Phase 2", text: "Boss_ Phase 2", kind: "note" }]) }).state;
+  assert.deepEqual(drawnLinks(s)[0], ["Boss: Phase 2", "reference/Map old", "Boss: Phase 3?"]);
+});
+
+test("picking a name inside a link takes the place of the old one", () => {
+  const pick = (text) => {
+    const s = linked(text), at = s.selection.main.head;
+    const { from, options } = completeNoteLink(new CompletionContext(s, at, false));
+    let after;
+    options[0].apply({ state: s, dispatch: (change) => { after = s.update(change).state; } }, options[0], from, at);
+    const doc = after.doc.toString(), { head } = after.selection.main;
+    return doc.slice(0, head) + "|" + doc.slice(head);
+  };
+  assert.equal(pick("a [[Gr|"), "a [[Grit Gate]]|");
+  assert.equal(pick("[[Gr| Old]] b"), "[[Grit Gate]]| b");
+  assert.equal(pick("[[Gr| Old#History]]"), "[[Grit Gate|#History]]");
+  assert.equal(pick("[[Gr| b [[Map old]]"), "[[Grit Gate]]| b [[Map old]]");
+});

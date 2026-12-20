@@ -5,15 +5,16 @@ namespace Sidecar.Core.Tests.IO;
 public sealed class WholeFileTests
 {
     [Fact]
-    public async Task A_file_that_is_being_read_for_a_moment_is_still_written()
+    public void A_file_that_is_being_read_for_a_moment_is_still_written()
     {
         using var dir = new TempDir();
         var path = Path.Combine(dir.Path, "a.csv");
         File.WriteAllText(path, "old");
         var reading = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        var release = Task.Run(async () => { await Task.Delay(60); reading.Dispose(); });
+        var release = new Thread(() => { Thread.Sleep(60); reading.Dispose(); });   // not a task, which can start late
+        release.Start();
         WholeFile.Write(path, "new"u8.ToArray());
-        await release;
+        release.Join();
         Assert.Equal("new", File.ReadAllText(path));
         Assert.Single(Directory.GetFiles(dir.Path));
     }

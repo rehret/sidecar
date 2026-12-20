@@ -154,6 +154,30 @@ public sealed class NoteLinksTests : IDisposable
         await Notes.RenameNoteCommand.ExecuteAsync(null);
         Assert.Equal("Grit Gate", Notes.SelectedNote!.Title);
         Assert.Contains("See [[Grit Gate#People]]", Read("notes/World.md"));
+        Show("World");
+        main.Notices.Undo();   // the last change, so this and not one before it
+        Assert.Contains("See [[Gate#People]]", Read("notes/World.md"));
+        Assert.Equal(["Gate", "World"], Notes.Notes.Select(n => n.Title));
+        Assert.Equal("World", Notes.SelectedNote!.Title);
+    }
+
+    [Fact]
+    public async Task A_note_whose_name_starts_like_a_heading_opens()
+    {
+        Show("Gate");
+        dialogs.Answers.Enqueue("#1 Gate");
+        await Notes.RenameNoteCommand.ExecuteAsync(null);
+        Show("World");
+        Notes.OnLink("#1 Gate#People", 2);
+        Assert.Equal(("#1 Gate", 2), (Notes.SelectedNote!.Title, lines.Last()));
+    }
+
+    [Fact]
+    public void Of_two_cards_with_one_name_only_the_one_a_link_means_is_offered()
+    {
+        Write("reference.yaml", "items:\n  - title: Map\n    url: https://x.example/1\n  - title: Map\n    url: https://x.example/2\n");
+        main.Lists.Reload();
+        Assert.Single(main.Lists.LinkChoices(), c => c.Name == "Map");
     }
 
     [Fact]

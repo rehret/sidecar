@@ -12,11 +12,11 @@ public sealed partial class LookUps(IReadOnlyList<LookupConfig> sites, IReadOnly
 
     public bool HasAddress => sites.Count > 0;
 
-    /// <summary>The site a kept page stands in for: the one it names, else its own, else the main one. One whose site is gone is only a guess.</summary>
-    private (LookupConfig? Site, bool IsGuess) SiteOf(Term term)
+    /// <summary>The site a kept page stands in for: the one it names, else its own, else, as a guess, the main one. Null when the one it names is gone.</summary>
+    internal (LookupConfig? Site, bool IsGuess) SiteOf(Term term)
     {
-        if (term.Site is { } named && sites.FirstOrDefault(s => Names.Same(s.Name, named)) is { } own) return (own, false);
-        return sites.FirstOrDefault(s => s.IsAt(term.Url)) is { } at ? (at, term.Site is not null) : (sites.FirstOrDefault(), true);
+        if (term.Site is { } named) return sites.FirstOrDefault(s => Names.Same(s.Name, named)) is { } own ? (own, false) : (null, true);
+        return sites.FirstOrDefault(s => s.IsAt(term.Url)) is { } at ? (at, false) : (sites.FirstOrDefault(), true);
     }
 
     private Term? Kept(string name, LookupConfig? site) =>

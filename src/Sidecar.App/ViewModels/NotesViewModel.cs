@@ -13,7 +13,7 @@ namespace Sidecar.App.ViewModels;
 /// The notes panel: the game's notes, the open note, autosave, and changes other programs make.
 /// Edits save one second after typing stops, and whenever the note, the game or the window changes.
 /// </summary>
-public sealed partial class NotesViewModel : ObservableObject, IDisposable
+public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappened, IDisposable
 {
     private readonly Action<string> report;
     private readonly IRecycleBin recycleBin;
@@ -166,7 +166,12 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
             return;
         }
         var reopen = sameGame ? SelectedNote?.Path : null;
-        if (!sameGame) { back.Clear(); OnPropertyChanged(nameof(CanGoBack)); }
+        if (!sameGame)
+        {
+            back.Clear();
+            OnPropertyChanged(nameof(CanGoBack));
+            ClearNotice();
+        }
         FlushOrCopy();
         watcher?.Dispose();
         watcher = null;
@@ -296,16 +301,48 @@ public sealed partial class NotesViewModel : ObservableObject, IDisposable
     {
         if (SelectedNote is not { } note || Dialogs is null) return;
         var title = await Dialogs.AskText("Rename note", "New title:", note.Title);
-        if (title is null || title == note.Title) return;
+        if (title is null || title == note.Title || Rename(note.Path, title) is not { } path) return;
+        renamed = (path, note.Title);
+        (Notice, CanUndo) = ($"{note.Title} is called {NoteFiles.Title(path)} now", true);
+        Said?.Invoke(Notice, true);
+    }
+
+    // ---- saying what just happened ----
+
+    private (string Path, string Was)? renamed;
+    [ObservableProperty] private string? notice;
+    [ObservableProperty] private bool canUndo;
+    public event Action<string, bool>? Said;
+
+    /// <summary>Renames back, so links that were typed since follow too.</summary>
+    [RelayCommand]
+    private void Undo()
+    {
+        if (renamed is not var (path, was)) return;
+        ClearNotice();
+        Rename(path, was);
+    }
+
+    private void ClearNotice() => (renamed, CanUndo, Notice) = (null, false, null);
+
+    /// <summary>Returns the new path, or null when it didn't work. The note that's open stays open.</summary>
+    private string? Rename(string path, string title)
+    {
         try
         {
             FlushOrCopy();
-            var newPath = Links?.Invoke() is { } links ? links.RenameNote(note.Path, title) : NoteFiles.Rename(note.Path, title);
-            session?.MovedTo(newPath);
-            ReloadList(selectPath: newPath);
+            var newPath = Links?.Invoke() is { } links ? links.RenameNote(path, title) : NoteFiles.Rename(path, title);
+            var isOpen = string.Equals(SelectedNote?.Path, path, StringComparison.OrdinalIgnoreCase);
+            if (isOpen) session?.MovedTo(newPath);
+            ReloadList(selectPath: isOpen ? newPath : SelectedNote?.Path);
             TakeChanges();   // it can link to itself
+            return newPath;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report($"Couldn't rename the note: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            report($"Couldn't rename the note: {e.Message}");
+            return null;
+        }
     }
 
     [RelayCommand]

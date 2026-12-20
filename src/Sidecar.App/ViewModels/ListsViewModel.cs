@@ -265,8 +265,8 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     private SitesViewModel? sitesScreen;
     public SitesViewModel Sites => sitesScreen ??= new SitesViewModel(() => sites, SetSites, () => SampleName(Track.Lists), () => OfferedLookup, () => Dialogs);
 
-    private bool SetSites(IReadOnlyList<LookupConfig> wanted, IReadOnlyList<int?> was) =>
-        Change(() => LookupSites.Change(new GameEditor(ConfigFolderOf(game!), recycleBin), game!, sites, wanted, was)) is not { } failed || Told(failed);
+    private bool SetSites(IReadOnlyList<LookupConfig> now, IReadOnlyList<LookupConfig> wanted, IReadOnlyList<int?> was) =>
+        Change(() => LookupSites.Change(new GameEditor(ConfigFolderOf(game!), recycleBin), game!, now, wanted, was)) is not { } failed || Told(failed);
 
     /// <summary>A name in the lists that shows best how a site writes names.</summary>
     public static string SampleName(IEnumerable<GameList> lists) =>
@@ -285,7 +285,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         var first = lookups.Count == 0;
         var wanted = sites.Select((l, i) => (Site: i == there ? new LookupConfig { Name = l.Name, Url = url } : l, Was: (int?)i)).ToList();
         if (there < 0) wanted.Add((made, null));
-        if (SetSites(wanted.Select(w => w.Site).ToList(), wanted.Select(w => w.Was).ToList()))
+        if (SetSites(sites, wanted.Select(w => w.Site).ToList(), wanted.Select(w => w.Was).ToList()))
             report($"Goals and needs {(first ? "now have a link" : there < 0 ? "now also have a link" : "now have their link")} to {LookupSites.HostOf(url)}, found by name. Its name and address are under \"Look-up sites\" in the game's settings.");
     }
 
@@ -324,7 +324,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     private static string ConfigFolderOf(GameEntry game) => Path.GetDirectoryName(Path.GetDirectoryName(game.FolderPath)!)!;
 
-    [RelayCommand] private void UseLookup() { if (OfferedLookup is { } url && SetSites([.. sites, new LookupConfig { Url = url }], [.. sites.Select((_, i) => (int?)i), null])) Say("Goals and needs have a link there now, found by name", null); }
+    [RelayCommand] private void UseLookup() { if (OfferedLookup is { } url && SetSites(sites, [.. sites, new LookupConfig { Url = url }], [.. sites.Select((_, i) => (int?)i), null])) Say("Goals and needs have a link there now, found by name", null); }
 
     [RelayCommand]
     private void DeclineLookup()
@@ -406,10 +406,13 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     /// <summary>What a note can link to. A goal that's called the same as its card is there once.</summary>
     public IReadOnlyList<LinkChoice> LinkChoices() =>
-        NoteTargets.Of([], Cards, []).All.Concat(Track.Lists.SelectMany(l => l.Entries.Where(e => CardOf(e) is not { } card || !Names.Same(card.Name, e.Title)).Select(e => NoteTargets.Of(l, e))))
-            .Select(t => new LinkChoice(t.Name, Map.Targets.TextFor(t), t.Kind == NoteTargetKind.Card ? "card" : "goal", null))
-            .Concat(Map.Targets.All.Where(t => t.Kind == NoteTargetKind.Note).Select(t => new LinkChoice(t.Name, Map.Targets.TextFor(t), "note", Map.Note(t.Where)?.Headings.Select(h => h.Text).ToList())))
-            .DistinctBy(c => Names.Key(c.Text)).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        Map.Targets.All.Select(t => (Target: t, Text: Map.Targets.TextFor(t))).Where(t => Map.Targets.Resolve(t.Text)?.Target == t.Target)   // of two with one name, only the first can be meant
+            .Select(t => t.Target.Kind == NoteTargetKind.Note ? new LinkChoice(t.Target.Name, t.Text, "note", Map.Note(t.Target.Where)?.Headings.Select(h => h.Text).ToList())
+                : new LinkChoice(t.Target.Name, t.Text, t.Target.Kind == NoteTargetKind.Card ? "card" : "goal", null) { Hidden = IsCalledLikeItsCard(t.Target) })
+            .OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+    private bool IsCalledLikeItsCard(NoteTarget target) => target.Kind == NoteTargetKind.Goal
+        && Find(target.Where)?.Entries.FirstOrDefault(e => Names.Same(e.Title, target.Name)) is { } goal && CardOf(goal) is { } card && Names.Same(card.Name, target.Name);
 
     public NoteLinkEditor? NoteLinks => game is null || Playthrough is null ? null : new NoteLinkEditor(game.FolderPath, Playthrough.Folder, recycleBin);
 
@@ -417,14 +420,18 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public bool RenameGoal(GameList list, string title, string newTitle)
     {
         if (NoteLinks is not { } links || list.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) is not { } goal) return false;
-        IReadOnlyList<FileChange> done = [];
+        LinkedRename? done = null;
         Notes?.Flush();
         var worked = Do(e => done = links.Rename(NoteTargets.Of(list, goal), () =>
         {
             e.RenameEntry(list, title, newTitle);
             return newTitle.Trim();
         }));
-        if (worked) SayWithUndo($"{title} is called {newTitle.Trim()} now", done);
+        if (worked && done is { } renamed)
+        {
+            Say($"{title} is called {newTitle.Trim()} now", _ => links.Undo(renamed));
+            undoing = renamed.Done;
+        }
         Notes?.TakeChanges();
         return worked;
     }

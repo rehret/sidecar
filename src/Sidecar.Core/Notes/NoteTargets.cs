@@ -11,6 +11,7 @@ public sealed class NoteTargets
     private static readonly (string Text, NoteTargetKind Kind)[] Prefixes = [("reference/", NoteTargetKind.Card), ("goals/", NoteTargetKind.Goal)];
 
     private readonly Dictionary<(NoteTargetKind, string), NoteTarget> byName = [];
+    private readonly Dictionary<string, NoteMatch?> resolved = [];   // most links are there many times
 
     public NoteTargets(IEnumerable<NoteTarget> all)
     {
@@ -29,6 +30,12 @@ public sealed class NoteTargets
 
     /// <summary>What a link's text means, or null when there's nothing by that name.</summary>
     public NoteMatch? Resolve(string text)
+    {
+        if (!resolved.TryGetValue(text, out var match)) resolved[text] = match = Find(text);
+        return match;
+    }
+
+    private NoteMatch? Find(string text)
     {
         if (Named(text) is { } whole) return new NoteMatch(whole, null, text.Length);
         for (var at = text.LastIndexOf('#'); at > 0; at = text.LastIndexOf('#', at - 1))

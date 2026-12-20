@@ -33,24 +33,37 @@ public static class LookupSites
     /// <param name="was">For each of them, its place in <paramref name="now"/>. Null for a new one.</param>
     public static void Change(GameEditor editor, GameEntry game, IReadOnlyList<LookupConfig> now, IReadOnlyList<LookupConfig> sites, IReadOnlyList<int?> was)
     {
+        if (!(GameLibrary.LoadGame(game.FolderPath).Config?.Lookup ?? []).Select(Shown).SequenceEqual(now.Select(Shown))) throw new GameChangedException();
         var known = Usable(now);   // by the names their links have, which kept pages go by
         sites = sites.Select((s, i) => new LookupConfig { Url = s.Url.Trim(), Name = s.Name.Trim() is { Length: > 0 } given ? given : was[i] is { } at ? known[at].Name : "" }).ToList();
         if (sites.Where(s => s.Name.Length > 0).GroupBy(s => Names.Key(s.Name)).FirstOrDefault(g => g.Count() > 1) is { } twice)
             throw new ArgumentException($"Two sites are called \"{twice.First().Name}\". Give each a name of its own.");
         sites = Named(sites);
 
-        var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < sites.Count; i++)
-            if (was[i] is { } at && LookupConfig.IsUsable(known[at].Url) && known[at].Name != sites[i].Name) renamed.TryAdd(known[at].Name, sites[i].Name);
-        // A site that's gone leaves its pages behind. They mustn't count for one that has its name now.
-        foreach (var gone in known.Where((k, at) => !was.Contains(at) && sites.Any(s => Names.Same(s.Name, k.Name)) && !renamed.ContainsKey(k.Name)))
-            renamed[gone.Name] = Free(HostOf(gone.Url), name => sites.Concat(known).Any(s => Names.Same(s.Name, name)));
         // Both files change or neither does.
         GameFiles.Change(game.FolderPath, () =>
         {
             editor.SetLookups(game.FolderName, sites, now, was);
-            new TermFile(game.FolderPath).RenameSites(renamed);
+            new TermFile(game.FolderPath).SetSites(SitesOfTerms(known, sites, was));
         });
+    }
+
+    /// <summary>Which site each kept page has to name, to stay with the one it's for.</summary>
+    private static Func<Term, string?> SitesOfTerms(IReadOnlyList<LookupConfig> known, IReadOnlyList<LookupConfig> sites, IReadOnlyList<int?> was)
+    {
+        static LookUps Of(IReadOnlyList<LookupConfig> all) => new(all.Where(s => LookupConfig.IsUsable(s.Url)).ToList(), []);
+        var (before, after) = (Of(known), Of(sites));
+        return term =>
+        {
+            if (before.SiteOf(term).Site is not { } of)
+                // Its site was removed before. When that's back, so is the page.
+                return term.Site is { } gone && !sites.Any(s => Names.Same(s.Name, gone)) && sites.Where((s, i) => was[i] is null && Names.Same(HostOf(s.Url), gone)).FirstOrDefault() is { } back ? back.Name : term.Site;
+            var at = known.TakeWhile(k => !ReferenceEquals(k, of)).Count();
+            var to = was.TakeWhile(w => w != at).Count();
+            // The pages of a site that goes are put under its host, so another site with its name doesn't get them.
+            if (to == was.Count) return Free(HostOf(of.Url), name => sites.Concat(known.Where(k => !ReferenceEquals(k, of))).Any(s => Names.Same(s.Name, name)));
+            return term.Site is null && after.SiteOf(term) is (var its, false) && ReferenceEquals(its, sites[to]) ? null : sites[to].Name;
+        };
     }
 
     /// <summary>All the sites, where the ones that work have the names their links go by. One that doesn't has no links, so it has no say in that.</summary>
@@ -59,6 +72,8 @@ public static class LookupSites
         var names = new Queue<LookupConfig>(Named(sites.Where(s => LookupConfig.IsUsable(s.Url)).ToList()));
         return sites.Select(s => LookupConfig.IsUsable(s.Url) ? names.Dequeue() : s).ToList();
     }
+
+    private static (string, string) Shown(LookupConfig site) => (site.Name, site.Url);
 
     private static string Free(string name, Func<string, bool> isTaken)
     {

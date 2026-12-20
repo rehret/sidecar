@@ -28,6 +28,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     private readonly List<string> tags = [];   // the ones picked: a card has to have them all
     private string? lastGroup;
     private IReadOnlyList<FileChange>? undo;
+    private Action? undoRename;   // in place of undo: links that were typed since follow too
     private int round;
 
     public IDialogs? Dialogs { get; set; }
@@ -415,7 +416,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
             var done = change(files);
             said = orSaid?.Invoke() ?? said;
             settings = done.Concat(undoing).Any(c => Path.GetFileName(c.Path).Equals("game.yaml", StringComparison.OrdinalIgnoreCase));
-            if (said is null) ClearNotice(); else (undo, CanUndo, Notice) = (done, true, said);
+            if (said is null) ClearNotice(); else (undo, undoRename, CanUndo, Notice) = (done, null, true, said);
             worked = true;
         }
         catch (GameChangedException) { report("That changed outside Sidecar, so nothing was done. It's been read again; try again."); }
@@ -505,14 +506,14 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         undoing = done;
         Do(f =>
         {
-            f.Undo(done);
+            if (undoRename is { } back) back(); else f.Undo(done);
             return [];
         }, null);
         undoing = [];
         Lists?.Notes?.TakeChanges();
     }
 
-    private void ClearNotice() => (undo, CanUndo, Notice) = (null, false, null);
+    private void ClearNotice() => (undo, undoRename, CanUndo, Notice) = (null, null, false, null);
 
     /// <summary>Asks what to call it, then adds what was copied or picked. False when it was called off or didn't work.</summary>
     public async Task<bool> Add(IReadOnlyList<PasteChoice> choices, string? title = null, bool fromHere = true, string? highlighted = null)
@@ -607,12 +608,14 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         else
         {
             Lists.Notes?.Flush();
-            DoCards(c => Names.Clean(answer.Title) == item.Name || Lists.NoteLinks is not { } links ? c.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags)
-                : links.Rename(NoteTargets.Of(item), () =>
+            var links = Names.Clean(answer.Title) == item.Name ? null : Lists.NoteLinks;
+            LinkedRename? renamed = null;
+            if (DoCards(c => links is null ? c.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags)
+                : (renamed = links.Rename(NoteTargets.Of(item), () =>
                 {
                     c.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags);
                     return Names.Clean(answer.Title);
-                }), () => $"Changed \"{Names.Clean(answer.Title)}\"");
+                })).Done, () => $"Changed \"{Names.Clean(answer.Title)}\"") && renamed is { } known && CanUndo) undoRename = () => links!.Undo(known);
             Lists.Notes?.TakeChanges();
         }
     }

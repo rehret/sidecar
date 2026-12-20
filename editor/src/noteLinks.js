@@ -12,10 +12,14 @@ const KINDS = { note: "Note", card: "Reference", goal: "Goal" };
 
 const key = (name) => name.replace(/[\[\]|]/g, " ").trim().replace(/\s+/g, " ").toUpperCase();
 
+// Names as they're looked for: also with the kind before them, and a note by what Windows made of its title.
+const PREFIX = { note: "", card: "reference/", goal: "goals/" };
+const fileName = (name) => name.trim().replace(/[<>:"/\\|?*]/g, "_").replace(/[. ]+$/, "");
+
 /** Gives the editor what can be linked to. */
 export const setTargets = StateEffect.define();
 
-const index = (list) => ({ list, keys: new Map(list.flatMap((t) => [[key(t.text), t], [key(t.name), t]]).reverse()) });
+const index = (list) => ({ list, keys: new Map(list.flatMap((t) => [[key(t.text), t], [key(t.name), t], [key(PREFIX[t.kind] + t.name), t]]).reverse()) });
 
 export const targets = StateField.define({
   create: () => index([]),
@@ -49,10 +53,11 @@ export const noteLinkAt = (state, pos) => noteLinksIn(state, pos, pos).find((l) 
 
 /** What a link's text leads to, or null. A heading in the note itself has no target but is fine. */
 function targetOf({ keys }, text) {
-  const whole = keys.get(key(text));
+  const called = (name) => keys.get(key(name)) ?? ((t) => (t?.kind === "note" ? t : undefined))(keys.get(key(fileName(name))));
+  const whole = called(text);
   if (whole) return whole;
   for (let at = text.lastIndexOf("#"); at > 0; at = text.lastIndexOf("#", at - 1)) {
-    const named = keys.get(key(text.slice(0, at)));
+    const named = called(text.slice(0, at));
     if (named) return named;
   }
   return null;
@@ -62,8 +67,11 @@ export const isKnown = (state, text) => text.startsWith("#") || targetOf(state.f
 
 function insert(text) {
   return (view, _, from, to) => {
+    // Inside a link that's there already, the rest of the old name goes; a heading or shown text after it stays.
+    const rest = /^([^\[\]|#]*)[^\[\]]*\]\]/.exec(view.state.sliceDoc(to, view.state.doc.lineAt(to).to));
+    if (rest) to += rest[1].length;
     const closed = view.state.sliceDoc(to, to + 2) === "]]";
-    view.dispatch({ changes: { from, to, insert: closed ? text : text + "]]" }, selection: { anchor: from + text.length + 2 }, userEvent: "input.complete" });
+    view.dispatch({ changes: { from, to, insert: rest ? text : text + "]]" }, selection: { anchor: from + text.length + (closed || !rest ? 2 : 0) }, userEvent: "input.complete" });
   };
 }
 
@@ -78,7 +86,7 @@ export function completeNoteLink(context) {
     if (note?.headings?.length)
       return { from: typed.from + 2 + hash + 1, options: note.headings.map((h) => ({ label: h, detail: "Heading", apply: insert(h.replace(/[\[\]|]/g, " ").trim()) })), validFor: /^[^\[\]\n|#]*$/ };
   }
-  return { from: typed.from + 2, options: all.list.map((t) => ({ label: t.name, detail: KINDS[t.kind], apply: insert(t.text) })), validFor: /^[^\[\]\n|#]*$/ };
+  return { from: typed.from + 2, options: all.list.filter((t) => !t.hidden).map((t) => ({ label: t.name, detail: KINDS[t.kind], apply: insert(t.text) })), validFor: /^[^\[\]\n|#]*$/ };
 }
 
 /** Makes the selected text a link, or starts one and shows what it can lead to. */

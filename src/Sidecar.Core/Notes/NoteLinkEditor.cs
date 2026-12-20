@@ -13,13 +13,36 @@ public sealed class NoteLinkEditor(string game, string playthrough, IRecycleBin 
 
     private NoteTargets Targets() => NoteTargets.Of(NoteFiles.List(Folder), new ReferenceFiles(game, recycleBin).Load().Items, ListFiles.Lists(game, playthrough));
 
-    /// <summary>Makes a change that gives a card or goal another name, then writes that name in the links to it. Returns all it did, to undo together.</summary>
+    /// <summary>Makes a change that gives a card or goal another name, then writes that name in the links to it.</summary>
     /// <param name="change">Returns the new name.</param>
-    public IReadOnlyList<FileChange> Rename(NoteTarget target, Func<string> change) => GameFiles.Change(game, () =>
+    public LinkedRename Rename(NoteTarget target, Func<string> change)
     {
-        var before = Targets();
-        Follow(target, before, change());
-    }, NoteFiles.List(Folder));
+        NoteTarget? renamed = null;
+        var done = GameFiles.Change(game, () =>
+        {
+            var before = Targets();
+            renamed = Follow(target, before, change());
+        }, NoteFiles.List(Folder));
+        return new LinkedRename(done, target, renamed);
+    }
+
+    /// <summary>Gives it its old name back, also in links that were typed since.</summary>
+    public void Undo(LinkedRename rename)
+    {
+        if (rename.Now is not { } now)
+        {
+            GameFiles.Undo(game, rename.Done);
+            return;
+        }
+        Rename(now, () =>
+        {
+            // A note that was typed in since keeps that; only its links change.
+            GameFiles.Undo(game, rename.Done.Where(c => !IsNote(c.Path) || File.Exists(c.Path) && File.ReadAllBytes(c.Path).SameAs(c.After)).ToList());
+            return rename.Was.Name;
+        });
+    }
+
+    private bool IsNote(string path) => string.Equals(Path.GetDirectoryName(path), Folder, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Renames a note, with the links to it. Returns its new path.</summary>
     public string RenameNote(string path, string title)
@@ -39,10 +62,12 @@ public sealed class NoteLinkEditor(string game, string playthrough, IRecycleBin 
         return moved;
     }
 
-    private void Follow(NoteTarget target, NoteTargets before, string name)
+    /// <summary>Returns what the target is now.</summary>
+    private NoteTarget? Follow(NoteTarget target, NoteTargets before, string name)
     {
         var after = Targets();
-        var renamed = after.Get(target.Kind, name);
+        // With another one of that name, it's the one that wasn't there.
+        var renamed = after.All.Except(before.All).FirstOrDefault(t => t.Kind == target.Kind && Names.Same(t.Name, name)) ?? after.Get(target.Kind, name);
         foreach (var path in NoteFiles.List(Folder))
         {
             var (old, format) = TextFile.Read(path);
@@ -59,5 +84,6 @@ public sealed class NoteLinkEditor(string game, string playthrough, IRecycleBin 
             if (Equals(format.Encoding, Encoding.Latin1) && now.Any(c => c > 0xFF)) format = format with { Encoding = new UTF8Encoding(false) };   // Latin-1 can't hold the new name
             TextFile.Write(path, now, format);
         }
+        return renamed;
     }
 }

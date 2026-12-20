@@ -1,4 +1,7 @@
 using System.Text.RegularExpressions;
+using Markdig;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
 using Sidecar.Core.IO;
 using Sidecar.Core.Lists;
 
@@ -7,6 +10,9 @@ namespace Sidecar.Core.Notes;
 /// <summary>The links and headings in a note. What's in code isn't either.</summary>
 public sealed partial class NoteContents
 {
+    // Only which parts are code, and which lines are headings, has to come from it.
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UsePreciseSourceLocation().Build();
+
     private readonly string[] lines;
 
     private NoteContents(string path, string text)
@@ -14,27 +20,22 @@ public sealed partial class NoteContents
         Path = path;
         lines = text.Split('\n');
         var (links, headings) = (new List<NoteLink>(), new List<NoteHeading>());
-        string? fence = null;
-        var start = 0;
-        for (var i = 0; i < lines.Length; start += lines[i++].Length + 1)
-        {
-            var line = lines[i];
-            if (Fence().Match(line) is { Success: true } mark && (fence is null || mark.Groups[1].Value.StartsWith(fence) && mark.Groups[2].Value.Trim().Length == 0))
-            {
-                fence = fence is null ? mark.Groups[1].Value : null;
-                continue;
-            }
-            if (fence is not null) continue;
-            if (Heading().Match(line) is { Success: true } heading) headings.Add(new NoteHeading(heading.Groups[1].Value, i));
-            var code = Code().Matches(line);
-            foreach (Match link in Link().Matches(line))
-            {
-                if (code.Any(c => c.Index <= link.Index && c.Index + c.Length >= link.Index + link.Length)) continue;
-                var name = link.Groups[1].Value.Split('|')[0];
-                if (name.Trim().Length > 0) links.Add(new NoteLink(name.Trim(), start + link.Groups[1].Index + name.Length - name.TrimStart().Length, i));
-            }
-        }
         (Links, Headings) = (links, headings);
+        MarkdownDocument parsed;
+        try { parsed = Markdown.Parse(text, Pipeline); }
+        catch (ArgumentException) { return; }   // nested deeper than the parser goes: not a text anyone wrote
+
+        headings.AddRange(parsed.Descendants<HeadingBlock>().Where(h => h.Line < lines.Length).Select(h => new NoteHeading(h.IsSetext ? lines[h.Line].Trim() : ClosingMarks().Replace(LineMarks().Replace(lines[h.Line], ""), "").Trim(), h.Line)).Where(h => h.Text.Length > 0));
+        var code = parsed.Descendants<CodeBlock>().Select(c => c.Span).Concat(parsed.Descendants<CodeInline>().Select(c => c.Span)).OrderBy(s => s.Start).ToList();
+        var (line, start, next) = (0, 0, 0);
+        foreach (Match link in Link().Matches(text))
+        {
+            while (next < code.Count && code[next].End < link.Index) next++;
+            if (next < code.Count && code[next].Start <= link.Index) continue;
+            while (start + lines[line].Length < link.Index) start += lines[line++].Length + 1;
+            var name = link.Groups[1].Value.Split('|')[0];
+            if (name.Trim().Length > 0) links.Add(new NoteLink(name.Trim(), link.Groups[1].Index + name.Length - name.TrimStart().Length, line));
+        }
     }
 
     public string Path { get; }
@@ -51,14 +52,8 @@ public sealed partial class NoteContents
     public static NoteContents Of(string path, string text) => new(path, text);
     public static NoteContents Read(string path) => new(path, TextFile.Read(path).Text);
 
-    [GeneratedRegex(@"^ {0,3}(`{3,}|~{3,})(.*)$")]
-    private static partial Regex Fence();
-
-    [GeneratedRegex(@"^ {0,3}#{1,6}\s+(.*?)(?:\s+#+)?\s*$")]
-    private static partial Regex Heading();
-
-    [GeneratedRegex(@"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)")]
-    private static partial Regex Code();
+    [GeneratedRegex(@"\s#+\s*$")]
+    private static partial Regex ClosingMarks();
 
     [GeneratedRegex(@"^\s*(?:>\s?)*(?:[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)?(?:#{1,6}\s+)?")]
     private static partial Regex LineMarks();
