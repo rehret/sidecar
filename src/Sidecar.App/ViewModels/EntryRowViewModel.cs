@@ -134,7 +134,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
         var now = new GoalAnswer(Title, entry.Lookup ?? "");
         if (screen.Dialogs is null || await screen.Dialogs.EditGoal(now) is not { } to || to == now) return;
         if (to.Title == Title) Owner.Do(e => e.SetLookup(screen.List, Title, to.Lookup));
-        else if (Owner.RenameGoal(screen.List, Title, to.Title, to.Lookup) && screen.Entries.FirstOrDefault(e => Names.Same(e.Title, to.Title)) is { } renamed) renamed.IsOpen = IsOpen;
+        else if (Owner.RenameGoal(screen.List, Title, to.Title, to.Lookup == now.Lookup ? null : to.Lookup) && screen.Entries.FirstOrDefault(e => Names.Same(e.Title, to.Title)) is { } renamed) renamed.IsOpen = IsOpen;
     }
 
     [RelayCommand]

@@ -20,16 +20,22 @@
             <TextBlock x:Name="SourceText" Text="Where it came from" />
           </StackPanel>
         </Button>
-        <Button Classes="quiet" Classes.pinned="{Binding IsPinned}" Command="{Binding SwitchPinCommand}" IsVisible="{Binding !IsPage}" ToolTip.Tip="{Binding PinText}" AutomationProperties.Name="{Binding PinText}">
-          <Path Classes="icon" Data="{StaticResource IconPin}" />
-        </Button>
-        <Button Classes="quiet" Command="{Binding EditCommand}" IsVisible="{Binding !IsPage}" ToolTip.Tip="{Binding EditLabel}" AutomationProperties.Name="Edit card">
-          <Path Classes="icon" Data="{StaticResource IconEdit}" />
-        </Button>
+        <Panel x:Name="Tools">
+          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding !IsPage}">
+            <Button Classes="quiet" Classes.pinned="{Binding IsPinned}" Command="{Binding SwitchPinCommand}" ToolTip.Tip="{Binding PinText}" AutomationProperties.Name="{Binding PinText}">
+              <Path Classes="icon" Data="{StaticResource IconPin}" />
+            </Button>
+            <Button Classes="quiet" Command="{Binding EditCommand}" ToolTip.Tip="{Binding EditLabel}" AutomationProperties.Name="Edit card">
+              <Path Classes="icon" Data="{StaticResource IconEdit}" />
+            </Button>
+          </StackPanel>
+        </Panel>
         <Button Classes="quiet" ToolTip.Tip="More" AutomationProperties.Name="Item actions">
           <Path Classes="icon dots" Data="{StaticResource IconMore}" />
           <Button.Flyout>
             <MenuFlyout Placement="BottomEdgeAlignedRight">
+              <MenuItem Header="{Binding EditLabel}" Command="{Binding EditCommand}" />
+              <MenuItem Header="{Binding PinText}" Command="{Binding SwitchPinCommand}" />
               <MenuItem Header="{Binding NotesText}" Command="{Binding EditNotesCommand}" />
               <MenuItem Header="Include another..." Command="{Binding IncludeCommand}" />
               <MenuItem Header="Copy link" Command="{Binding CopyLinkCommand}" IsVisible="{Binding IsPage}" />

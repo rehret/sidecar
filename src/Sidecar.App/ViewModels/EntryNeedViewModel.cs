@@ -72,14 +72,14 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, ListE
     {
         var now = new NeedChange(Name, need.Amount, UsedUp, need.Part, need.Nice);
         if (screen.Dialogs is not { } dialogs || await dialogs.EditNeed(now) is not { } to || to == now) return;
-        var everywhere = true;
-        if (!need.Part && !to.Part && !Names.Same(to.Name, Name) && Owner.Everywhere.Lists.SelectMany(l => l.Entries).Count(e => e.Needs.Any(n => !n.Part && Names.Same(n.Name, Name))) is var users and > 1)
+        var (list, goal, everywhere) = (screen.List, title, true);
+        if (!now.Part && !to.Part && !Names.Same(to.Name, now.Name) && Owner.Everywhere.Lists.SelectMany(l => l.Entries).Count(e => e.Needs.Any(n => !n.Part && Names.Same(n.Name, now.Name))) is var users and > 1)
         {
-            var where = await dialogs.Choose("Rename need", $"{users} entries need \"{Name}\".", $"Rename in all {users}", "Only here");
+            var where = await dialogs.Choose("Rename need", $"{users} entries need \"{now.Name}\".", $"Rename in all {users}", "Only here");
             if (where < 0) return;
             everywhere = where == 0;
         }
-        Owner.Do(e => e.ChangeNeed(screen.List, title, Name, to, everywhere));
+        Owner.Do(e => e.ChangeNeed(list, goal, now, to, everywhere));
     }
 
     [RelayCommand]

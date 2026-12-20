@@ -30,6 +30,14 @@ public sealed class MoreButton : Button
         Content = dots;
     }
 
+    /// <summary>Where it shows, what it shares its place with doesn't.</summary>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != OpacityProperty || Parent is not Panel place) return;
+        foreach (var other in place.Children.Where(c => c.Classes.Contains("under"))) other.Classes.Set("covered", Opacity > 0);
+    }
+
     protected override void OnClick()
     {
         foreach (var at in this.GetVisualAncestors().OfType<Control>())

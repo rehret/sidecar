@@ -11,14 +11,19 @@ namespace Sidecar.App.Views;
 /// <summary>One opened reference item.</summary>
 public partial class ReferenceItemView : UserControl
 {
-    private const double RoomForAll = 640;
+    private const double RoomForAll = 640, RoomForTools = 500;
 
     private TableViewModel? table;
 
     public ReferenceItemView()
     {
         InitializeComponent();
-        SizeChanged += (_, _) => GroupList.IsVisible = SourceText.IsVisible = Bounds.Width >= RoomForAll;   // the title comes first
+        SizeChanged += (_, _) =>
+        {
+            // The title comes first. What goes is in the menu or the edit form too.
+            GroupList.IsVisible = TagList.IsVisible = SourceText.IsVisible = Bounds.Width >= RoomForAll;
+            Tools.IsVisible = Bounds.Width >= RoomForTools;
+        };
         Reading.LinkOpened += url => Item?.OpenLink(url);
         TableRows.AddHandler(KeyDownEvent, OnCellKey, RoutingStrategies.Tunnel);   // before the text box takes Enter and the list the arrows
         Typing.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty && Typing.IsVisible) Dispatcher.UIThread.Post(() => Typing.Focus()); };

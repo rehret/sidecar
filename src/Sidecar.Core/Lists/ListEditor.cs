@@ -451,24 +451,23 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         else if (!others) MoveHave(users, shared, own);
     });
 
-    /// <summary>Changes all of a need that's different, or nothing when part of it can't be.</summary>
+    /// <summary>Makes every change between two versions of a need, or none when one of them can't be made.</summary>
+    /// <param name="was">What it was when the change was asked for. What's the same in both is left as the file has it now.</param>
     /// <param name="everywhere">A new name is for every entry that needs it, not only this one.</param>
-    public void ChangeNeed(GameList list, string title, string need, NeedChange to, bool everywhere) => Whole(() =>
+    public void ChangeNeed(GameList list, string title, NeedChange was, NeedChange to, bool everywhere) => Whole(() =>
     {
-        var now = NeedOf(list, title, need);
-        var (name, usedUp) = (need, now.Part ? now.UsedUp == true : KindOf(need) == true);
-        RequireAmount(to.Amount);
+        var name = was.Name;
         // While it's a part, a new name is this entry's alone.
-        if (to.Part) SetPart(list, title, name, true);
-        if (to.Name.Trim() != now.Name)
+        if (to.Part && !was.Part) SetPart(list, title, name, true);
+        if (to.Name.Trim() != name)
         {
-            if (now.Part || to.Part || !everywhere) RenameNeedHere(list, title, name, to.Name); else RenameNeed(name, to.Name);
+            if (!everywhere || NeedOf(list, title, name).Part) RenameNeedHere(list, title, name, to.Name); else RenameNeed(name, to.Name);
             name = to.Name.Trim();
         }
-        if (!to.Part) SetPart(list, title, name, false);
-        if (to.Amount != now.Amount) SetAmount(list, title, name, to.Amount);
-        if (to.Nice != now.Nice) SetNice(list, title, name, to.Nice);
-        if (to.UsedUp != usedUp) SetUsedUp(list, title, name, to.UsedUp);
+        if (!to.Part && was.Part) SetPart(list, title, name, false);
+        if (to.Amount != was.Amount) SetAmount(list, title, name, to.Amount);
+        if (to.Nice != was.Nice) SetNice(list, title, name, to.Nice);
+        if (to.UsedUp != was.UsedUp) SetUsedUp(list, title, name, to.UsedUp);
     });
 
     /// <summary>Moves a need, with its links, to another entry of the same list.</summary>

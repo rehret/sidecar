@@ -208,6 +208,34 @@ public sealed partial class GoalsViewModelTests : IDisposable
         return Row("Quest").Needs.Concat(Row("Quest").NiceNeeds).Single().EditCommand.ExecuteAsync(null);
     }
 
+    private const string Theirs = "name: Theirs\nentries:\n  - title: Z\n    needs:\n      - name: Key\n        usedUp: true\n";
+
+    [Fact]
+    public async Task Only_what_was_changed_in_the_form_is_written()
+    {
+        // Another playthrough's own list says otherwise about the same name, and isn't what's on screen.
+        Write("playthroughs/main/progress.yaml", "have: []\n");
+        Write("playthroughs/second/lists/theirs.yaml", Theirs);
+        Open();
+        dialogs.Answers.Enqueue((Func<NeedChange, NeedChange>)(n => n with { Amount = 3 }));
+        await Row("Trial").Needs.Single().EditCommand.ExecuteAsync(null);
+        Assert.False(dialogs.Need!.UsedUp);
+        Assert.Equal(Theirs, Read("playthroughs/second/lists/theirs.yaml"));
+
+        // The file changes while the form is open.
+        dialogs.Answers.Enqueue((Func<NeedChange, NeedChange>)(n =>
+        {
+            Write("lists/goals.yaml", Read("lists/goals.yaml").Replace("amount: 3", "amount: 7"));
+            return n with { Nice = true };
+        }));
+        await Row("Trial").Needs.Single().EditCommand.ExecuteAsync(null);
+        Assert.Contains("amount: 7", Read("lists/goals.yaml"));
+
+        dialogs.Answers.Enqueue((Func<NeedChange, NeedChange>)(n => n with { UsedUp = true }));
+        await Row("Trial").NiceNeeds.Single().EditCommand.ExecuteAsync(null);
+        Assert.Contains("gets used up", Row("Trial").NiceNeeds.Single().Detail);
+    }
+
     [Fact]
     public async Task A_goal_s_title_and_look_up_name_change_together()
     {

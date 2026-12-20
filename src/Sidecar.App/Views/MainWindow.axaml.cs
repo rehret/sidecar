@@ -281,7 +281,7 @@ public partial class MainWindow : Window
 
     private void OnPageKey(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || ViewModel.ShowsPage || ViewModel.SelectedPage is null) return;
+        if (e.Key != Key.Enter || PageListBox.IsOnButton(e) || ViewModel.ShowsPage || ViewModel.SelectedPage is null) return;
         ViewModel.ShowPage();
         e.Handled = true;
     }

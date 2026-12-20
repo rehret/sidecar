@@ -221,7 +221,7 @@
   <!-- The same for buttons on anything else that has actions. One whose menu is open stays -->
   <Style Selector="Button.more"><Setter Property="Opacity" Value="0" /></Style>
   <Style Selector=":is(Control).acts:pointerover Button.more, ListBoxItem:pointerover Button.more, Button.more:focus-visible, Button.more.open"><Setter Property="Opacity" Value="1" /></Style>
-  <Style Selector=":is(Control).acts:pointerover :is(Control).under"><Setter Property="Opacity" Value="0" /></Style>
+  <Style Selector=":is(Control).under.covered"><Setter Property="Opacity" Value="0" /></Style>
 
   <!-- Top bars double as the title bar: dragging one moves the window, except on its controls -->
   <Style Selector="Window.framed"><Setter Property="Padding" Value="{Binding $self.OffScreenMargin}" /></Style>

@@ -313,25 +313,31 @@ public sealed class GoalTests : IDisposable
     [Fact]
     public void A_need_changes_all_at_once_or_not_at_all()
     {
+        var second = Editor().CreatePlaythrough("Second", copyOwn: false);
         Editor().AddNeed(List, "Scout", "Engine", null, false);
         Editor().AddNeed(List, "Fleet", "Engine", null, false);
-        Editor().SetHave(Part("Scout", "Engine"), 0);
+        foreach (var user in new[] { "main", second }) Editor(user).SetHave("Engine", 1);
         Need Of(string goal, string name) => Entry(Track(), goal).Needs.Single(n => n.Name == name);
+        void Change(string goal, NeedChange was, NeedChange to) => Editor().ChangeNeed(List, goal, was, to, everywhere: true);
+        NeedChange engine = new("Engine", null, false, false, false), motor = new("Motor", 3, true, true, true), drive = new("Drive", null, false, false, false);
 
         // For this goal alone, the others keep theirs.
-        Editor().ChangeNeed(List, "Scout", "Engine", new("Motor", 3, true, true, true), everywhere: true);
+        Change("Scout", engine, motor);
         Assert.True(Of("Scout", "Motor") is { Amount: 3, UsedUp: true, Part: true, Nice: true });
         Assert.True(Of("Fleet", "Engine") is { Amount: null, UsedUp: false, Part: false, Nice: false });
-        // A part that gets another name and is shared from then on takes no other goal's part along.
-        Editor().ChangeNeed(List, "Scout", "Motor", new("Drive", null, false, false, false), everywhere: true);
+        // What's had of a part goes along when it gets another name and is shared from then on.
+        foreach (var user in new[] { "main", second }) Editor(user).SetHave(Part("Scout", "Motor"), 2);
+        Change("Scout", motor, drive);
         Assert.True(Of("Scout", "Drive") is { Amount: null, UsedUp: false, Part: false, Nice: false });
-        Editor().ChangeNeed(List, "Fleet", "Engine", new("Core", 2, true, false, false), everywhere: true);
+        Assert.Equal((2, 2), (Track().Have("Drive"), Track(second).Have("Drive")));
+        Change("Fleet", engine, new("Core", 2, true, false, false));
         Assert.True(Of("Fleet", "Core") is { Amount: 2, UsedUp: true });
 
-        var before = Read("lists/ships.yaml");
-        Assert.Throws<ArgumentException>(() => Editor().ChangeNeed(List, "Scout", "Drive", new("Core", 5, false, false, true), everywhere: true));   // taken
-        Assert.Throws<ArgumentException>(() => Editor().ChangeNeed(List, "Scout", "Drive", new("Other", 0, false, false, true), everywhere: true));
-        Assert.Equal(before, Read("lists/ships.yaml"));
+        // It's made a part, and only then turns out to have a name that's taken.
+        string[] files = ["lists/ships.yaml", "playthroughs/main/progress.yaml", $"playthroughs/{second}/progress.yaml"];
+        var before = files.Select(Read).ToList();
+        Assert.Throws<ArgumentException>(() => Change("Scout", drive, drive with { Name = "Pilot", Part = true }));
+        Assert.Equal(before, files.Select(Read));
     }
 
     [Fact]
