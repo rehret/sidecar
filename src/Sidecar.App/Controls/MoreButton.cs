@@ -18,7 +18,7 @@ public sealed class MoreButton : Button
     {
         Classes.AddRange(["quiet", "small", "more"]);
         Focusable = true;
-        ToolTip.SetTip(this, "More");
+        ToolTip.SetTip(this, "More, also by right-clicking it");
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)

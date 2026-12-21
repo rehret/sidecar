@@ -215,7 +215,7 @@
           </StackPanel>
           <Panel>
             <TextBlock Classes="hint" Text="{Binding SelectedPage.Address}" IsVisible="{Binding ShowsPageBar}"
-                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0" Background="Transparent" ContextRequested="OnAddressMenu" />
+                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0" Background="Transparent" ContextRequested="OnAddressMenu" ToolTip.Tip="Right-click to copy the link" />
             <TextBlock Classes="heading" Text="{Binding Lists.OpenList.Name}" IsVisible="{Binding Lists.IsListOpen}"
                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0" />
           </Panel>

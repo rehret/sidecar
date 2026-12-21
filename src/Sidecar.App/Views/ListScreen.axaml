@@ -111,10 +111,13 @@
                  TextWrapping="Wrap"
                  Text="Nothing here yet. Add something you want to reach or do. What it takes, such as keys or materials, goes inside it. You can also open a page and use &quot;Add to list&quot; in its bar." />
 
-      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4" Margin="0,-4" IsVisible="{Binding HasSeveral}">
-        <Button Classes="quiet" Content="Expand all" Command="{Binding ExpandAllCommand}" />
-        <Button Classes="quiet" Content="Collapse all" Command="{Binding CollapseAllCommand}" />
-      </StackPanel>
+      <DockPanel Margin="0,-4" IsVisible="{Binding HasSeveral}">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+          <Button Classes="quiet" Content="Expand all" Command="{Binding ExpandAllCommand}" />
+          <Button Classes="quiet" Content="Collapse all" Command="{Binding CollapseAllCommand}" />
+        </StackPanel>
+        <TextBlock Classes="hint" Margin="2,0" VerticalAlignment="Center" Text="Drag an entry to move it. Right-click one, or use its dots, for more." />
+      </DockPanel>
       <ItemsControl ItemsSource="{Binding Entries}" ItemTemplate="{StaticResource Entry}" IsVisible="{Binding HasNoSections}" c:DragToReorder.Command="{Binding ReorderEntriesCommand}" />
       <StackPanel IsVisible="{Binding HasSections}">
         <TextBlock Classes="heading" Text="{Binding WorkingHeading}" Margin="2,8,0,8" />
