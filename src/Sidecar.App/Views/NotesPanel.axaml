@@ -60,7 +60,7 @@
       </DockPanel>
     </Border>
     <StackPanel DockPanel.Dock="Top" IsVisible="{Binding ShowEmptyHint}" Margin="24,64" Spacing="12">
-      <TextBlock Classes="hint" HorizontalAlignment="Center" Text="No notes for this game yet." />
+      <TextBlock Classes="hint" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Text="No notes for this game yet. Notes are for anything longer: plans, builds, what someone told you. Write [[ to link one note to another." />
       <Button HorizontalAlignment="Center" Content="New note" Command="{Binding NewNoteCommand}" />
     </StackPanel>
     <Border DockPanel.Dock="Bottom" IsVisible="{Binding HasMentions}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}" Padding="6,4">

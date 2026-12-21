@@ -149,7 +149,9 @@ public partial class MainWindow : Window
         Tracker.HeaderRoom = WindowButtonsWidth;
         NotesPart.HeaderRoom = tracker ? 6 : WindowButtonsWidth;
         Label(SidebarToggle, layout.SidebarOpen ? "Hide sidebar" : "Show sidebar");
-        Label(NotesToggle, SideOpen ? "Hide the right side" : "Show the right side");
+        var side = tracker ? "notes and what's still needed" : "notes";
+        Label(NotesToggle, SideOpen ? $"Hide {side}" : $"Show {side}");
+        NotesToggleText.Text = tracker ? "Notes and needs" : "Notes";
     }
 
     private static void Label(Button button, string text)

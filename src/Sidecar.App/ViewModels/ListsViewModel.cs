@@ -192,7 +192,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         MarkOpen();
         Form?.Offer(OpenChoices());
 
-        var choices = Names.InOrder(open, o => o.Entry.Title).Select(o => new FocusChoice(new EntryId(o.List.File, o.Entry.Title), "Only: " + o.Entry.Title, NameIfSeveral(o.List))).Prepend(new FocusChoice(null, "Everything")).ToList();
+        var choices = Names.InOrder(open, o => o.Entry.Title).Select(o => new FocusChoice(new EntryId(o.List.File, o.Entry.Title), "Only: " + o.Entry.Title, NameIfSeveral(o.List))).Prepend(new FocusChoice(null, Track.Lists.Count > 1 ? "From every list" : "Everything")).ToList();   // an empty list shows needs that aren't its own
         loading = true;
         try
         {

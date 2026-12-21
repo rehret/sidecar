@@ -11,7 +11,7 @@ public sealed partial class ListItemViewModel(ListsViewModel owner, GameList lis
     public string Name => List.Name;
     public bool HasProblems => List.Problems.Count > 0;
     [ObservableProperty] private int openCount;
-    public string CountText => owner.Track.HasSections(List) ? $"{OpenCount} working on" : $"{OpenCount} open";
+    public string CountText => List.Entries.Count == 0 ? "empty" : OpenCount == 0 ? "all done" : owner.Track.HasSections(List) ? $"{OpenCount} working on" : $"{OpenCount} open";
     [ObservableProperty] private bool isOpen;
 
     public void Update(GameList list, int open)

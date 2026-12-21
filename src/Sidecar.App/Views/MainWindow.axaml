@@ -71,6 +71,7 @@
               </Button>
               <TextBlock Text="Pages" />
             </DockPanel>
+            <TextBlock Classes="hint" FontSize="12" Margin="10,0,10,6" TextWrapping="Wrap" IsVisible="{Binding !HasPages}" Text="Websites for this game, such as a wiki or a map, open right here." />
             <c:PageListBox x:Name="PageList" c:DragToReorder.Command="{Binding ReorderPagesCommand}" Classes.behind="{Binding !ShowsPage}" Tapped="OnPageTapped" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}"
                      ContextRequested="OnPageMenu" AutomationProperties.Name="Pages">
               <c:PageListBox.ItemTemplate>
@@ -97,6 +98,7 @@
               </Button>
               <TextBlock Text="Lists" />
             </DockPanel>
+            <TextBlock Classes="hint" FontSize="12" Margin="10,0,10,6" TextWrapping="Wrap" IsVisible="{Binding !Lists.Lists.Count}" Text="What you're working toward, and what each thing takes." />
             <ItemsControl ItemsSource="{Binding Lists.Lists}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ListItemViewModel">
@@ -120,6 +122,7 @@
               </Button>
               <TextBlock Text="Apps" />
             </DockPanel>
+            <TextBlock Classes="hint" FontSize="12" Margin="10,0,10,6" TextWrapping="Wrap" IsVisible="{Binding !HasApps}" Text="Programs to start with the game, such as voice chat." />
             <ItemsControl ItemsSource="{Binding Apps}" c:DragToReorder.Command="{Binding ReorderAppsCommand}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:AppButtonViewModel">
@@ -162,7 +165,7 @@
           <TextBlock x:Name="GameTitle" DockPanel.Dock="Left" Classes="heading" Text="{Binding SelectedGame.DisplayName}" VerticalAlignment="Center"
                      Margin="6,0,10,0" MaxWidth="220" TextTrimming="CharacterEllipsis" />
           <Button x:Name="NotesToggle" DockPanel.Dock="Right" Classes="quiet" Click="OnNotesToggle" IsVisible="{Binding Notes.HasGame}">
-            <Path Classes="icon" Data="{StaticResource IconNotes}" />
+            <StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="icon" Data="{StaticResource IconNotes}" /><TextBlock x:Name="NotesToggleText" Text="Notes" /></StackPanel>
           </Button>
           <Button DockPanel.Dock="Right" Classes="quiet" IsVisible="{Binding Lists.IsListOpen}" ToolTip.Tip="Change this list" AutomationProperties.Name="List actions">
             <Path Classes="icon dots" Data="{StaticResource IconMore}" />
