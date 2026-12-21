@@ -246,7 +246,7 @@ public sealed class ListsViewModelTests : IDisposable
         Open();
         Lists.ShowList("builds");
         var screen = Lists.OpenList!;
-        screen.ReorderEntriesCommand.Execute(new Reorder(screen.Entries[0], 0, 1));
+        screen.ReorderWorkingCommand.Execute(new Reorder(screen.Working[0], 0, 1));
         Assert.Equal(["Boss", "Long"], screen.Entries.Select(e => e.Title));
         var boss = screen.Entries[0];
         boss.ReorderNeedsCommand.Execute(new Reorder(boss.Needs[1], 1, 0));

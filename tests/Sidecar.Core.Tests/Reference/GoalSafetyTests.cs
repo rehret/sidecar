@@ -48,17 +48,6 @@ public sealed class GoalSafetyTests : IDisposable
     }
 
     [Fact]
-    public void Grouping_the_only_started_goal_keeps_the_rest_in_Later()
-    {
-        Write("lists/a.yaml", "entries:\n  - title: One\n  - title: Two\n  - title: Three\n");
-        Cards.Start("a", "One");
-        Editor.Group(List, ["One"], "Goal");
-        Assert.Equal("Goal:Working Two:Later Three:Later", Places);
-        Editor.Group(List, ["Two"], "Other");
-        Assert.Equal("Goal:Working Other:Later Three:Later", Places);
-    }
-
-    [Fact]
     public void A_goal_is_ready_once_what_it_includes_is_finished()
     {
         Write("lists/a.yaml", "entries:\n  - title: Big\n    includes: [Small]\n    needs: [Aim]\n  - title: Small\n    needs: [Core]\n  - title: Pair\n    includes: [Small]\n  - title: Plain\n");
@@ -113,16 +102,6 @@ public sealed class GoalSafetyTests : IDisposable
     {
         Write("lists/a.yaml", "entries:\n  - title: One\n    includes: [Two]\n  - title: Two\n    includes: [One]\n  - title: Three\n    includes: [One]\n");
         Assert.Equal([true, true, false], List.Entries.Select(Track.CanFinish));
-    }
-
-    [Fact]
-    public void Forgetting_a_leftover_keeps_the_sections()
-    {
-        Write("lists/a.yaml", "entries:\n  - title: One\n  - title: Two\n");
-        Write("playthroughs/main/progress.yaml", "entries:\n  - list: a\n    title: Gone\n    working: true\n");
-        Editor.Forget(ListFiles.LoadProgress(Game, "main").Entries.Single());
-        Assert.Equal("One:Later Two:Later", Places);
-        Assert.DoesNotContain("Gone", Read("playthroughs/main/progress.yaml"));
     }
 
     [Fact]

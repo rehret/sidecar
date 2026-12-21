@@ -500,23 +500,15 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public void Start(GameList list, string title)
     {
         Started? started = null;
-        DoWithCards(c => (started = c.Start(list.File, title)).Changes, () => Told(title, started!));
+        DoWithCards(c => (started = c.Start(list.File, title)).Changes, () => WorkingOn(title));
     }
 
-    /// <summary>What starting a goal did. The first time in a list, that's more than it seems.</summary>
-    public static string Told(string title, Started started) => $"Working on {title}" + (started.Along > 0 ? $", and on {started.Along} more you'd begun" : "")
-        + (started.Later == 0 ? "" : started.Later == 1 ? ". The other one is in Later" : $". The other {started.Later} are in Later");
+    public static string WorkingOn(string title) => $"Working on {title}";
 
     public void PutInLater(GameList list, string title)
     {
         IReadOnlyList<FileChange> done = [];
         if (Do(e => done = GameFiles.Change(game!.FolderPath, () => e.PutInLater(list, title)))) SayWithUndo($"{title} is for later now", done);
-    }
-
-    public void ShowEverything(GameList list)
-    {
-        IReadOnlyList<FileChange> done = [];
-        if (Do(e => done = GameFiles.Change(game!.FolderPath, () => e.ShowEverything(list)))) SayWithUndo($"Everything in {list.Name} is open again", done);
     }
 
     // ---- one including another ----

@@ -173,12 +173,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
             p.Remove(["entries", Entry(p, title)]);
             EveryInclude(p, title, null);
         });
-        foreach (var user in users)
-        {
-            var had = new Tracker([list], ListFiles.LoadProgress(game, user)).HasSections(list);
-            ForgetEntry(user, list.File, title);
-            if (had) KeepSections(user, list, title);
-        }
+        foreach (var user in users) ForgetEntry(user, list.File, title);
     });
 
     /// <summary>Moves an entry to the end of another list, as it's written, with where it stands in every playthrough.</summary>
@@ -203,10 +198,8 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         foreach (var user in users)
         {
             var progress = ListFiles.LoadProgress(game, user);
-            var (from, into) = (new Tracker([list], progress), new Tracker([to], progress));
-            // Open where nothing is in Later, it stays open where the rest can be.
-            var wasOpen = !from.HasSections(list) && !from.IsFinished(list, entry) && into.HasSections(to);
-            if ((from.ProgressOf(list, entry) ?? (wasOpen ? new EntryProgress(list.File, entry.Title, null, false) : null)) is { } was)
+            var from = new Tracker([list], progress);
+            if (from.ProgressOf(list, entry) is { } was)
             {
                 var finished = from.IsFinished(list, entry);
                 PutState(user, was with
@@ -214,24 +207,12 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
                     List = to.File, Title = entry.Title,
                     Done = finished && to.Stages.Count == 0,
                     Stage = to.Stages.Count == 0 ? null : finished ? to.Stages[^1] : was.Stage is { } stage && to.Stages.SkipLast(1).Any(s => Names.Same(s, stage)) ? stage : null,
-                    // Said in a list where nothing was started, it would put everything else there in Later.
-                    Working = wasOpen ? true : into.HasSections(to) ? was.Working : null,
                 });
             }
             foreach (var part in PartsOf(progress, list.File, title)) SetHave(user, part with { List = to.File }, progress.Of(part), progress.DateOf(part));
             ForgetEntry(user, list.File, title);
-            if (from.HasSections(list)) KeepSections(user, list, title);
         }
     });
-
-    /// <summary>After the last thing that said a list has sections was forgotten, has another entry say it: the rest stay in Later.</summary>
-    /// <param name="gone">An entry that isn't in the list anymore.</param>
-    private void KeepSections(string user, GameList list, string gone)
-    {
-        var track = new Tracker([list], ListFiles.LoadProgress(game, user));
-        if (!track.HasSections(list) && list.Entries.FirstOrDefault(e => !Names.Same(e.Title, gone)) is { } other)
-            PutState(user, (track.ProgressOf(list, other) ?? new EntryProgress(list.File, other.Title, null, false)) with { Working = false });
-    }
 
     /// <summary>Connects an entry to a card, or with null takes the connection away.</summary>
     public void SetCard(GameList list, string title, string? card) => SetOrRemove(list, title, "card", card);
@@ -627,12 +608,9 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         foreach (var user in users)
         {
             var track = new Tracker([now], ListFiles.LoadProgress(game, user));
-            // The goal is worked on if any of them was. Either way it says so, which keeps the rest in Later.
-            if (track.HasSections(now))
-            {
-                var state = track.State.Entries.LastOrDefault(e => Matches(e, now.File, goal)) ?? new EntryProgress(now.File, goal, null, false);
-                PutState(user, state with { Working = state.Working == true || moving.Any(e => track.PlaceOf(now, e) == GoalPlace.Working) });
-            }
+            // The goal is worked on if any of them was.
+            if (moving.Any(e => track.PlaceOf(now, e) == GoalPlace.Working) && track.State.Entries.LastOrDefault(e => Matches(e, now.File, goal)) is { Working: false } state)
+                PutState(user, state with { Working = null });
             foreach (var entry in moving) ForgetEntry(user, list.File, entry.Title);
         }
         return new Grouped(goal, paths.Select((path, i) => (path, before[i], File.ReadAllBytes(path))).ToList());
@@ -736,8 +714,6 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         PutState(playthrough, (before ?? new EntryProgress(list.File, title, null, false)) with
         {
             Stage = stage, Done = done, Date = same ? before!.Date : Today, Spent = finished && before is not null ? before.Spent : [],
-            // In a list with sections, a stage by itself doesn't start a goal, and says so.
-            Working = before?.Working ?? (stage is not null && new Tracker([list], progress).HasSections(list) ? false : null),
         });
     }
 
@@ -840,32 +816,19 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
 
     // ---- working on, later ----
 
-    /// <summary>
-    /// Starts entries. The first time in a list, the ones with a stage recorded were being worked on already, so they
-    /// start too; from then on, anything that wasn't started is for later.
-    /// </summary>
+    /// <summary>Takes entries out of Later.</summary>
     public Started Start(IReadOnlyList<(GameList List, string Title)> goals)
     {
         var track = Read();
-        int along = 0, later = 0;
         var changes = GameFiles.Change(game, () => EditProgress(playthrough, p =>
         {
-            foreach (var group in goals.GroupBy(g => g.List.Path, StringComparer.OrdinalIgnoreCase))
+            foreach (var (list, title) in goals)
             {
-                var wanted = group.Select(g => EntryIn(track, g.List, g.Title)).ToList();
-                var list = wanted[0].List;
-                foreach (var entry in list.Entries)
-                {
-                    var asked = wanted.Any(w => ReferenceEquals(w.Entry, entry));
-                    if (!asked && (track.HasSections(list) || track.IsFinished(list, entry))) continue;
-                    var state = track.ProgressOf(list, entry) ?? new EntryProgress(list.File, entry.Title, null, false);
-                    if (asked || state.Stage is not null) PutState(p, state with { Working = true });
-                    if (asked) continue;
-                    if (state.Stage is not null) along++; else later++;
-                }
+                var (current, entry) = EntryIn(track, list, title);
+                if (track.ProgressOf(current, entry) is { Working: not null } state) PutState(p, state with { Working = null });
             }
         }));
-        return new Started(along, later, changes);
+        return new Started(changes);
     }
 
     /// <summary>Puts an entry in Later.</summary>
@@ -874,13 +837,6 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         var track = Read();
         var (current, entry) = EntryIn(track, list, title);
         PutState(playthrough, (track.ProgressOf(current, entry) ?? new EntryProgress(current.File, entry.Title, null, false)) with { Working = false });
-    }
-
-    /// <summary>Drops the sections: everything unfinished in the list is open again.</summary>
-    public void ShowEverything(GameList list)
-    {
-        var states = ListFiles.LoadProgress(game, playthrough).Entries.Where(e => e.Working is not null && string.Equals(e.List, list.File, StringComparison.OrdinalIgnoreCase)).ToList();
-        EditProgress(playthrough, p => { foreach (var state in states) PutState(p, state with { Working = null }); });
     }
 
     /// <summary>Gives progress that matched no entry to one that's in the list, with the parts it had.</summary>
@@ -899,11 +855,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     public void ReattachHave(NeedRef have, NeedRef need) => MoveHave([playthrough], have, need);
 
     /// <summary>Drops progress that matches no entry.</summary>
-    public void Forget(EntryProgress leftover) => Whole(() =>
-    {
-        ForgetEntry(playthrough, leftover.List, leftover.Title);
-        if (leftover.Working is not null && ListFiles.Lists(game, playthrough).FirstOrDefault(l => string.Equals(l.File, leftover.List, StringComparison.OrdinalIgnoreCase)) is { } list) KeepSections(playthrough, list, leftover.Title);
-    });
+    public void Forget(EntryProgress leftover) => ForgetEntry(playthrough, leftover.List, leftover.Title);
 
     private void ForgetEntry(string user, string list, string title)
     {

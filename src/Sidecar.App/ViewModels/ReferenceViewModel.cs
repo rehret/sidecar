@@ -468,7 +468,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         if (await Dialogs.StartGoal(form) is not { } answer || game?.FolderPath != of.FolderPath) return;
         CardStart? done = null;
         var lookup = string.IsNullOrWhiteSpace(answer.Lookup) || Names.Same(answer.Lookup, answer.Title) ? null : answer.Lookup.Trim();
-        DoCards(c => (done = c.Start(item, answer.Title, lookup, answer.ListFile, answer.NewList)).Changes, () => ListsViewModel.Told(done!.Title, done.Started));
+        DoCards(c => (done = c.Start(item, answer.Title, lookup, answer.ListFile, answer.NewList)).Changes, () => ListsViewModel.WorkingOn(done!.Title));
     }
 
     public async Task EditNotes(ReferenceItem item)

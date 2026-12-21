@@ -55,7 +55,7 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
         var needs = track.Total(node);
         var wanted = track.OwnNeeds(goal).Count(n => n.Nice && !track.IsMet(node.List!, goal, n));
         IsFinished = place == GoalPlace.Finished;
-        CanStart = place is GoalPlace.Later or GoalPlace.Open;
+        CanStart = place == GoalPlace.Later;
         Share = IsFinished ? 1 : track.Share(goal) ?? 0;
         string?[] parts = IsFinished ? ["Finished", wanted > 0 ? $"still wants {wanted}" : null]
             : [place == GoalPlace.Later ? "Later" : includes is null ? "Working on it" : null, includes, needs.Count > 0 ? $"{needs.Count(n => n.Met)} of {needs.Count}" : null];

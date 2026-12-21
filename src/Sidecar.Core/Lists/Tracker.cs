@@ -5,7 +5,6 @@ public sealed class Tracker
 {
     private readonly Dictionary<EntryId, EntryProgress> progress = [];
     private readonly HashSet<string> usedUp = [];
-    private readonly HashSet<string> sectioned = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, IReadOnlyList<string>> cards;
     private readonly Dictionary<string, (GameList List, ListEntry Entry)> goalOf = new(StringComparer.OrdinalIgnoreCase);
 
@@ -15,11 +14,7 @@ public sealed class Tracker
         Lists = lists;
         State = state;
         this.cards = new(cards ?? new Dictionary<string, IReadOnlyList<string>>(), StringComparer.OrdinalIgnoreCase);
-        foreach (var p in state.Entries)
-        {
-            progress[new EntryId(p.List, p.Title)] = p;
-            if (p.Working is not null) sectioned.Add(p.List);
-        }
+        foreach (var p in state.Entries) progress[new EntryId(p.List, p.Title)] = p;
         foreach (var list in lists)
             foreach (var entry in list.Entries)
             {
@@ -70,12 +65,9 @@ public sealed class Tracker
 
     // ---- what's being worked on ----
 
-    /// <summary>Whether one of the list's goals was ever started. Until then everything in it is open.</summary>
-    public bool HasSections(GameList list) => sectioned.Contains(list.File);
-
+    /// <summary>Unfinished goals are worked on unless they were put in Later.</summary>
     public GoalPlace PlaceOf(GameList list, ListEntry entry) =>
-        IsFinished(list, entry) ? GoalPlace.Finished : !HasSections(list) ? GoalPlace.Open
-        : ProgressOf(list, entry)?.Working == true ? GoalPlace.Working : GoalPlace.Later;
+        IsFinished(list, entry) ? GoalPlace.Finished : ProgressOf(list, entry)?.Working == false ? GoalPlace.Later : GoalPlace.Working;
 
     /// <summary>What counts now: every unfinished goal, less the ones for later.</summary>
     public IEnumerable<(GameList List, ListEntry Entry)> Active() => Unfinished().Where(u => PlaceOf(u.List, u.Entry) != GoalPlace.Later);

@@ -36,7 +36,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     public bool HasFound => Found.Count > 0;
 
     public GoalPlace Place => Owner.Track.PlaceOf(screen.List, entry);
-    public bool CanStart => Place is GoalPlace.Open or GoalPlace.Later;
+    public bool CanStart => Place == GoalPlace.Later;
     public bool IsLater => Place == GoalPlace.Later;
     public bool IsWorking => Place == GoalPlace.Working;
     public bool HasCard => Owner.CardOf(entry) is not null;

@@ -26,19 +26,16 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GameList l
 
     public ObservableCollection<EntryRowViewModel> Entries { get; } = [];
 
-    // The same rows under headings, once one of the goals was started.
+    // The same rows under their headings.
     public ObservableCollection<EntryRowViewModel> Working { get; } = [];
     public ObservableCollection<EntryRowViewModel> Later { get; } = [];
     public ObservableCollection<EntryRowViewModel> Finished { get; } = [];
-    public bool HasSections => owner.Track.HasSections(List);
-    public bool HasNoSections => !HasSections;
-    public bool HasLater => HasSections && Later.Count > 0;
-    public bool HasFinished => HasSections && Finished.Count > 0;
-    public bool NothingWorking => HasSections && Working.Count == 0;
+    public bool HasLater => Later.Count > 0;
+    public bool HasFinished => Finished.Count > 0;
+    public bool NothingWorking => Working.Count == 0 && Later.Count > 0;
     public string WorkingHeading => $"Working on  {Working.Count}";
     public string LaterHeading => $"Later  {Later.Count}";
     public string FinishedHeading => $"Finished  {Finished.Count}";
-    public string AddText => HasSections ? "Add to Later" : "Add";
 
     /// <summary>An address to look names up at, offered once the links here show one.</summary>
     public string? LookupOffer => owner.OfferedLookup is { } url && List.Entries.Count > 0
@@ -92,18 +89,18 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GameList l
     }
 
     [RelayCommand]
-    private void AddEntry() => Add(start: false);
+    private void AddEntry() => Add(later: false);
 
     [RelayCommand]
-    private void AddAndStart() => Add(start: true);
+    private void AddForLater() => Add(later: true);
 
-    private void Add(bool start)
+    private void Add(bool later)
     {
         if (string.IsNullOrWhiteSpace(NewTitle)) return;
         string? title = null;
-        if (!owner.Do(e => title = e.AddEntry(List, NewTitle))) return;
+        if (!owner.Do(e => { title = e.AddEntry(List, NewTitle); if (later) e.PutInLater(List, title); })) return;
         NewTitle = "";
-        if (start) owner.Start(List, title!);
+        if (later) return;
         // Open, so the way to add needs is in view; the one before it closes again if it was left bare.
         if (justAdded is { IsBare: true }) justAdded.IsOpen = false;
         justAdded = Entries.FirstOrDefault(e => Names.Same(e.Title, title!));
@@ -122,8 +119,6 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GameList l
         if (owner.Group(List, choice.Titles, choice.Goal) && Entries.FirstOrDefault(e => Names.Same(e.Title, Names.Clean(choice.Goal))) is { } goal) goal.IsOpen = true;
     }
 
-    [RelayCommand]
-    private void ReorderEntries(Reorder move) => Drop(move, Entries);
     [RelayCommand] private void ReorderWorking(Reorder move) => Drop(move, Working);
     [RelayCommand] private void ReorderLater(Reorder move) => Drop(move, Later);
     [RelayCommand] private void ReorderFinished(Reorder move) => Drop(move, Finished);
@@ -134,12 +129,10 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GameList l
 
     public void Move(EntryRowViewModel row, int by)
     {
-        var shown = !HasSections ? Entries : row.Place switch { GoalPlace.Working => Working, GoalPlace.Later => Later, _ => Finished };
+        var shown = row.Place switch { GoalPlace.Working => Working, GoalPlace.Later => Later, _ => Finished };
         var from = shown.IndexOf(row);
         if (from >= 0 && from + by >= 0 && from + by < shown.Count) Drop(new Reorder(row, from, from + by), shown);
     }
-
-    [RelayCommand] private void ShowEverything() => owner.ShowEverything(List);
 
     [RelayCommand]
     private async Task Rename()

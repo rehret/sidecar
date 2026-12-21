@@ -60,8 +60,7 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     }
 
     /// <summary>
-    /// Starts a goal with what it includes, less what's finished. In another list only what was put in Later starts:
-    /// one without sections has everything open as it is.
+    /// Starts a goal with what it includes that's in Later.
     /// </summary>
     public Started Start(string listFile, string title)
     {
@@ -75,11 +74,11 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
         var track = Read();
         var list = track.Lists.FirstOrDefault(l => Same(l.File, listFile)) ?? throw new GameChangedException();
         var entry = EntryIn(list, title);
-        return lists.Start([(list, entry.Title), .. ToStart(track, track.AllSmaller(track.NodeOf(list, entry)), listFile)]);
+        return lists.Start([(list, entry.Title), .. ToStart(track, track.AllSmaller(track.NodeOf(list, entry)))]);
     }
 
-    private static IEnumerable<(GameList List, string Title)> ToStart(Tracker track, IEnumerable<GoalNode> included, string listFile) =>
-        included.Where(n => n.Entry is not null && !track.IsFinished(n.List!, n.Entry) && (Same(n.List!.File, listFile) || track.PlaceOf(n.List, n.Entry) == GoalPlace.Later)).Select(n => (n.List!, n.Entry!.Title));
+    private static IEnumerable<(GameList List, string Title)> ToStart(Tracker track, IEnumerable<GoalNode> included) =>
+        included.Where(n => n.Entry is not null && track.PlaceOf(n.List!, n.Entry) == GoalPlace.Later).Select(n => (n.List!, n.Entry!.Title));
 
     /// <summary>
     /// Connects a goal that's there to a card. What the goal includes moves to the card where the other has a card too;
@@ -148,7 +147,7 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
         var node = held is not null ? after.NodeOfCard(held) : Node(after, bigger, null);
         var added = took is not null ? after.NodeOfCard(took) : Node(after, smaller, null);
         if (node.Entry is null || after.PlaceOf(node.List!, node.Entry) != GoalPlace.Working || added.Entry is not null && after.PlaceOf(added.List!, added.Entry) is GoalPlace.Working or GoalPlace.Finished) return;
-        if (ToStart(after, after.AllSmaller(added).Prepend(added), node.List!.File).ToList() is { Count: > 0 } goals) lists.Start(goals);
+        if (ToStart(after, after.AllSmaller(added).Prepend(added)).ToList() is { Count: > 0 } goals) lists.Start(goals);
 
         void Refuse(Tracker track, GoalNode big, GoalNode small)
         {
