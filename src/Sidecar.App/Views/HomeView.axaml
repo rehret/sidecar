@@ -181,7 +181,7 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding !Home.ShowsParts}">   <!-- that card has them -->
+                <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding !Home.PartsStartList}">
                   <Button Command="{Binding AddPageCommand}" Content="Add a page" IsVisible="{Binding !HasPages}" />
                   <Button Command="{Binding Home.NewListCommand}" Content="New list" />
                 </StackPanel>

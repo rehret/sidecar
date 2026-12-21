@@ -76,7 +76,6 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
 
     /// <summary>The game's picture, a file that may have changed since.</summary>
     public string? Picture { get; private set; }
-    /// <summary>Little to show yet, so the picture gets more room.</summary>
     /// <summary>What each part of Sidecar is for, while fewer than three of lists, pages, Reference and notes are in use.</summary>
     public bool ShowsParts { get; private set; }
     public bool NoLists { get; private set; }
@@ -85,6 +84,9 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     public bool NoNotes { get; private set; }
     public bool NoApps { get; private set; }
     public bool NoLookups { get; private set; }
+    /// <summary>The card on what Sidecar can do has the first list's button, so the card with no goals leaves it out.</summary>
+    public bool PartsStartList => ShowsParts && NoLists;
+    /// <summary>Little to show yet, so the picture gets more room.</summary>
     public bool IsSparse => !HasLast && !HasEarlier && !HasLately && !HasGoals;
 
     [ObservableProperty] private string? notice;

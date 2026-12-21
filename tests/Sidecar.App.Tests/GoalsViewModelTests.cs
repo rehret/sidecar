@@ -103,6 +103,15 @@ public sealed partial class GoalsViewModelTests : IDisposable
     }
 
     [Fact]
+    public void A_list_with_everything_in_later_is_not_called_done()
+    {
+        Open();
+        Row("Boss").StartCommand.Execute(null);
+        foreach (var title in new[] { "Long", "Boss" }) Row(title).PutInLaterCommand.Execute(null);
+        Assert.Equal("0 working on", Lists.Lists[0].CountText);
+    }
+
+    [Fact]
     public void A_new_goal_goes_to_later_unless_it_is_started_too()
     {
         var screen = Open();
