@@ -245,11 +245,17 @@
       </Border>
 
       <Panel>
-        <StackPanel IsVisible="{Binding HasNoGames}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
-          <TextBlock Text="No games yet" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" />
-          <TextBlock Classes="hint" HorizontalAlignment="Center" Text="Add your first one in Settings. Games are kept in:" />
-          <SelectableTextBlock HorizontalAlignment="Center" Text="{Binding ConfigFolder}" />
-          <Button Classes="accent" HorizontalAlignment="Center" Margin="0,8,0,0" Content="Open settings" Click="OnSettingsClick" />
+        <StackPanel IsVisible="{Binding HasNoGames}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" MaxWidth="460">
+          <TextBlock Text="Welcome to Sidecar" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" />
+          <TextBlock Classes="hint" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                     Text="It keeps what you need beside a game: what you're working toward and what it takes, guides and maps, notes, and where you left off. Each game gets its own." />
+          <DockPanel Margin="0,12,0,0">
+            <Button DockPanel.Dock="Right" Classes="accent" Margin="8,0,0,0" Content="Add game" Command="{Binding AddFirstGameCommand}" />
+            <TextBox Text="{Binding NewGameName}" PlaceholderText="Which game are you playing?" AutomationProperties.Name="Game name">
+              <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding AddFirstGameCommand}" /></TextBox.KeyBindings>
+            </TextBox>
+          </DockPanel>
+          <Button Classes="quiet" HorizontalAlignment="Center" Margin="0,8,0,0" Content="Games kept in another folder? Pick it in Settings" Click="OnSettingsClick" />
         </StackPanel>
         <TextBlock Classes="hint" FontSize="13" Text="{Binding PagesHint}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         <c:PageHost x:Name="Host" Pages="{Binding Pages}" SelectedPage="{Binding SelectedPage}" IsVisible="{Binding ShowsPage}" />

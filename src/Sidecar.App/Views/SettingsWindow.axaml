@@ -95,14 +95,15 @@
                       <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SaveNameCommand}" /></TextBox.KeyBindings>
                     </TextBox>
                     <Button Grid.Row="0" Grid.Column="2" Classes="accent" Content="Save" Command="{Binding SaveNameCommand}" IsVisible="{Binding NameChanged}" AutomationProperties.Name="Save name" />
-                    <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="hint" Margin="0,0,0,10"
+                    <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="hint"
                                Text="{Binding SelectedGame.FolderName, StringFormat='Folder: games\\{0}. Renaming the game renames its folder to match.'}" />
-                    <TextBlock Grid.Row="2" Text="Program" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding GameProcess}" PlaceholderText="eldenring.exe" AutomationProperties.Name="Program">
+                    <!-- Program: hidden until something detects the game by it. -->
+                    <TextBlock Grid.Row="2" Text="Program" VerticalAlignment="Center" IsVisible="False" />
+                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding GameProcess}" IsVisible="False" AutomationProperties.Name="Program">
                       <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SaveProcessCommand}" /></TextBox.KeyBindings>
                     </TextBox>
                     <Button Grid.Row="2" Grid.Column="2" Classes="accent" Content="Save" Command="{Binding SaveProcessCommand}" IsVisible="{Binding ProcessChanged}" AutomationProperties.Name="Save program" />
-                    <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Classes="hint" Text="For detecting the game later; not used yet." />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Classes="hint" Text="For detecting the game later; not used yet." IsVisible="False" />
                   </Grid>
                 </Border>
                 </StackPanel>
@@ -124,7 +125,7 @@
                   </DockPanel>
                   <Border Classes="card" Padding="6">
                     <Panel>
-                      <TextBlock Classes="hint" Text="No pages yet." Margin="10,8" IsVisible="{Binding NoPages}" />
+                      <TextBlock Classes="hint" Text="No pages yet. Pages are websites you keep for this game, such as a wiki or a map, open inside Sidecar." TextWrapping="Wrap" Margin="10,8" IsVisible="{Binding NoPages}" />
                       <ListBox x:Name="PageList" c:DragToReorder.Command="{Binding ReorderPagesCommand}" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" DoubleTapped="OnPageDoubleTapped" AutomationProperties.Name="Pages">
                         <ListBox.ItemTemplate>
                           <DataTemplate x:DataType="core:PageConfig">
@@ -167,7 +168,7 @@
                   </DockPanel>
                   <Border Classes="card" Padding="6">
                     <Panel>
-                      <TextBlock Classes="hint" Text="No apps yet." Margin="10,8" IsVisible="{Binding NoApps}" />
+                      <TextBlock Classes="hint" Text="No apps yet. Apps are programs that go with the game, such as a mod manager or voice chat, started from the sidebar or along with the game." TextWrapping="Wrap" Margin="10,8" IsVisible="{Binding NoApps}" />
                       <ListBox x:Name="AppList" c:DragToReorder.Command="{Binding ReorderAppsCommand}" ItemsSource="{Binding Apps}" SelectedItem="{Binding SelectedApp}" DoubleTapped="OnAppDoubleTapped" AutomationProperties.Name="Apps">
                         <ListBox.ItemTemplate>
                           <DataTemplate x:DataType="core:AppConfig">
@@ -216,7 +217,7 @@
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
                   </Border>
-                  <TextBlock Classes="hint" Text="Each keeps its own progress in the game's lists, and can have lists of its own. With two or more, pick one under the game's name in the main window." />
+                  <TextBlock Classes="hint" Text="For starting over, or a second character, without losing where the first one is. Each keeps its own progress in the game's lists, and can have lists of its own. With two or more, pick one under the game's name in the main window." />
                 </StackPanel>
                 <v:SitesView DataContext="{Binding Sites}" />
           </StackPanel>

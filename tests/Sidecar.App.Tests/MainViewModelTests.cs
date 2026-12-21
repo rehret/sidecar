@@ -42,6 +42,26 @@ public sealed class MainViewModelTests : IDisposable
         main.Notes.Dispose();
     }
 
+    [Fact]
+    public void The_first_game_is_added_where_there_are_none_yet()
+    {
+        var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
+        store.SaveConfigFolder(folder);
+        var main = new MainViewModel(store, new AppLauncher(new FakeHost()));
+        main.Reload();
+        Assert.True(main.HasNoGames);
+        Assert.False(main.AddFirstGameCommand.CanExecute(null));
+
+        main.NewGameName = " My game ";
+        Assert.True(main.AddFirstGameCommand.CanExecute(null));
+        main.AddFirstGameCommand.Execute(null);
+        Assert.False(main.HasNoGames);
+        Assert.Equal("My game", main.SelectedGame?.DisplayName);
+        Assert.True(main.ShowsHome);
+        Assert.Equal("", main.NewGameName);
+        main.Notes.Dispose();
+    }
+
     private (MainViewModel Main, FakeDialogs Dialogs) OpenTwoGames()
     {
         foreach (var (name, pages) in new[] { ("one", "A,B"), ("two", "A") })

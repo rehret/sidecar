@@ -94,6 +94,22 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string configFolder = "";
     [ObservableProperty] private string? statusMessage;
     [ObservableProperty] private string? gameProblems;
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(AddFirstGameCommand))] private string newGameName = "";
+
+    /// <summary>Adds a game from the screen shown while there are none, without going through Settings.</summary>
+    [RelayCommand(CanExecute = nameof(CanAddFirstGame))]
+    private void AddFirstGame()
+    {
+        try
+        {
+            var folder = new GameEditor(ConfigFolder).CreateGame(NewGameName);
+            NewGameName = "";
+            Reload(selectFolder: folder, launchAutostart: false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { StatusMessage = e.Message; }
+    }
+
+    private bool CanAddFirstGame() => !string.IsNullOrWhiteSpace(NewGameName);
 
     public bool HasGames => Games.Count > 0;
     public bool HasNoGames => Games.Count == 0;

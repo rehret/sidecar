@@ -14,7 +14,7 @@ public partial class SitesView : UserControl
     public SitesView()
     {
         InitializeComponent();
-        Help.Text = $"Every goal and need gets a link to each of these, found by its name. Drag them into the order you want the links in. You can also add one from the site itself: open it in Sidecar, right-click its search box and pick \"{SearchBox.MenuText}\".";
+        Help.Text = $"Sites where you look things up, such as a wiki or a trading site. Every goal and need gets a link to each of these, found by its name, so one click takes you to its page. Drag them into the order you want the links in. You can also add one from the site itself: open it in Sidecar, right-click its search box and pick \"{SearchBox.MenuText}\".";
         // On the way down: the list itself takes Enter and the arrows before they'd bubble back up.
         SiteList.AddHandler(KeyDownEvent, OnRowKey, RoutingStrategies.Tunnel);
     }
