@@ -133,6 +133,19 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Two_goals_of_the_same_name_finished_the_same_day_are_both_listed()
+    {
+        Write("one", "lists/more.yaml", "name: More\nentries:\n  - title: Read up\n");
+        main.Reload(selectFolder: "one");
+        main.SelectedPage = main.Pages[0];
+        Lists.SetHave(Lists.Track.Needs().Single(n => n.Name == "Ore"), 3);
+        At(18, 19);
+        foreach (var list in Lists.Track.Lists) Lists.Finish(list, "Read up");
+        main.GoHome();
+        Assert.Equal(["Read up", "Read up"], Home.Lately.Select(r => r.Name));
+    }
+
+    [Fact]
     public void Nothing_written_tells_what_is_known_and_the_box_is_about_that_session()
     {
         main.SelectedPage = main.Pages[0];

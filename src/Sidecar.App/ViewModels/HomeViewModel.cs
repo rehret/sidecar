@@ -137,7 +137,8 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
         var people = Person.In(journal.Entries);
         Rows.Keep(People, people.Select(p => new PersonViewModel(this, p.Name, Same(p.Name, person))).ToList(), p => p.Shows);
         Rows.Keep(PersonLines, people.FirstOrDefault(p => Same(p.Name, person))?.Entries.Select(Row).ToList() ?? [], r => r.Shows);
-        Rows.Keep(Lately, (last?.Day ?? latest?.Date) is { } since ? Reached(since, DateOnly.MaxValue).Select(r => r.Row).Except(Recap is null ? [] : Named(last!)).Take(MostLately).ToList() : [], r => r);
+        var named = Recap is null ? [] : Named(last!).ToHashSet();   // not Except, which also merges two rows that are alike
+        Rows.Keep(Lately, (last?.Day ?? latest?.Date) is { } since ? Reached(since, DateOnly.MaxValue).Select(r => r.Row).Where(r => !named.Contains(r)).Take(MostLately).ToList() : [], r => r);
         Problems = string.Join("\n", new[] { Lists.Problem }.Concat(journal.Problems).Where(p => p is not null)) is { Length: > 0 } text ? text : null;
         OnPropertyChanged(string.Empty);
     }

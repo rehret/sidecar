@@ -50,8 +50,10 @@ public sealed class BalancedColumns : Panel
             height = top + size;
         }
 
-        var fixedOnes = Children.Where(c => GetSide(c) is not null);
-        foreach (var child in IsWide || !RightFirst ? fixedOnes.OrderBy(c => GetSide(c) == Dock.Right) : fixedOnes.OrderBy(c => GetSide(c) != Dock.Right)) Place(child, GetSide(child) == Dock.Right);
+        // In one column, what has no side follows what's for the right one.
+        Control[] lefts = [.. Children.Where(c => GetSide(c) == Dock.Left)], rights = [.. Children.Where(c => GetSide(c) == Dock.Right)];
+        foreach (var child in IsWide || !RightFirst ? lefts : []) Place(child, false);
+        foreach (var child in rights) Place(child, true);
         foreach (var child in Children.Where(c => GetSide(c) is null))
         {
             var onRight = IsWide && (wasRight.TryGetValue(child, out var was) ? was ? right <= left + Reluctance : right + Reluctance < left : right < left);
@@ -59,6 +61,7 @@ public sealed class BalancedColumns : Panel
             // Hidden, or in one column, it has no place to keep to.
             if (IsWide && child.IsVisible) wasRight[child] = onRight; else wasRight.Remove(child);
         }
+        if (!IsWide && RightFirst) foreach (var child in lefts) Place(child, false);
         return new Size(width, Math.Max(left, right));
     }
 

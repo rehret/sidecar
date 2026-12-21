@@ -55,13 +55,16 @@ public sealed class BalancedColumnsTests
     }
 
     [Fact]
-    public void Without_room_everything_is_below_each_other()
+    public void Without_room_what_has_no_side_follows_the_right_column()
     {
         Border left = Box(100, Dock.Left), right = Box(200, Dock.Right), other = Box(50);
         var panel = Laid(left, right, other);
         (panel.IsWide, panel.RightFirst) = (false, true);
         Lay(panel);
-        Assert.Equal([0d, 210d, 320d], new[] { right, left, other }.Select(b => b.Bounds.Y));
+        Assert.Equal([0d, 210d, 270d], new[] { right, other, left }.Select(b => b.Bounds.Y));
         Assert.All(new[] { right, left, other }, b => Assert.Equal((0d, 1000d), (b.Bounds.X, b.Bounds.Width)));
+        panel.RightFirst = false;
+        Lay(panel);
+        Assert.Equal([0d, 110d, 320d], new[] { left, right, other }.Select(b => b.Bounds.Y));
     }
 }
