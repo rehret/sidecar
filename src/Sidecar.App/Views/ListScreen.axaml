@@ -130,6 +130,12 @@
         <ItemsControl ItemsSource="{Binding Finished}" ItemTemplate="{StaticResource Entry}" c:DragToReorder.Command="{Binding ReorderFinishedCommand}" />
       </StackPanel>
 
+      <DockPanel IsVisible="{Binding OffersLookups}" Margin="2,12,0,0">
+        <Button DockPanel.Dock="Right" Classes="quiet" Margin="8,0,0,0" VerticalAlignment="Center" Content="Add a look-up site" Command="{Binding Owner.EditLookupCommand}" />
+        <TextBlock Classes="hint" TextWrapping="Wrap" VerticalAlignment="Center"
+                   Text="Want a link for each goal and need? Add a site where you look things up, such as a wiki, and each name links to its page there." />
+      </DockPanel>
+
       <StackPanel Spacing="8" IsVisible="{Binding HasLeftovers}" Margin="0,12,0,0">
         <TextBlock Classes="heading" Text="Doesn't match anything" />
         <TextBlock Classes="hint" Text="Progress for names that aren't in your lists, usually because something was renamed outside Sidecar." />

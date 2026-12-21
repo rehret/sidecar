@@ -140,6 +140,8 @@ public sealed class HomeViewModelTests : IDisposable
         Write("one", "notes/first.md", "Plans");
         main.Reload(selectFolder: "one");
         Assert.False(Home.ShowsParts);
+        Lists.ShowList(Lists.Track.Lists[0].File);
+        Assert.True(Lists.OpenList!.OffersLookups);   // until there's a site, a list says what one does
     }
 
     [Fact]

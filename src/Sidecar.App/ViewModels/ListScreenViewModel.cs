@@ -21,6 +21,8 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GameList l
     private IEnumerable<string> Shared() => owner.Track.SharedCards().Where(s => s.Goals.Any(g => g.List.File == File)).Select(s =>
         $"{string.Join(" and ", s.Goals.Select(g => $"\"{g.Entry.Title}\""))} belong to the same card, \"{owner.CardWith(s.Card)?.Name ?? s.Card}\". Only the first one counts as the card's goal.");
     public bool IsEmpty => List is { Readable: true, Entries.Count: 0 };
+    /// <summary>While the game has no look-up site, a list with something in it says what one would do.</summary>
+    public bool OffersLookups => List is { Readable: true, Entries.Count: > 0 } && !owner.HasLookups;
 
     public ObservableCollection<EntryRowViewModel> Entries { get; } = [];
 
