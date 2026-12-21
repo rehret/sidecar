@@ -120,7 +120,6 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
         else Owner.Finish(screen.List, Title);
     }
 
-
     /// <summary>Its title, and the name it's looked up by.</summary>
     [RelayCommand]
     private async Task Edit()

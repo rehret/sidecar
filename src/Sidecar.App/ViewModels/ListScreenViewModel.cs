@@ -98,7 +98,7 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GameList l
     {
         if (string.IsNullOrWhiteSpace(NewTitle)) return;
         string? title = null;
-        if (!owner.Do(e => { title = e.AddEntry(List, NewTitle); if (later) e.PutInLater(List, title); })) return;
+        if (!owner.DoWhole(e => { title = e.AddEntry(List, NewTitle); if (later) e.PutInLater(List, title); })) return;
         NewTitle = "";
         if (later) return;
         // Open, so the way to add needs is in view; the one before it closes again if it was left bare.

@@ -526,6 +526,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         if (moving.FirstOrDefault(e => e.Includes.Count > 0) is { } bigger) throw new ArgumentException($"\"{bigger.Title}\" includes other goals, so it can't become a need.");
         var users = UsersOf(now);
         RequireReadable(users);
+        var existed = now.Entries.Any(e => Names.Same(e.Title, goal));
         var kinds = moving.ToDictionary(e => e, e => KindOf(e.Title));
         var paths = users.Select(u => ListFiles.ProgressPath(game, u)).Where(File.Exists).Append(list.Path).ToList();
         var before = paths.Select(File.ReadAllBytes).ToList();
@@ -568,9 +569,12 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         foreach (var user in users)
         {
             var track = new Tracker([now], ListFiles.LoadProgress(game, user));
-            // The goal is worked on if any of them was.
-            if (moving.Any(e => track.PlaceOf(now, e) == GoalPlace.Working) && track.State.Entries.LastOrDefault(e => Matches(e, now.File, goal)) is { Working: false } state)
-                PutState(user, state with { Working = null });
+            // The goal is worked on if any of them was; a new one made only of what's in Later goes there too.
+            var state = track.State.Entries.LastOrDefault(e => Matches(e, now.File, goal));
+            var places = moving.Select(e => track.PlaceOf(now, e)).ToList();
+            if (places.Contains(GoalPlace.Working) && state is { Working: false }) PutState(user, state with { Working = null });
+            else if (!existed && places.Contains(GoalPlace.Later) && !places.Contains(GoalPlace.Working))
+                PutState(user, (state ?? new EntryProgress(now.File, goal, false)) with { Working = false });
             foreach (var entry in moving) ForgetEntry(user, list.File, entry.Title);
         }
         return new Grouped(goal, paths.Select((path, i) => (path, before[i], File.ReadAllBytes(path))).ToList());

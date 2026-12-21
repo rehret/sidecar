@@ -464,6 +464,9 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         return Attempt(change) is not { } failed || Told(failed);
     }
 
+    /// <summary>Several edits that stand or fall together.</summary>
+    public bool DoWhole(Action<ListEditor> change) => Do(e => GameFiles.Change(game!.FolderPath, () => change(e)));
+
     private bool Told(string failed)
     {
         report(failed);

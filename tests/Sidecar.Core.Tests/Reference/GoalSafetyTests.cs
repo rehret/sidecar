@@ -48,6 +48,18 @@ public sealed class GoalSafetyTests : IDisposable
     }
 
     [Fact]
+    public void A_goal_made_of_entries_in_later_is_in_later_too()
+    {
+        Write("lists/a.yaml", "entries:\n  - title: One\n  - title: Two\n  - title: Three\n");
+        Editor.PutInLater(List, "One");
+        Editor.PutInLater(List, "Two");
+        Editor.Group(List, ["One", "Two"], "Goal");
+        Assert.Equal("Goal:Later Three:Working", Places);
+        Editor.Group(List, ["Three"], "Goal");   // one that's worked on brings it back
+        Assert.Equal("Goal:Working", Places);
+    }
+
+    [Fact]
     public void A_goal_is_ready_once_what_it_includes_is_finished()
     {
         Write("lists/a.yaml", "entries:\n  - title: Big\n    includes: [Small]\n    needs: [Aim]\n  - title: Small\n    needs: [Core]\n  - title: Pair\n    includes: [Small]\n  - title: Plain\n");

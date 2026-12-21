@@ -265,6 +265,15 @@ public sealed class GoalTests : IDisposable
     }
 
     [Fact]
+    public void Deleting_a_goal_takes_it_out_of_what_includes_it_and_drops_its_parts()
+    {
+        Editor().SetHave(Part("Scout"), 1);
+        Editor().RemoveEntry(List, "Scout");
+        Assert.Equal(["Hauler"], List.Entries[1].Includes);
+        Assert.Empty(Track().UnneededHave());
+    }
+
+    [Fact]
     public void Renaming_a_goal_takes_its_parts_and_mentions_along_in_every_playthrough()
     {
         var second = Editor().CreatePlaythrough("Second", copyOwn: false);
