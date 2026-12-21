@@ -141,14 +141,6 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GameList l
     }
 
     [RelayCommand]
-    private async Task EditStages()
-    {
-        if (Dialogs is null || await Dialogs.EditText("Stages", "The steps an entry goes through, one per line. The last one means finished. Leave it empty for entries you just tick off.",
-            string.Join("\n", List.Stages)) is not { } text) return;
-        owner.Do(e => e.SetStages(List, text.Split('\n').Select(s => s.Trim()).Where(s => s.Length > 0).ToList()));
-    }
-
-    [RelayCommand]
     private async Task Delete()
     {
         if (Dialogs is null || !await Dialogs.Confirm("Delete list", $"Move \"{Name}\" to the Recycle Bin? What you've ticked is kept, in case you restore it.", "Delete")) return;

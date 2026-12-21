@@ -99,7 +99,7 @@ public sealed class GoalCardTests : IDisposable
         Lists.Reload();
         Card("Ranks").DeleteCommand.Execute(null);
         Assert.Equal(("Deleted \"Ranks\"", true), (main.Notices.Text, main.Notices.OffersUndo));
-        Assert.True(Lists.Do(e => e.SetState(Lists.Track.Lists[0], "Boss", null, true)));   // says nothing
+        Assert.True(Lists.Do(e => e.SetState(Lists.Track.Lists[0], "Boss", true)));   // says nothing
         main.Notices.Undo();
         Assert.DoesNotContain("Ranks", Read("reference.yaml"));
         Card("Keys").DeleteCommand.Execute(null);

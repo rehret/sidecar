@@ -79,15 +79,8 @@ public static class ListFiles
                 Includes = Strings(item, "includes", $"\"{title}\", included entry", problems),
             });
         }
-        var stages = Items(root, "stages", "Stage", problems).Select(s => s.Node.Value?.Trim() ?? "").Where(s => s.Length > 0)
-            .DistinctBy(Names.Key).ToList();
-        if (stages.Count == 1)
-        {
-            problems.Add("A list needs at least two stages, or none for plain ticks.");
-            stages.Clear();
-        }
         var listName = Text(root, "name");
-        return new GameList(file, path, string.IsNullOrWhiteSpace(listName) ? file : listName.Trim(), shared, stages, entries, problems, readable);
+        return new GameList(file, path, string.IsNullOrWhiteSpace(listName) ? file : listName.Trim(), shared, entries, problems, readable);
     }
 
     public static Progress LoadProgress(string game, string playthrough)
@@ -117,7 +110,7 @@ public static class ListFiles
         {
             var (list, title) = (Text(item, "list"), Text(item, "title"));
             if (string.IsNullOrWhiteSpace(list) || string.IsNullOrWhiteSpace(title)) { problems.Add($"{label} needs a list and a title."); continue; }
-            entries.Add(new EntryProgress(list, title, Text(item, "stage"), Flag(item, "done"), Date(item, title, problems))
+            entries.Add(new EntryProgress(list, title, Flag(item, "done"), Date(item, title, problems))
             {
                 Working = string.IsNullOrWhiteSpace(Text(item, "working")) ? null : Flag(item, "working"),
                 Spent = Items(item, "spent", $"\"{title}\", spent", problems).Select(s => (Name: s.Node.Kind == YamlNodeKind.Scalar ? s.Node.Value : Text(s.Node, "name"), s.Node))

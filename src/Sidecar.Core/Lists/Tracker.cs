@@ -48,17 +48,7 @@ public sealed class Tracker
 
     public EntryProgress? ProgressOf(GameList list, ListEntry entry) => progress.GetValueOrDefault(new EntryId(list.File, entry.Title));
 
-    /// <summary>The entry's place in its list's stages; -1 when its stage isn't one of them anymore. The first when nothing is recorded.</summary>
-    public int StageOf(GameList list, ListEntry entry)
-    {
-        if (ProgressOf(list, entry) is not { } p) return 0;
-        if (p.Stage is null) return p.Done ? list.Stages.Count - 1 : 0;
-        return list.Stages.ToList().FindIndex(s => Names.Same(s, p.Stage));
-    }
-
-    /// <summary>In the last stage, or ticked in a list without stages.</summary>
-    public bool IsFinished(GameList list, ListEntry entry) =>
-        ProgressOf(list, entry) is { } p && (list.Stages.Count == 0 ? p.Done : StageOf(list, entry) == list.Stages.Count - 1);
+    public bool IsFinished(GameList list, ListEntry entry) => ProgressOf(list, entry)?.Done == true;
 
     public IEnumerable<(GameList List, ListEntry Entry)> Unfinished() =>
         Lists.SelectMany(l => l.Entries.Where(e => !IsFinished(l, e)).Select(e => (l, e)));

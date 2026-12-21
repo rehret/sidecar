@@ -69,7 +69,7 @@ public sealed class GoalTests : IDisposable
     [Fact]
     public void A_goal_moves_to_another_list_as_written_with_where_it_stands()
     {
-        Write("lists/a.yaml", "name: A\nstages: [Plan, Build, Use]\nentries:\n  # why\n  - title: Bow\n    needs:\n      - name: Grip\n        part: true\n  - title: Other\n");
+        Write("lists/a.yaml", "name: A\nentries:\n  # why\n  - title: Bow\n    needs:\n      - name: Grip\n        part: true\n  - title: Other\n");
         Write("lists/b.yaml", "name: B\nentries:\n  - title: There\n");
         GameList A() => ListFiles.Lists(dir.Path, "main").Single(l => l.File == "a");
         GameList B() => ListFiles.Lists(dir.Path, "main").Single(l => l.File == "b");
@@ -82,7 +82,7 @@ public sealed class GoalTests : IDisposable
         Assert.Equal(0, track.Have(new NeedRef("Grip", "a", "Bow")));
         Assert.Equal(GoalPlace.Later, track.PlaceOf(B(), B().Entries[1]));     // its place goes along
         Assert.Equal(GoalPlace.Working, track.PlaceOf(B(), B().Entries[0]));
-        // Finished stays finished, whatever the stages.
+        // Finished stays finished.
         Editor().Finish(B(), "Bow");
         Editor().MoveEntryTo(B(), "Bow", A());
         Assert.True(Track().IsFinished(A(), A().Entries[1]));
@@ -139,7 +139,7 @@ public sealed class GoalTests : IDisposable
         Assert.Equal((0, 1, 1), (Track().Have(Part("Hauler")), Track().Have("Steel"), Track().Have("Paint")));
         var track = Track();
         Assert.True(track.IsMet(track.Lists[0], Entry(track, "Hauler"), track.Required(Entry(track, "Hauler"))[0]));
-        Editor().SetState(List, "Hauler", null, false);
+        Editor().SetState(List, "Hauler", false);
         Assert.Equal(0, Track().Have(Part("Hauler")));
         Editor().Finish(List, "Hauler");
         Editor().Undo(finished with { Spent = [(Part("Hauler"), 1, Day1)] });
@@ -160,7 +160,7 @@ public sealed class GoalTests : IDisposable
         Assert.Empty(Track().NiceToHave());
         Assert.Equal(0, Track().Have("Paint"));
         Assert.Contains("spent:", Read("playthroughs/main/progress.yaml"));
-        Editor().SetState(List, "Hauler", null, false);
+        Editor().SetState(List, "Hauler", false);
         Assert.DoesNotContain("spent:", Read("playthroughs/main/progress.yaml"));
         Assert.Equal("Paint 0/1", Show(Track().NiceToHave()));
     }
@@ -250,8 +250,8 @@ public sealed class GoalTests : IDisposable
         Editor().Finish(List, "Scout");
         Editor().Finish(List, "Hauler");
         Assert.Equal("Finished Finished Later", Places());
-        Editor().SetState(List, "Scout", null, false);
-        Editor().SetState(List, "Hauler", null, false);
+        Editor().SetState(List, "Scout", false);
+        Editor().SetState(List, "Hauler", false);
         Assert.Equal("Working Later Later", Places());
     }
 

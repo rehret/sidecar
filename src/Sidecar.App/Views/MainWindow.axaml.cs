@@ -363,7 +363,7 @@ public partial class MainWindow : Window
         List<Control> items =
         [
             Menus.Item("Open", () => row.OpenCommand.Execute(null)), new Separator(),
-            Menus.Item("Rename...", () => list.RenameCommand.Execute(null)), Menus.Item("Stages...", () => list.EditStagesCommand.Execute(null)),
+            Menus.Item("Rename...", () => list.RenameCommand.Execute(null)),
         ];
         if (list.CanMakeOwn) items.Add(Menus.Item(list.MakeOwnText, () => list.MakeOwnCommand.Execute(null)));
         if (list.CanMakeShared) items.Add(Menus.Item("Use it in every playthrough", () => list.MakeSharedCommand.Execute(null)));

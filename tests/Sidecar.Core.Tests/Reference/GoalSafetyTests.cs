@@ -57,10 +57,10 @@ public sealed class GoalSafetyTests : IDisposable
         Assert.Equal((false, false), Of("Pair"));
         Assert.Equal((false, true), Of("Plain"));
         Assert.Equal("Small", Track.WaitsFor(List.Entries[0]).Single().Entry!.Title);
-        Editor.SetState(List, "Small", null, true);
+        Editor.SetState(List, "Small", true);
         Assert.Equal((true, true), Of("Big"));
         Assert.Equal((true, true), Of("Pair"));
-        Editor.SetState(List, "Small", null, false);
+        Editor.SetState(List, "Small", false);
         Cards.Start("a", "Big");
         Editor.PutInLater(List, "Small");
         Assert.Equal((true, true), Of("Big"));   // put off on purpose

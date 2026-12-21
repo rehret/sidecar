@@ -18,7 +18,6 @@ public sealed class ListsViewModelTests : IDisposable
 
     private const string Builds = """
         name: Builds
-        stages: [Want, Farming, Done]
         entries:
           - title: Long
             links:
@@ -461,13 +460,6 @@ public sealed class ListsViewModelTests : IDisposable
         await boss.Needs[0].EditCommand.ExecuteAsync(null);
         Assert.Equal(["Quick", "Steady"], screen.Entries.Take(2).Select(e => e.Needs[0].Name));
 
-        boss.SetStage("Farming");
-        dialogs.Answers.Enqueue("Want\nCollecting\nDone");
-        await screen.EditStagesCommand.ExecuteAsync(null);
-        Assert.Equal("Collecting", boss.Stage);
-        dialogs.Answers.Enqueue("");
-        await screen.EditStagesCommand.ExecuteAsync(null);
-        Assert.False(boss.HasStages);
         dialogs.Answers.Enqueue("Final boss");
         await boss.EditCommand.ExecuteAsync(null);
         Assert.True(screen.Entries[0].IsOpen);
@@ -495,7 +487,7 @@ public sealed class ListsViewModelTests : IDisposable
         Lists.ShowList("builds");
         Lists.OpenList!.MakeOwnCommand.Execute(null);
         Assert.False(Lists.OpenList.List.Shared);
-        Lists.OpenList.Entries[0].SetStage("Done");
+        Lists.OpenList.Entries[0].ToggleDoneCommand.Execute(null);
         Assert.Equal("second-run", Lists.Chosen["one"]);
         main.SelectedGame = main.Games[1];
         main.SelectedGame = main.Games[0];

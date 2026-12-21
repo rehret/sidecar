@@ -20,7 +20,6 @@ public sealed partial class TopGoalViewModel(ListsViewModel owner, GameList list
     public string RingText { get; private set; } = "";
     /// <summary>Nothing left to get, so what's left is doing it.</summary>
     public bool CanFinish { get; private set; }
-    public string FinishText => list.Stages.LastOrDefault() ?? "Done";
     public ObservableCollection<TopNeedViewModel> Needs { get; } = [];
     public ObservableCollection<LinkChipViewModel> Links { get; } = [];
 
@@ -36,7 +35,7 @@ public sealed partial class TopGoalViewModel(ListsViewModel owner, GameList list
         CanFinish = owner.Track.CanFinish(entry);
         var first = owner.Track.WaitsFor(entry);
         var standing = left == 0 && first.Count > 0 ? "Waiting for " + string.Join(", ", first.Select(owner.NameOf)) : needs.Count == 0 ? entry.Notes.Split('\n')[0].Trim() : left == 0 ? "Has everything" : $"{left} to go";
-        Detail = string.Join(" · ", new[] { owner.StageLabel(list, entry), standing }.Where(t => !string.IsNullOrEmpty(t)));
+        Detail = standing;
         OnPropertyChanged(string.Empty);
     }
 

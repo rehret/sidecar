@@ -172,7 +172,6 @@
             <Button.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedRight">
                 <MenuItem Header="Rename..." Command="{Binding Lists.OpenList.RenameCommand}" />
-                <MenuItem Header="Stages..." Command="{Binding Lists.OpenList.EditStagesCommand}" />
                 <MenuItem Header="Group entries under a goal..." Command="{Binding Lists.OpenList.GroupCommand}" />
                 <MenuItem Header="Look-up sites..." Command="{Binding Lists.EditLookupCommand}" />
                 <MenuItem Header="{Binding Lists.OpenList.MakeOwnText}" Command="{Binding Lists.OpenList.MakeOwnCommand}" IsVisible="{Binding Lists.OpenList.CanMakeOwn, FallbackValue=False}" />
