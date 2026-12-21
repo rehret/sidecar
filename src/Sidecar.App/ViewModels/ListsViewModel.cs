@@ -82,6 +82,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public HashSet<string> NoLookup { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>An address to look names up by, going by the links that are there.</summary>
+    public bool HasLookups => lookups.Count > 0;
     public string? OfferedLookup => game is null || lookups.Count > 0 || NoLookup.Contains(game.FolderName) ? null : LookUps.Detect(Everywhere.Lists);
 
     /// <summary>Opens a card's own page. False when there's no such card.</summary>

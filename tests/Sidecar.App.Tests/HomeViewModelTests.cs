@@ -133,6 +133,16 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
+    public void A_new_game_says_what_each_part_is_for_until_most_are_used()
+    {
+        Assert.True(Home.ShowsParts);
+        Assert.Equal((false, false, true, true, true), (Home.NoLists, Home.NoPages, Home.NoReference, Home.NoNotes, Home.NoLookups));
+        Write("one", "notes/first.md", "Plans");
+        main.Reload(selectFolder: "one");
+        Assert.False(Home.ShowsParts);
+    }
+
+    [Fact]
     public void Two_goals_of_the_same_name_finished_the_same_day_are_both_listed()
     {
         Write("one", "lists/more.yaml", "name: More\nentries:\n  - title: Read up\n");

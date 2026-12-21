@@ -77,6 +77,14 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     /// <summary>The game's picture, a file that may have changed since.</summary>
     public string? Picture { get; private set; }
     /// <summary>Little to show yet, so the picture gets more room.</summary>
+    /// <summary>What each part of Sidecar is for, while fewer than three of lists, pages, Reference and notes are in use.</summary>
+    public bool ShowsParts { get; private set; }
+    public bool NoLists { get; private set; }
+    public bool NoPages { get; private set; }
+    public bool NoReference { get; private set; }
+    public bool NoNotes { get; private set; }
+    public bool NoApps { get; private set; }
+    public bool NoLookups { get; private set; }
     public bool IsSparse => !HasLast && !HasEarlier && !HasLately && !HasGoals;
 
     [ObservableProperty] private string? notice;
@@ -139,6 +147,9 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
         Rows.Keep(PersonLines, people.FirstOrDefault(p => Same(p.Name, person))?.Entries.Select(Row).ToList() ?? [], r => r.Shows);
         var named = Recap is null ? [] : Named(last!).ToHashSet();   // not Except, which also merges two rows that are alike
         Rows.Keep(Lately, (last?.Day ?? latest?.Date) is { } since ? Reached(since, DateOnly.MaxValue).Select(r => r.Row).Where(r => !named.Contains(r)).Take(MostLately).ToList() : [], r => r);
+        (NoLists, NoPages, NoReference, NoNotes) = (Lists.Track.Lists.Count == 0, !main.HasPages, !main.Reference.HasItems, !main.Notes.HasNotes);
+        (NoApps, NoLookups) = (!main.HasApps, !Lists.HasLookups);
+        ShowsParts = new[] { NoLists, NoPages, NoReference, NoNotes }.Count(none => !none) < 3;
         Problems = string.Join("\n", new[] { Lists.Problem }.Concat(journal.Problems).Where(p => p is not null)) is { Length: > 0 } text ? text : null;
         OnPropertyChanged(string.Empty);
     }

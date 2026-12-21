@@ -181,7 +181,7 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <StackPanel Orientation="Horizontal" Spacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding !Home.ShowsParts}">   <!-- that card has them -->
                   <Button Command="{Binding AddPageCommand}" Content="Add a page" IsVisible="{Binding !HasPages}" />
                   <Button Command="{Binding Home.NewListCommand}" Content="New list" />
                 </StackPanel>
@@ -205,6 +205,66 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </StackPanel>
+
+          <!-- What each part is for, while the game is new. -->
+          <Border Classes="card" IsVisible="{Binding Home.ShowsParts}">
+            <StackPanel Spacing="14">
+              <TextBlock Classes="section" Text="What Sidecar can do for this game" />
+              <DockPanel IsVisible="{Binding Home.NoLists}">
+                  <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Content="New list" Command="{Binding Home.NewListCommand}" />
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Lists" FontSize="15" FontWeight="SemiBold" />
+                  <TextBlock Classes="hint" FontSize="13" TextWrapping="Wrap" Text="What you're working toward and what each thing takes. The closest to done shows here, with what it still needs." />
+                </StackPanel>
+              </DockPanel>
+              <DockPanel IsVisible="{Binding Home.NoPages}">
+                  <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Content="Add a page" Command="{Binding AddPageCommand}" />
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Pages" FontSize="15" FontWeight="SemiBold" />
+                  <TextBlock Classes="hint" FontSize="13" TextWrapping="Wrap" Text="Websites you keep for this game, such as a wiki or a map, open beside it. Links from your lists open here too." />
+                </StackPanel>
+              </DockPanel>
+              <DockPanel IsVisible="{Binding Home.NoReference}">
+                  <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Content="Open Reference" Command="{Binding GoReferenceCommand}" />
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Reference" FontSize="15" FontWeight="SemiBold" />
+                  <TextBlock Classes="hint" FontSize="13" TextWrapping="Wrap" Text="Maps, tables, pictures, text and web pages you keep looking up, found by name or by what's in them." />
+                </StackPanel>
+              </DockPanel>
+              <DockPanel IsVisible="{Binding Home.NoNotes}">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Notes" FontSize="15" FontWeight="SemiBold" />
+                  <TextBlock Classes="hint" FontSize="13" TextWrapping="Wrap" Text="Longer writing about the game, in the panel that opens from the button at the top right." />
+                </StackPanel>
+              </DockPanel>
+              <DockPanel IsVisible="{Binding Home.NoLookups}">
+                  <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Content="Add a site" Command="{Binding Lists.EditLookupCommand}" />
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Look-up sites" FontSize="15" FontWeight="SemiBold" />
+                  <TextBlock Classes="hint" FontSize="13" TextWrapping="Wrap" Text="Sites where you look things up. Every goal and need gets a link to its page there, found by its name." />
+                </StackPanel>
+              </DockPanel>
+              <DockPanel IsVisible="{Binding Home.NoApps}">
+                  <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Content="Add an app" Command="{Binding AddAppCommand}" />
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Apps" FontSize="15" FontWeight="SemiBold" />
+                  <TextBlock Classes="hint" FontSize="13" TextWrapping="Wrap" Text="Programs that go with the game, such as a mod manager or voice chat, started from the sidebar or along with the game." />
+                </StackPanel>
+              </DockPanel>
+              <DockPanel IsVisible="{Binding Home.ShowsParts}">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Where you left off" FontSize="15" FontWeight="SemiBold" />
+                  <TextBlock Classes="hint" FontSize="13" TextWrapping="Wrap" Text="Write a line in the &quot;Stopping for now?&quot; box before you stop, and it's here next time. Write @ before a name to keep track of who's who." />
+                </StackPanel>
+              </DockPanel>
+              <DockPanel IsVisible="{Binding Home.ShowsParts}">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Search" FontSize="15" FontWeight="SemiBold" />
+                  <TextBlock Classes="hint" FontSize="13" TextWrapping="Wrap" Text="Search in the sidebar, or Ctrl+K, finds anything in this game: goals, notes, pages and Reference." />
+                </StackPanel>
+              </DockPanel>
+            </StackPanel>
+          </Border>
 
           <StackPanel c:BalancedColumns.Side="Right" Spacing="24">
             <Border Classes="card" IsVisible="{Binding Home.HasLast}">
