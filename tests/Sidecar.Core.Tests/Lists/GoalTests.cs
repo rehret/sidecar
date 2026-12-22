@@ -230,14 +230,14 @@ public sealed class GoalTests : IDisposable
     public void Every_goal_is_worked_on_until_it_is_put_in_later()
     {
         Assert.Equal("Working Working Working", Places());
+        Assert.False(File.Exists(Path.Combine(dir.Path, "playthroughs", "main", "progress.yaml")) && Read("playthroughs/main/progress.yaml").Contains("working"));
         Editor().PutInLater(List, "Fleet");
         Assert.Equal("Working Working Later", Places());
         Assert.Equal("Scout: Blueprint 0/1, Pilot 0/1, Hauler: Blueprint 0/1, Steel 0/3", Show(Track().Needs()));
         var before = Read("playthroughs/main/progress.yaml");
         var started = Editor().Start([(List, "Fleet")]);
         Assert.Equal("Working Working Working", Places());
-        Assert.Contains("working:\n  - list: ships\n    title: Fleet\n", Read("playthroughs/main/progress.yaml"));
-        Assert.DoesNotContain("later", Read("playthroughs/main/progress.yaml"));
+        Assert.DoesNotContain("working", Read("playthroughs/main/progress.yaml"));   // worked on is what nothing said means
         GameFiles.Undo(dir.Path, started.Changes);
         Assert.Equal(before, Read("playthroughs/main/progress.yaml"));
     }
@@ -377,7 +377,7 @@ public sealed class GoalTests : IDisposable
     [Fact]
     public void Files_from_before_this_stay_as_they_are_until_something_changes()
     {
-        const string progress = "# mine\nhave:\n  - Steel\nfinished:\n  - list: ships   # yay\n    title: Scout\n";
+        const string progress = "# mine\nhave:\n  - Steel\nentries:\n  - list: ships\n    title: Scout\n    place: finished   # yay\n";
         Write("playthroughs/main/progress.yaml", progress);
         Editor().SetHave("Pilot", 1);
         Assert.StartsWith(progress.Replace("  - Steel\n", "  - Steel\n  - name: Pilot\n    date: 2026-12-01\n"), Read("playthroughs/main/progress.yaml"));

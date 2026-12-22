@@ -106,15 +106,21 @@ public static class ListFiles
             if (Date(item, name, problems) is { } day) dates[need.Key] = day; else dates.Remove(need.Key);
         }
         var entries = new List<EntryProgress>();
-        foreach (var place in Enum.GetValues<GoalPlace>())
-        foreach (var (item, label) in Items(root, Heading(place), $"Under {Heading(place)}, an entry", problems))
+        foreach (var (item, label) in Items(root, "entries", "Entry", problems))
         {
             var (list, title) = (Text(item, "list"), Text(item, "title"));
             if (string.IsNullOrWhiteSpace(list) || string.IsNullOrWhiteSpace(title)) { problems.Add($"{label} needs a list and a title."); continue; }
-            if (entries.FirstOrDefault(e => string.Equals(e.List, list, StringComparison.OrdinalIgnoreCase) && Names.Same(e.Title, title)) is { } twice)
-                problems.Add($"\"{title.Trim()}\" is under both {Heading(twice.Place)} and {Heading(place)}; Sidecar goes by {Heading(place)}.");
+            var placeText = Text(item, "place")?.Trim();
+            var place = placeText?.ToLowerInvariant() switch
+            {
+                null or "" => GoalPlace.Working,
+                "later" => GoalPlace.Later,
+                "finished" => GoalPlace.Finished,
+                _ => Unknown(problems, $"\"{title}\": place can be later or finished, not \"{placeText}\"."),
+            };
             entries.Add(new EntryProgress(list, title, place, Date(item, title, problems))
             {
+                OddPlace = place == GoalPlace.Working && !string.IsNullOrEmpty(placeText) ? placeText : null,
                 Spent = Items(item, "spent", $"\"{title}\", spent", problems).Select(s => (Name: s.Node.Kind == YamlNodeKind.Scalar ? s.Node.Value : Text(s.Node, "name"), s.Node))
                     .Where(s => !string.IsNullOrWhiteSpace(s.Name)).Select(s => new SpentNeed(s.Name!.Trim(), Amount(s.Node, s.Name, problems) ?? 1)).ToList(),
             });
@@ -123,8 +129,11 @@ public static class ListFiles
         return new Progress(string.IsNullOrWhiteSpace(name2) ? fallback : name2.Trim(), have, entries, problems, readable) { Held = held, Dates = dates };
     }
 
-    /// <summary>The progress file's heading for a place.</summary>
-    public static string Heading(GoalPlace place) => place.ToString().ToLowerInvariant();
+    private static GoalPlace Unknown(List<string> problems, string problem)
+    {
+        problems.Add(problem);
+        return GoalPlace.Working;
+    }
 
     // ---- reading nodes ----
 
