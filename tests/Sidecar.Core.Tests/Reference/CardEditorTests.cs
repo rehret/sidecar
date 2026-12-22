@@ -52,7 +52,8 @@ public sealed class CardEditorTests : IDisposable
     private string Read(string path) => File.ReadAllText(Path.Combine([Game, .. path.Split('/')]));
     private Dictionary<string, string> All() => Directory.EnumerateFiles(Game, "*", SearchOption.AllDirectories).ToDictionary(p => p, File.ReadAllText);
     private ReferenceItem Card(string name) => Files.Load().Items.Single(i => i.Name == name);
-    private Tracker Track() => new(ListFiles.Lists(Game, "main"), ListFiles.LoadProgress(Game, "main"), CardEditor.Includes(Files.Load().Items));
+    private Playthrough Load() => new(ListFiles.Lists(Game, "main"), ListFiles.LoadProgress(Game, "main"), Files.Load().Items);
+    private Goal FindGoal(GoalListDefinition list, int index) => Load().FindGoal(new GoalId(list.File, list.Entries[index].Title))!;
     private GoalListDefinition List(string file = "goals") => ListFiles.Lists(Game, "main").Single(l => l.File == file);
     private static GoalOrCard Goal(GoalListDefinition list, string title) => new(null, list, title);
 
@@ -63,7 +64,7 @@ public sealed class CardEditorTests : IDisposable
         var done = Cards.Start(Card("Dock: day route"), "Dock: day route", "Dock", null, "Goals");
         var entry = Assert.Single(List().Entries);
         Assert.Equal(("dock-day-route", "Dock"), (entry.Card, entry.Lookup));
-        Assert.Equal(GoalPlace.Working, Track().Status.GetPlace(List(), entry));
+        Assert.Equal(GoalPlace.Working, FindGoal(List(), 0).Place);
         Assert.Equal("dock-day-route", Card("Dock: day route").Id);
         Assert.StartsWith("# mine\n", Read("reference.yaml"));
         Assert.Throws<ArgumentException>(() => Cards.Start(Card("Dock: day route"), "Again", null, "goals", null));
@@ -116,7 +117,7 @@ public sealed class CardEditorTests : IDisposable
         Cards.Connect(Card("Dock: day route"), List(), "All");
         Assert.Equal(["Plain"], List().Entries[0].Includes);
         Assert.Equal(["night-route"], Card("Dock: day route").Includes);
-        Assert.Equal(["night-route", "Plain"], Track().Includes.GetDirectIncludes(Track().Includes.GetNode(List(), List().Entries[0])).Select(n => n.Card ?? n.Entry!.Title));
+        Assert.Equal(["night-route", "Plain"], FindGoal(List(), 0).Includes.Select(goal => goal.Card?.Id ?? goal.Definition.Title));
     }
 
     [Fact]
@@ -154,7 +155,7 @@ public sealed class CardEditorTests : IDisposable
         Cards.Connect(Card("Dock: day route"), List("b"), "Three");
         Cards.Include(new(Card("Night route"), List("a"), "One"), new(Card("Dock: day route"), List("b"), "Three"));
         Assert.Throws<ArgumentException>(() => Cards.Include(new(Card("Dock: day route")), new(Card("Night route"))));
-        Assert.Equal(["Three", "Two"], Track().Includes.GetAllIncludes(Track().Includes.GetNode(List("a"), List("a").Entries[0])).Select(n => n.Entry!.Title));
+        Assert.Equal(["Three", "Two"], FindGoal(List("a"), 0).GetAllIncludes().Select(goal => goal.Definition.Title));
         Cards.Exclude(new(Card("Night route"), List("a"), "One"), new(Card("Dock: day route"), List("b"), "Three"));
         Assert.Empty(Card("Night route").Includes);
     }
@@ -177,8 +178,7 @@ public sealed class CardEditorTests : IDisposable
 
     private string Places()
     {
-        var track = Track();
-        return string.Join(" | ", track.Lists.Select(l => string.Join(" ", l.Entries.Select(e => track.Status.GetPlace(l, e)))));
+        return string.Join(" | ", Load().Lists.Select(list => string.Join(" ", list.Goals.Select(goal => goal.Place))));
     }
 
     [Fact]

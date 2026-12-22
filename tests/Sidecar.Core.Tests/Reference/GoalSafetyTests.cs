@@ -21,9 +21,10 @@ public sealed class GoalSafetyTests : IDisposable
     private ListEditor Editor => new(Game, "main", new Bin(), Day1);
     private CardEditor Cards => new(Game, "main", new Bin(), Day1);
     private ReferenceFiles Files => new(Game, new Bin());
-    private Tracker Track => new(ListFiles.Lists(Game, "main"), ListFiles.LoadProgress(Game, "main"), CardEditor.Includes(Files.Load().Items));
+    private Playthrough Playthrough => new(ListFiles.Lists(Game, "main"), ListFiles.LoadProgress(Game, "main"), Files.Load().Items);
+    private IReadOnlyList<Goal> Goals => Playthrough.Lists.Single(l => l.Definition.File == "a").Goals;
     private GoalListDefinition List => ListFiles.Lists(Game, "main").Single(l => l.File == "a");
-    private string Places => string.Join(" ", List.Entries.Select(e => $"{e.Title}:{Track.Status.GetPlace(List, e)}"));
+    private string Places => string.Join(" ", Goals.Select(goal => $"{goal.Definition.Title}:{goal.Place}"));
 
     public GoalSafetyTests() => Write("game.yaml", "name: One\n");
     public void Dispose() => dir.Dispose();
@@ -73,11 +74,11 @@ public sealed class GoalSafetyTests : IDisposable
     {
         Write("lists/a.yaml", "entries:\n  - title: Big\n    includes: [Small]\n    needs: [Aim]\n  - title: Small\n    needs: [Core]\n  - title: Pair\n    includes: [Small]\n  - title: Plain\n");
         Write("playthroughs/main/progress.yaml", "have: [Aim, Core]\n");
-        (bool Ready, bool CanFinish) Of(string title) => List.Entries.Single(e => e.Title == title) is var e ? (Track.Requirements.IsReady(e), Track.Requirements.CanFinish(e)) : default;
+        (bool Ready, bool CanFinish) Of(string title) => Goals.Single(goal => goal.Definition.Title == title) is var goal ? (goal.IsReady(), goal.CanFinish()) : default;
         Assert.Equal((false, false), Of("Big"));
         Assert.Equal((false, false), Of("Pair"));
         Assert.Equal((false, true), Of("Plain"));
-        Assert.Equal("Small", Track.Requirements.FindBlockingGoals(List.Entries[0]).Single().Entry!.Title);
+        Assert.Equal("Small", Goals[0].FindBlockingGoals().Single().Definition.Title);
         Editor.SetState(List, "Small", true);
         Assert.Equal((true, true), Of("Big"));
         Assert.Equal((true, true), Of("Pair"));
@@ -122,7 +123,7 @@ public sealed class GoalSafetyTests : IDisposable
     public void Goals_that_include_each_other_do_not_wait_forever()
     {
         Write("lists/a.yaml", "entries:\n  - title: One\n    includes: [Two]\n  - title: Two\n    includes: [One]\n  - title: Three\n    includes: [One]\n");
-        Assert.Equal([true, true, false], List.Entries.Select(Track.Requirements.CanFinish));
+        Assert.Equal([true, true, false], Goals.Select(goal => goal.CanFinish()));
     }
 
     [Fact]

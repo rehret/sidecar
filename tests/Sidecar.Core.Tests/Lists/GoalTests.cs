@@ -1,6 +1,7 @@
 using Sidecar.Core.IO;
 using Sidecar.Core.Lists;
 using Sidecar.Core.Notes;
+using Sidecar.Core.Reference;
 
 namespace Sidecar.Core.Tests.Lists;
 
@@ -58,12 +59,14 @@ public sealed class GoalTests : IDisposable
 
     private string Read(string path) => File.ReadAllText(dir.Combine(path.Split('/')));
     private ListEditor Editor(string playthrough = "main") => new(dir.Path, playthrough, new Bin(), Day1);
-    private Tracker Track(string playthrough = "main") => new(ListFiles.Lists(dir.Path, playthrough), ListFiles.LoadProgress(dir.Path, playthrough));
+    private Playthrough Load(string playthrough = "main") => new(ListFiles.Lists(dir.Path, playthrough), ListFiles.LoadProgress(dir.Path, playthrough));
+    private ProgressAudit Audit() => new(Load());
     private GoalListDefinition List => ListFiles.Lists(dir.Path, "main").Single();
-    private static GoalDefinition Entry(Tracker track, string title) => track.Lists.SelectMany(l => l.Entries).Single(e => e.Title == title);
+    private static Goal FindGoal(Playthrough playthrough, string title) => playthrough.Goals.Single(goal => goal.Definition.Title == title);
+    private static Goal FindGoal(Playthrough playthrough, GoalListDefinition list, int index) => playthrough.FindGoal(new GoalId(list.File, list.Entries[index].Title))!;
     private static string Show(IEnumerable<ItemShortfall> needs) => string.Join(", ", needs.Select(n => $"{n.Name} {n.Have}/{n.Total}"));
-    private static string Show(Tracker track, string title) => string.Join(", ", track.Requirements.GetTotals(track.Includes.GetNode(track.Lists[0], Entry(track, title))).Select(n => $"{n.Item.Label} {n.Have}/{n.Total}"));
-    private string Places() { var t = Track(); return string.Join(" ", t.Lists[0].Entries.Select(e => t.Status.GetPlace(t.Lists[0], e))); }
+    private static string Show(Playthrough playthrough, string title) => string.Join(", ", FindGoal(playthrough, title).GetTotals().Select(n => $"{n.Item.Label} {n.Have}/{n.Total}"));
+    private string Places() => string.Join(" ", Load().Lists[0].Goals.Select(goal => goal.Place));
     private static ItemKey Part(string goal, string name = "Blueprint") => new(name, "ships", goal);
 
     [Fact]
@@ -77,15 +80,15 @@ public sealed class GoalTests : IDisposable
         Editor().SetHave(new ItemKey("Grip", "a", "Bow"), 1);
         Editor().MoveEntryTo(A(), "Bow", B());
         Assert.Equal("name: B\nentries:\n  - title: There\n  # why\n  - title: Bow\n    needs:\n      - name: Grip\n        part: true\n", Read("lists/b.yaml"));
-        var track = Track();
-        Assert.Equal(1, track.Requirements.GetAmountHeld(new ItemKey("Grip", "b", "Bow")));
-        Assert.Equal(0, track.Requirements.GetAmountHeld(new ItemKey("Grip", "a", "Bow")));
-        Assert.Equal(GoalPlace.Later, track.Status.GetPlace(B(), B().Entries[1]));     // its place goes along
-        Assert.Equal(GoalPlace.Working, track.Status.GetPlace(B(), B().Entries[0]));
+        var track = Load();
+        Assert.Equal(1, track.GetAmountHeld(new ItemKey("Grip", "b", "Bow")));
+        Assert.Equal(0, track.GetAmountHeld(new ItemKey("Grip", "a", "Bow")));
+        Assert.Equal(GoalPlace.Later, FindGoal(track, B(), 1).Place);     // its place goes along
+        Assert.Equal(GoalPlace.Working, FindGoal(track, B(), 0).Place);
         // Finished stays finished.
         Editor().Finish(B(), "Bow");
         Editor().MoveEntryTo(B(), "Bow", A());
-        Assert.True(Track().Status.IsFinished(A(), A().Entries[1]));
+        Assert.True(FindGoal(Load(), A(), 1).IsFinished);
         var before = (Read("lists/a.yaml"), Read("lists/b.yaml"), Read("playthroughs/main/progress.yaml"));
         Write("lists/b.yaml", "name: B\nentries:\n  - title: bow\n");
         Assert.Throws<ArgumentException>(() => Editor().MoveEntryTo(A(), "Bow", B()));
@@ -112,12 +115,12 @@ public sealed class GoalTests : IDisposable
     {
         Editor().SetHave(Part("Scout"), 1);
         Editor().SetHave("Pilot", 1);
-        var track = Track();
-        Assert.Equal("Scout: Blueprint 1/1, Pilot 1/1, Hauler: Blueprint 0/1, Steel 0/5", Show(track.Requirements.GetShortfalls()));
-        Assert.True(track.Requirements.IsReady(Entry(track, "Scout")));
-        Assert.Equal(0, track.Requirements.GetAmountHeld("Blueprint"));
-        Assert.Null(track.Requirements.IsConsumed("Blueprint"));
-        Assert.Empty(track.Audit.FindUnneededHeld());
+        var track = Load();
+        Assert.Equal("Scout: Blueprint 1/1, Pilot 1/1, Hauler: Blueprint 0/1, Steel 0/5", Show(track.GetShortfalls()));
+        Assert.True(FindGoal(track, "Scout").IsReady());
+        Assert.Equal(0, track.GetAmountHeld("Blueprint"));
+        Assert.Null(track.IsConsumed("Blueprint"));
+        Assert.Empty(new ProgressAudit(track).FindUnneededHeld());
     }
 
     [Fact]
@@ -126,7 +129,7 @@ public sealed class GoalTests : IDisposable
         foreach (var goal in new[] { "Scout", "Hauler" }) Editor().SetHave(Part(goal), 1);
         Editor().SetHave("Blueprint", 2);
         Editor().SetHave(Part("Scout"), 0);
-        Assert.Equal((0, 1, 2), (Track().Requirements.GetAmountHeld(Part("Scout")), Track().Requirements.GetAmountHeld(Part("Hauler")), Track().Requirements.GetAmountHeld("Blueprint")));
+        Assert.Equal((0, 1, 2), (Load().GetAmountHeld(Part("Scout")), Load().GetAmountHeld(Part("Hauler")), Load().GetAmountHeld("Blueprint")));
     }
 
     [Fact]
@@ -136,14 +139,14 @@ public sealed class GoalTests : IDisposable
         Editor().SetHave("Steel", 4);
         Editor().SetHave("Paint", 1);
         var finished = Editor().Finish(List, "Hauler");
-        Assert.Equal((0, 1, 1), (Track().Requirements.GetAmountHeld(Part("Hauler")), Track().Requirements.GetAmountHeld("Steel"), Track().Requirements.GetAmountHeld("Paint")));
-        var track = Track();
-        Assert.True(track.Requirements.IsMet(track.Lists[0], Entry(track, "Hauler"), track.Requirements.GetRequired(Entry(track, "Hauler"))[0]));
+        Assert.Equal((0, 1, 1), (Load().GetAmountHeld(Part("Hauler")), Load().GetAmountHeld("Steel"), Load().GetAmountHeld("Paint")));
+        var track = Load();
+        Assert.True(FindGoal(track, "Hauler").IsMet(FindGoal(track, "Hauler").RequiredItems[0]));
         Editor().SetState(List, "Hauler", false);
-        Assert.Equal(0, Track().Requirements.GetAmountHeld(Part("Hauler")));
+        Assert.Equal(0, Load().GetAmountHeld(Part("Hauler")));
         Editor().Finish(List, "Hauler");
         Editor().Undo(finished with { Spent = [(Part("Hauler"), 1, Day1)] });
-        Assert.Equal(1, Track().Requirements.GetAmountHeld(Part("Hauler")));
+        Assert.Equal(1, Load().GetAmountHeld(Part("Hauler")));
     }
 
     [Fact]
@@ -151,67 +154,67 @@ public sealed class GoalTests : IDisposable
     {
         Editor().SetHave(Part("Hauler"), 1);
         Editor().SetHave("Steel", 3);
-        var track = Track();
-        Assert.True(track.Requirements.IsReady(Entry(track, "Hauler")));
-        Assert.Equal("Paint 0/1", Show(track.Requirements.GetOptionalShortfalls()));
+        var track = Load();
+        Assert.True(FindGoal(track, "Hauler").IsReady());
+        Assert.Equal("Paint 0/1", Show(track.GetOptionalShortfalls()));
         Editor().Finish(List, "Hauler");
-        var paint = Assert.Single(Track().Requirements.GetOptionalShortfalls());
+        var paint = Assert.Single(Load().GetOptionalShortfalls());
         Editor().Spend(paint, 1);
-        Assert.Empty(Track().Requirements.GetOptionalShortfalls());
-        Assert.Equal(0, Track().Requirements.GetAmountHeld("Paint"));
+        Assert.Empty(Load().GetOptionalShortfalls());
+        Assert.Equal(0, Load().GetAmountHeld("Paint"));
         Assert.Contains("spent:", Read("playthroughs/main/progress.yaml"));
         Editor().SetState(List, "Hauler", false);
         Assert.DoesNotContain("spent:", Read("playthroughs/main/progress.yaml"));
-        Assert.Equal("Paint 0/1", Show(Track().Requirements.GetOptionalShortfalls()));
+        Assert.Equal("Paint 0/1", Show(Load().GetOptionalShortfalls()));
     }
 
     [Fact]
     public void Something_required_elsewhere_is_listed_once_as_needed()
     {
         Editor().AddNeed(List, "Scout", "Paint", null, false);
-        Assert.Empty(Track().Requirements.GetOptionalShortfalls());
-        Assert.Contains("Paint 0/1", Show(Track().Requirements.GetShortfalls()));
+        Assert.Empty(Load().GetOptionalShortfalls());
+        Assert.Contains("Paint 0/1", Show(Load().GetShortfalls()));
         Editor().SetHave("Paint", 1);
         Editor().Finish(List, "Hauler");
-        Assert.Empty(Track().Requirements.GetOptionalShortfalls());          // Scout comes first
+        Assert.Empty(Load().GetOptionalShortfalls());          // Scout comes first
         Editor().Finish(List, "Scout");              // and spends it
-        Assert.Equal("Paint 0/1", Show(Track().Requirements.GetOptionalShortfalls()));
+        Assert.Equal("Paint 0/1", Show(Load().GetOptionalShortfalls()));
     }
 
     [Fact]
     public void A_bigger_goal_counts_what_it_includes_once_per_name_and_per_part()
     {
         Editor().SetHave("Steel", 4);
-        var track = Track();
+        var track = Load();
         Assert.Equal("Steel 4/5, Pilot 0/1, Scout: Blueprint 0/1, Hauler: Blueprint 0/1", Show(track, "Fleet"));
-        Assert.Equal("Steel 4/5, Pilot 0/1, Scout: Blueprint 0/1, Hauler: Blueprint 0/1", Show(track.Requirements.GetShortfalls(new GoalId("ships", "Fleet"))));
-        Assert.Equal(0.2, track.Requirements.GetCompletion(Entry(track, "Fleet"))!.Value, 3);
+        Assert.Equal("Steel 4/5, Pilot 0/1, Scout: Blueprint 0/1, Hauler: Blueprint 0/1", Show(FindGoal(track, "Fleet").GetShortfalls()));
+        Assert.Equal(0.2, FindGoal(track, "Fleet").GetCompletion()!.Value, 3);
         // What a finished one used up counts as had.
         Editor().Finish(List, "Hauler");
-        Assert.Equal("Steel 4/5, Pilot 0/1, Scout: Blueprint 0/1, Hauler: Blueprint 1/1", Show(Track(), "Fleet"));
+        Assert.Equal("Steel 4/5, Pilot 0/1, Scout: Blueprint 0/1, Hauler: Blueprint 1/1", Show(Load(), "Fleet"));
         // It's ready once it has its own and what it includes is finished.
         Editor().SetHave("Steel", 2);
         Editor().SetHave("Pilot", 1);
-        track = Track();
-        Assert.False(track.Requirements.IsReady(Entry(track, "Fleet")));
+        track = Load();
+        Assert.False(FindGoal(track, "Fleet").IsReady());
         Editor().Finish(List, "Scout");
         Editor().SetHave("Steel", 2);
-        track = Track();
-        Assert.True(track.Requirements.IsReady(Entry(track, "Fleet")));
+        track = Load();
+        Assert.True(FindGoal(track, "Fleet").IsReady());
     }
 
     [Fact]
     public void Loops_are_refused_and_one_written_by_hand_ends()
     {
-        var track = Track();
-        GoalNode Node(string title) => track.Includes.GetNode(track.Lists[0], Entry(track, title));
-        Assert.False(track.Includes.CanInclude(Node("Scout"), Node("Fleet")));
-        Assert.False(track.Includes.CanInclude(Node("Scout"), Node("Scout")));
-        Assert.True(track.Includes.CanInclude(Node("Scout"), Node("Hauler")));
+        var track = Load();
+        Goal Node(string title) => FindGoal(track, title);
+        Assert.False(Node("Scout").CanInclude(Node("Fleet")));
+        Assert.False(Node("Scout").CanInclude(Node("Scout")));
+        Assert.True(Node("Scout").CanInclude(Node("Hauler")));
         Editor().Include(List, "Scout", "Fleet");
-        track = Track();
-        Assert.Equal(["Scout", "Hauler"], track.Includes.GetAllIncludes(Node("Fleet")).Select(n => n.Entry!.Title));
-        Assert.Equal(["Fleet", "Hauler"], track.Includes.GetAllIncludes(Node("Scout")).Select(n => n.Entry!.Title));
+        track = Load();
+        Assert.Equal(["Scout", "Hauler"], Node("Fleet").GetAllIncludes().Select(g => g.Definition.Title));
+        Assert.Equal(["Fleet", "Hauler"], Node("Scout").GetAllIncludes().Select(g => g.Definition.Title));
     }
 
     [Fact]
@@ -219,11 +222,11 @@ public sealed class GoalTests : IDisposable
     {
         Write("lists/a.yaml", "entries:\n  - title: Big\n    card: big\n    needs: [One]\n");
         Write("lists/b.yaml", "entries:\n  - title: Small\n    card: small\n    needs: [Two]\n  - title: Copy\n    card: SMALL\n");
-        var track = new Tracker(ListFiles.Lists(dir.Path, "main"), ListFiles.LoadProgress(dir.Path, "main"), new Dictionary<string, IReadOnlyList<string>> { ["big"] = ["small", "bare", "gone"], ["small"] = [], ["bare"] = ["small"] });
-        Assert.Equal(["small", "bare"], track.Includes.GetDirectIncludes(track.Includes.GetCardNode("big")).Select(n => n.Card));
-        Assert.Equal(["One", "Two"], track.Requirements.GetTotals(track.Includes.GetCardNode("big")).Select(n => n.Item.Name));
-        Assert.Equal(["big", "bare"], track.Includes.GetIncludedBy(track.Includes.GetCardNode("small")).Select(n => n.Card));
-        Assert.Equal(["Small", "Copy"], Assert.Single(track.Audit.FindSharedCards()).Goals.Select(g => g.Definition.Title));
+        var track = new Playthrough(ListFiles.Lists(dir.Path, "main"), ListFiles.LoadProgress(dir.Path, "main"), [new ReferenceItem("big", null) { Id = "big", Includes = ["small", "bare", "gone"] }, new ReferenceItem("small", null) { Id = "small" }, new ReferenceItem("bare", null) { Id = "bare", Includes = ["small"] }]);
+        Assert.Equal(["small", "bare"], track.FindCard("big")!.Includes.Select(card => card.Id));
+        Assert.Equal(["One", "Two"], track.FindCard("big")!.GetTotals().Select(n => n.Item.Name));
+        Assert.Equal(["big", "bare"], track.FindCard("small")!.IncludedBy.Select(card => card.Id));
+        Assert.Equal(["Small", "Copy"], Assert.Single(new ProgressAudit(track).FindSharedCards()).Goals.Select(g => g.Definition.Title));
     }
 
     [Fact]
@@ -231,8 +234,8 @@ public sealed class GoalTests : IDisposable
     {
         Write("lists/b.yaml", "entries:\n  - title: Small\n    card: small\n    needs: [Two]\n");
         Write("playthroughs/main/progress.yaml", "entries:\n  - list: b\n    title: Small\n    place: later\n");
-        var track = new Tracker(ListFiles.Lists(dir.Path, "main"), ListFiles.LoadProgress(dir.Path, "main"), new Dictionary<string, IReadOnlyList<string>> { ["bare"] = ["small"], ["small"] = [] });
-        Assert.Equal(["Two"], track.Requirements.GetTotals(track.Includes.GetCardNode("bare")).Select(n => n.Item.Name));
+        var track = new Playthrough(ListFiles.Lists(dir.Path, "main"), ListFiles.LoadProgress(dir.Path, "main"), [new ReferenceItem("bare", null) { Id = "bare", Includes = ["small"] }, new ReferenceItem("small", null) { Id = "small" }]);
+        Assert.Equal(["Two"], track.FindCard("bare")!.GetTotals().Select(n => n.Item.Name));
     }
 
     [Fact]
@@ -242,7 +245,7 @@ public sealed class GoalTests : IDisposable
         Assert.False(File.Exists(Path.Combine(dir.Path, "playthroughs", "main", "progress.yaml")) && Read("playthroughs/main/progress.yaml").Contains("working"));
         Editor().PutInLater(List, "Fleet");
         Assert.Equal("Working Working Later", Places());
-        Assert.Equal("Scout: Blueprint 0/1, Pilot 0/1, Hauler: Blueprint 0/1, Steel 0/3", Show(Track().Requirements.GetShortfalls()));
+        Assert.Equal("Scout: Blueprint 0/1, Pilot 0/1, Hauler: Blueprint 0/1, Steel 0/3", Show(Load().GetShortfalls()));
         var before = Read("playthroughs/main/progress.yaml");
         var started = Editor().Start([(List, "Fleet")]);
         Assert.Equal("Working Working Working", Places());
@@ -268,9 +271,9 @@ public sealed class GoalTests : IDisposable
     public void A_goal_for_later_is_left_out_of_a_total_unless_the_bigger_one_is_too()
     {
         Editor().PutInLater(List, "Hauler");
-        Assert.Equal("Steel 0/2, Pilot 0/1, Scout: Blueprint 0/1", Show(Track(), "Fleet"));
+        Assert.Equal("Steel 0/2, Pilot 0/1, Scout: Blueprint 0/1", Show(Load(), "Fleet"));
         Editor().PutInLater(List, "Fleet");
-        Assert.Equal("Steel 0/5, Pilot 0/1, Scout: Blueprint 0/1, Hauler: Blueprint 0/1", Show(Track(), "Fleet"));
+        Assert.Equal("Steel 0/5, Pilot 0/1, Scout: Blueprint 0/1, Hauler: Blueprint 0/1", Show(Load(), "Fleet"));
     }
 
     [Fact]
@@ -279,7 +282,7 @@ public sealed class GoalTests : IDisposable
         Editor().SetHave(Part("Scout"), 1);
         Editor().RemoveEntry(List, "Scout");
         Assert.Equal(["Hauler"], List.Entries[1].Includes);
-        Assert.Empty(Track().Audit.FindUnneededHeld());
+        Assert.Empty(Audit().FindUnneededHeld());
     }
 
     [Fact]
@@ -289,7 +292,7 @@ public sealed class GoalTests : IDisposable
         foreach (var user in new[] { "main", second }) Editor(user).SetHave(Part("Scout"), 1);
         Editor().RenameEntry(List, "Scout", "Ranger");
         Assert.Equal(["Ranger", "Hauler"], List.Entries[2].Includes);
-        Assert.Equal((1, 1, 0), (Track().Requirements.GetAmountHeld(Part("Ranger")), Track(second).Requirements.GetAmountHeld(Part("Ranger")), Track().Requirements.GetAmountHeld(Part("Scout"))));
+        Assert.Equal((1, 1, 0), (Load().GetAmountHeld(Part("Ranger")), Load(second).GetAmountHeld(Part("Ranger")), Load().GetAmountHeld(Part("Scout"))));
     }
 
     [Fact]
@@ -300,10 +303,10 @@ public sealed class GoalTests : IDisposable
         Editor().SetHave("Pilot", 1);
         Editor().SetPart(List, "Scout", "Engine", true);
         Editor().SetPart(List, "Scout", "Pilot", true);
-        Assert.Equal((1, 0, 0, 1), (Track().Requirements.GetAmountHeld(Part("Scout", "Engine")), Track().Requirements.GetAmountHeld("Engine"), Track().Requirements.GetAmountHeld(Part("Scout", "Pilot")), Track().Requirements.GetAmountHeld("Pilot")));
+        Assert.Equal((1, 0, 0, 1), (Load().GetAmountHeld(Part("Scout", "Engine")), Load().GetAmountHeld("Engine"), Load().GetAmountHeld(Part("Scout", "Pilot")), Load().GetAmountHeld("Pilot")));
         Assert.True(List.Entries[0].Needs.Single(n => n.Name == "Engine") is { GoalSpecific: true, Consumed: true });
         Editor().SetPart(List, "Scout", "Engine", false);
-        Assert.Equal((0, 1), (Track().Requirements.GetAmountHeld(Part("Scout", "Engine")), Track().Requirements.GetAmountHeld("Engine")));
+        Assert.Equal((0, 1), (Load().GetAmountHeld(Part("Scout", "Engine")), Load().GetAmountHeld("Engine")));
     }
 
     [Fact]
@@ -313,7 +316,7 @@ public sealed class GoalTests : IDisposable
         Editor().AddNeed(List, "Scout", "Engine", null, false);
         Editor().AddNeed(List, "Fleet", "Engine", null, false);
         foreach (var user in new[] { "main", second }) Editor(user).SetHave("Engine", 1);
-        Requirement Of(string goal, string name) => Entry(Track(), goal).Needs.Single(n => n.Name == name);
+        Requirement Of(string goal, string name) => FindGoal(Load(), goal).Definition.Needs.Single(n => n.Name == name);
         void Change(string goal, RequirementChange was, RequirementChange to) => Editor().ChangeNeed(List, goal, was, to, everywhere: true);
         RequirementChange engine = new("Engine", null, false, false, false), motor = new("Motor", 3, true, true, true), drive = new("Drive", null, false, false, false);
 
@@ -325,7 +328,7 @@ public sealed class GoalTests : IDisposable
         foreach (var user in new[] { "main", second }) Editor(user).SetHave(Part("Scout", "Motor"), 2);
         Change("Scout", motor, drive);
         Assert.True(Of("Scout", "Drive") is { Amount: null, Consumed: false, GoalSpecific: false, Optional: false });
-        Assert.Equal((2, 2), (Track().Requirements.GetAmountHeld("Drive"), Track(second).Requirements.GetAmountHeld("Drive")));
+        Assert.Equal((2, 2), (Load().GetAmountHeld("Drive"), Load(second).GetAmountHeld("Drive")));
         Change("Fleet", engine, new("Core", 2, true, false, false));
         Assert.True(Of("Fleet", "Core") is { Amount: 2, Consumed: true });
 
@@ -345,9 +348,9 @@ public sealed class GoalTests : IDisposable
         Editor().SetUsedUp("Fleet plan", true);
         Assert.Equal(["Blueprint", "Blueprint", "Fleet plan"], List.Entries.Select(e => e.Needs.Single(n => n.Name.Contains("lan") || n.Name == "Blueprint").Name));
         Editor().RenameNeedHere(List, "Scout", "Blueprint", "Schematic");
-        Assert.Equal(1, Track().Requirements.GetAmountHeld(Part("Scout", "Schematic")));
+        Assert.Equal(1, Load().GetAmountHeld(Part("Scout", "Schematic")));
         Editor().RemoveNeed(List, "Scout", "Schematic");
-        Assert.Empty(Track().Audit.FindUnneededHeld());
+        Assert.Empty(Audit().FindUnneededHeld());
     }
 
     [Fact]
@@ -357,7 +360,7 @@ public sealed class GoalTests : IDisposable
         Editor().SetHave(Part("Scout"), 1);
         Editor().MoveNeedTo(List, "Scout", "Blueprint", "Fleet");
         Assert.Equal("https://x.example/b", Assert.Single(List.Entries[2].Needs.Single(n => n.GoalSpecific).Links).Url);
-        Assert.Equal((0, 1), (Track().Requirements.GetAmountHeld(Part("Scout")), Track().Requirements.GetAmountHeld(Part("Fleet"))));
+        Assert.Equal((0, 1), (Load().GetAmountHeld(Part("Scout")), Load().GetAmountHeld(Part("Fleet"))));
         Assert.Throws<ArgumentException>(() => Editor().MoveNeedTo(List, "Scout", "Pilot", "Fleet"));
     }
 
@@ -367,10 +370,10 @@ public sealed class GoalTests : IDisposable
         var terms = new TermFile(dir.Path);
         terms.Keep(new Term("Paint", "https://x.example/paint"));
         Editor().Finish(List, "Hauler");
-        Editor().Spend(Track().Requirements.GetOptionalShortfalls().Single(), 1);
+        Editor().Spend(Load().GetOptionalShortfalls().Single(), 1);
         Editor().RenameNeed("Paint", "Red paint");
         Assert.Equal(new Term("Red paint", "https://x.example/paint"), Assert.Single(terms.Load().Terms));
-        Assert.Empty(Track().Requirements.GetOptionalShortfalls());
+        Assert.Empty(Load().GetOptionalShortfalls());
     }
 
     [Fact]
