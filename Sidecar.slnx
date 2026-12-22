@@ -5,6 +5,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Sidecar.App.Tests/Sidecar.App.Tests.csproj" />
+    <Project Path="tests/Sidecar.App.UiTests/Sidecar.App.UiTests.csproj" />
     <Project Path="tests/Sidecar.Core.Tests/Sidecar.Core.Tests.csproj" />
   </Folder>
 </Solution>
