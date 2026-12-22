@@ -6,13 +6,13 @@ namespace Sidecar.Core.Lists;
 /// </summary>
 public sealed class RequirementMath
 {
-    private readonly IReadOnlyList<GoalList> lists;
+    private readonly IReadOnlyList<GoalListDefinition> lists;
     private readonly Progress progress;
     private readonly GoalStatus status;
     private readonly IncludeGraph includes;
     private readonly HashSet<string> consumedNames = [];
 
-    public RequirementMath(IReadOnlyList<GoalList> lists, Progress progress, GoalStatus status, IncludeGraph includes)
+    public RequirementMath(IReadOnlyList<GoalListDefinition> lists, Progress progress, GoalStatus status, IncludeGraph includes)
     {
         this.lists = lists;
         this.progress = progress;
@@ -41,7 +41,7 @@ public sealed class RequirementMath
     /// What one goal requires, one row per item. When the goal lists an item as both required and optional, it's
     /// required.
     /// </summary>
-    public IReadOnlyList<GoalRequirement> GetGoalRequirements(Goal goal) =>
+    public IReadOnlyList<GoalRequirement> GetGoalRequirements(GoalDefinition goal) =>
         goal.Needs.GroupBy(goal.GetItemKey).Select(group =>
         {
             var optional = group.All(r => r.Optional);
@@ -50,14 +50,14 @@ public sealed class RequirementMath
             return new GoalRequirement(group.Key, CombineAmounts(amounts, consumed), consumed, optional);
         }).ToList();
 
-    public IReadOnlyList<GoalRequirement> GetRequired(Goal goal) =>
+    public IReadOnlyList<GoalRequirement> GetRequired(GoalDefinition goal) =>
         GetGoalRequirements(goal).Where(r => !r.Optional).ToList();
 
     /// <summary>
     /// The goals this one includes that have to be finished first. A goal in Later doesn't block it, and neither does
     /// a goal that includes this one in turn.
     /// </summary>
-    public IReadOnlyList<GoalNode> FindBlockingGoals(Goal goal)
+    public IReadOnlyList<GoalNode> FindBlockingGoals(GoalDefinition goal)
     {
         if (lists.FindListOf(goal) is not { } list) return [];
         var blocking = new List<GoalNode>();
@@ -73,11 +73,11 @@ public sealed class RequirementMath
     }
 
     /// <summary>Whether everything it requires is held and nothing it includes blocks it. True when it requires and includes nothing.</summary>
-    public bool CanFinish(Goal goal) =>
+    public bool CanFinish(GoalDefinition goal) =>
         GetRequired(goal).All(r => GetAmountHeld(r.Item) >= r.Count) && FindBlockingGoals(goal).Count == 0;
 
     /// <summary>Whether it can be finished and has something to finish: a requirement, or a goal it includes.</summary>
-    public bool IsReady(Goal goal)
+    public bool IsReady(GoalDefinition goal)
     {
         if (!CanFinish(goal)) return false;
         if (GetRequired(goal).Count > 0) return true;
@@ -86,7 +86,7 @@ public sealed class RequirementMath
     }
 
     /// <summary>Whether a goal has enough of an item. A finished goal keeps what it required, whatever is held now.</summary>
-    public bool IsMet(GoalList list, Goal goal, GoalRequirement requirement)
+    public bool IsMet(GoalListDefinition list, GoalDefinition goal, GoalRequirement requirement)
     {
         if (!status.IsFinished(list, goal)) return GetAmountHeld(requirement.Item) >= requirement.Count;
         return !requirement.Optional || GetRemainingOptionalAmount(list, goal, requirement) == 0;
@@ -96,7 +96,7 @@ public sealed class RequirementMath
     /// How far along a goal is, from 0 to 1, counting what the goals it includes require too. It's the average over
     /// the items, so having 7 of 8 of something counts as 7/8. Null when nothing is required.
     /// </summary>
-    public double? GetCompletion(Goal goal)
+    public double? GetCompletion(GoalDefinition goal)
     {
         if (lists.FindListOf(goal) is not { } list) return null;
         var totals = GetTotals(includes.GetNode(list, goal));
@@ -161,7 +161,7 @@ public sealed class RequirementMath
     }
 
     /// <summary>How much of an optional item a finished goal still wants, or null when it wants no more.</summary>
-    public ItemShortfall? FindRemainingOptional(GoalList list, Goal goal, ItemKey item)
+    public ItemShortfall? FindRemainingOptional(GoalListDefinition list, GoalDefinition goal, ItemKey item)
     {
         if (!status.IsFinished(list, goal)) return null;
         if (GetGoalRequirements(goal).FirstOrDefault(r => r.Item == item && r.Optional) is not
@@ -178,15 +178,15 @@ public sealed class RequirementMath
     internal bool IsConsumedName(string name) => consumedNames.Contains(Names.Key(name));
 
     /// <summary>One goal's demand for one item, before demands are combined into a row per item.</summary>
-    private sealed record Demand(GoalList List, Goal Goal, GoalRequirement Requirement, int Amount, bool Finished);
+    private sealed record Demand(GoalListDefinition List, GoalDefinition Goal, GoalRequirement Requirement, int Amount, bool Finished);
 
     /// <summary>A finished goal only still wants what it hasn't spent or doesn't hold yet.</summary>
-    private Demand DemandOptional(GoalList list, Goal goal, GoalRequirement requirement) =>
+    private Demand DemandOptional(GoalListDefinition list, GoalDefinition goal, GoalRequirement requirement) =>
         status.IsFinished(list, goal)
             ? new Demand(list, goal, requirement, GetRemainingOptionalAmount(list, goal, requirement), Finished: true)
             : new Demand(list, goal, requirement, requirement.Count, Finished: false);
 
-    private int GetRemainingOptionalAmount(GoalList list, Goal goal, GoalRequirement requirement)
+    private int GetRemainingOptionalAmount(GoalListDefinition list, GoalDefinition goal, GoalRequirement requirement)
     {
         if (!requirement.Consumed) return GetAmountHeld(requirement.Item) >= requirement.Count ? 0 : requirement.Count;
         var spentOnThisGoal = status.FindProgress(list, goal)?.Spent.Where(s => Names.Same(s.Name, requirement.Name))
@@ -195,7 +195,7 @@ public sealed class RequirementMath
     }
 
     /// <summary>The active goals; or, given a goal, that goal and the goals it includes.</summary>
-    private IReadOnlyList<(GoalList List, Goal Entry)> GetGoalsToCount(GoalId? only)
+    private IReadOnlyList<(GoalListDefinition List, GoalDefinition Entry)> GetGoalsToCount(GoalId? only)
     {
         if (only is null) return status.GetActiveGoals().ToList();
         var goal = lists.AllGoals().Where(g => new GoalId(g.List.File, g.Entry.Title) == only).Take(1).ToList();

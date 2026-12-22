@@ -52,7 +52,7 @@ public sealed class ListTests : IDisposable
     private string Read(string path) => File.ReadAllText(dir.Combine(path.Split('/')));
     private ListEditor Editor(string playthrough = "main") => new(dir.Path, playthrough, new Bin());
     private Tracker Track(string playthrough = "main") => new(ListFiles.Lists(dir.Path, playthrough), ListFiles.LoadProgress(dir.Path, playthrough));
-    private GoalList List(string playthrough = "main") => ListFiles.Lists(dir.Path, playthrough).Single();
+    private GoalListDefinition List(string playthrough = "main") => ListFiles.Lists(dir.Path, playthrough).Single();
     private static string Show(IEnumerable<ItemShortfall> needs) => string.Join(", ", needs.Select(n => $"{n.Name} {n.Have}/{n.Total}"));
 
     [Fact]
@@ -169,7 +169,7 @@ public sealed class ListTests : IDisposable
     {
         var second = TwoPlaythroughs();
         var own = Editor(second).CreateList("Own", shared: false);
-        GoalList Own() => ListFiles.Lists(dir.Path, second).Single(l => l.File == own);
+        GoalListDefinition Own() => ListFiles.Lists(dir.Path, second).Single(l => l.File == own);
         Editor(second).AddEntry(Own(), "X");
         Editor(second).AddNeed(Own(), "X", "Level", 9, false);
         Editor(second).SetHave("Level", 7);

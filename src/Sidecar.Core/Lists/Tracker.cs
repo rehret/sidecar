@@ -7,7 +7,7 @@ namespace Sidecar.Core.Lists;
 public sealed class Tracker
 {
     /// <param name="cards">The ids of the game's reference cards, each with the ids of the cards it includes.</param>
-    public Tracker(IReadOnlyList<GoalList> lists,
+    public Tracker(IReadOnlyList<GoalListDefinition> lists,
         Progress state,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? cards = null)
     {
@@ -19,7 +19,7 @@ public sealed class Tracker
         Audit = new ProgressAudit(lists, state, Requirements);
     }
 
-    public IReadOnlyList<GoalList> Lists { get; }
+    public IReadOnlyList<GoalListDefinition> Lists { get; }
     public Progress State { get; }
 
     /// <summary>Where each goal stands: finished, in Later, or being worked on.</summary>

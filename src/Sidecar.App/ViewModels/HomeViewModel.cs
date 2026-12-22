@@ -244,7 +244,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
 
     private static DateTime Edited(string path) => File.GetLastWriteTime(path);   // a file that's gone gives a date long ago
 
-    private string Detail(GoalList list, Goal entry)
+    private string Detail(GoalListDefinition list, GoalDefinition entry)
     {
         var track = Lists.Track;
         var needs = track.Requirements.GetTotals(track.Includes.GetNode(list, entry));

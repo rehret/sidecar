@@ -30,7 +30,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public ObservableCollection<GameEntry> Games { get; } = [];
     public ObservableCollection<PageConfig> Pages { get; } = [];
     public ObservableCollection<AppConfig> Apps { get; } = [];
-    public ObservableCollection<PlaythroughInfo> Playthroughs { get; } = [];
+    public ObservableCollection<PlaythroughFolder> Playthroughs { get; } = [];
 
     [ObservableProperty] private string configFolder = "";
     [ObservableProperty] private GameEntry? selectedGame;
@@ -138,7 +138,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Where goals and needs get their links by name.</summary>
     public SitesViewModel Sites => sites ??= new SitesViewModel(() => SelectedGame?.Config?.Lookup ?? [], SetSites, () => ListsViewModel.SampleName(ListsOfGame()), () => LookUps.Detect(ListsOfGame()), () => Dialogs);
 
-    private IReadOnlyList<GoalList> ListsOfGame()
+    private IReadOnlyList<GoalListDefinition> ListsOfGame()
     {
         try { return SelectedGame is { } game ? ListFiles.AllLists(game.FolderPath) : []; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }   // only for a suggestion
@@ -243,14 +243,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task RenamePlaythrough(PlaythroughInfo item)
+    private async Task RenamePlaythrough(PlaythroughFolder item)
     {
         if (SelectedGame is not { } game || Dialogs is null || await Dialogs.AskText("Rename playthrough", "New name:", item.Name) is not { } name || name == item.Name) return;
         Apply(() => new ListEditor(game.FolderPath, item.Folder).RenamePlaythrough(item.Folder, name));
     }
 
     [RelayCommand]
-    private async Task RemovePlaythrough(PlaythroughInfo item)
+    private async Task RemovePlaythrough(PlaythroughFolder item)
     {
         if (SelectedGame is not { } game || Dialogs is null) return;
         if (!await Dialogs.Confirm("Delete playthrough", $"Move \"{item.Name}\", its progress, its journal and its own lists to the Recycle Bin? Shared lists stay.", "Delete")) return;

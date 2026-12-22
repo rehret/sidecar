@@ -7,10 +7,10 @@ using Sidecar.Core.Lists;
 namespace Sidecar.App.ViewModels;
 
 /// <summary>A need on a list's own screen.</summary>
-public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, Goal entry, Requirement need) : ObservableObject
+public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, GoalDefinition entry, Requirement need) : ObservableObject
 {
     private ListScreenViewModel screen = screen;
-    private Goal entry = entry;
+    private GoalDefinition entry = entry;
     private Requirement need = need;
     private string title => entry.Title;
     private Tracker Track => Owner.Track;
@@ -58,7 +58,7 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, Goal 
         else if (await dialogs.Pick("Move to another goal", $"Which goal needs \"{Name}\"?", others) is { } at) Owner.Do(e => e.MoveNeedTo(screen.List, title, Name, others[at]));
     }
 
-    public void Update(ListScreenViewModel nowScreen, Goal nowEntry, Requirement value)
+    public void Update(ListScreenViewModel nowScreen, GoalDefinition nowEntry, Requirement value)
     {
         (screen, entry) = (nowScreen, nowEntry);
         need = value;

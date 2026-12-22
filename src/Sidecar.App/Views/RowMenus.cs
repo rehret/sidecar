@@ -7,7 +7,7 @@ namespace Sidecar.App.Views;
 /// <summary>What can be done with a goal or a need where only a line of it shows: in the panel and on home.</summary>
 internal static class RowMenus
 {
-    public static IEnumerable<Control> ForGoal(ListsViewModel lists, GoalList list, Goal entry)
+    public static IEnumerable<Control> ForGoal(ListsViewModel lists, GoalListDefinition list, GoalDefinition entry)
     {
         var row = new EntryRowViewModel(new ListScreenViewModel(lists, list), entry);
         yield return Menus.Item(entry.Card is null ? "Show it in its list" : "Show it", () => lists.OpenGoal(list, entry));

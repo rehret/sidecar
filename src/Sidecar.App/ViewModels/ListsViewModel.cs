@@ -49,7 +49,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public IReadOnlyList<ReferenceItem> Cards { get; private set; } = [];
     private static Tracker Empty => new([], new Progress("", new Dictionary<string, int>(), [], []));
 
-    public ObservableCollection<PlaythroughInfo> Playthroughs { get; } = [];
+    public ObservableCollection<PlaythroughFolder> Playthroughs { get; } = [];
     public ObservableCollection<ListItemViewModel> Lists { get; } = [];
     public ObservableCollection<OpenEntryViewModel> Ready { get; } = [];
     public ObservableCollection<NeedRowViewModel> Needs { get; } = [];
@@ -65,7 +65,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public ObservableCollection<LinkChipViewModel> FocusLinks { get; } = [];
     public bool HasFocusLinks => FocusLinks.Count > 0;
 
-    [ObservableProperty] private PlaythroughInfo? playthrough;
+    [ObservableProperty] private PlaythroughFolder? playthrough;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsFocused))] private FocusChoice? focus;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsListOpen))] private ListScreenViewModel? openList;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanAddNeed))] private NeedFormViewModel? form;
@@ -162,7 +162,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         Reloaded?.Invoke();
     }
 
-    private PlaythroughInfo? InUse(GameEntry of, IReadOnlyCollection<PlaythroughInfo> among)
+    private PlaythroughFolder? InUse(GameEntry of, IReadOnlyCollection<PlaythroughFolder> among)
     {
         var wanted = chosen.GetValueOrDefault(of.FolderName);
         return among.FirstOrDefault(p => string.Equals(p.Folder, wanted, StringComparison.OrdinalIgnoreCase))
@@ -227,7 +227,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         foreach (var name in new[] { nameof(HasSeveral), nameof(HasPanel), nameof(Heading), nameof(UsesNeeds), nameof(CanFocus), nameof(NothingOpen), nameof(HasNice), nameof(IsIdle), nameof(OfferedLookup), nameof(CanAddNeed), nameof(HasFocusLinks) }) OnPropertyChanged(name);
     }
 
-    public IReadOnlyList<(GoalList List, Goal Entry)> GoalsOf(ItemShortfall need) =>
+    public IReadOnlyList<(GoalListDefinition List, GoalDefinition Entry)> GoalsOf(ItemShortfall need) =>
         Track.Lists.SelectMany(l => l.Entries.Select(e => (List: l, Entry: e))).Where(u => need.For.Contains(u.Entry.Title) && u.Entry.Needs.Any(n => u.Entry.GetItemKey(n) == need.Item)).Select(u => (u.List, u.Entry)).ToList();
 
     private const int MostStartable = 4;
@@ -235,21 +235,21 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     // ---- links ----
 
     /// <summary>The card a goal is connected to, if it's there.</summary>
-    public ReferenceItem? CardOf(Goal entry) => CardWith(entry.Card);
+    public ReferenceItem? CardOf(GoalDefinition entry) => CardWith(entry.Card);
     public ReferenceItem? CardWith(string? id) => id is null ? null : Cards.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>A goal's card page, then its own links, then where its name leads.</summary>
-    public IReadOnlyList<ListLink> GoalLinks(Goal entry)
+    public IReadOnlyList<ListLink> GoalLinks(GoalDefinition entry)
     {
         var card = CardPage(entry);
         return Look.Choose(entry.LookupName, card is null ? OwnLinks(entry) : [card, .. OwnLinks(entry)], []);
     }
 
     /// <summary>The page a goal's card is.</summary>
-    public ListLink? CardPage(Goal entry) => CardOf(entry) is { File: null } page ? new ListLink(page.Name, page.Url!) : null;
+    public ListLink? CardPage(GoalDefinition entry) => CardOf(entry) is { File: null } page ? new ListLink(page.Name, page.Url!) : null;
 
     /// <summary>A goal's links, less the one its card is already.</summary>
-    public IReadOnlyList<ListLink> OwnLinks(Goal entry) => CardOf(entry) is { File: null } page ? entry.Links.Where(l => l.Url != page.Url).ToList() : entry.Links;
+    public IReadOnlyList<ListLink> OwnLinks(GoalDefinition entry) => CardOf(entry) is { File: null } page ? entry.Links.Where(l => l.Url != page.Url).ToList() : entry.Links;
 
     public IReadOnlyList<ListLink> LinksOf(ItemKey need, IReadOnlyList<ListLink> own)
     {
@@ -270,7 +270,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         Change(() => LookupSites.Change(new GameEditor(ConfigFolderOf(game!), recycleBin), game!, now, wanted, was)) is not { } failed || Told(failed);
 
     /// <summary>A name in the lists that shows best how a site writes names.</summary>
-    public static string SampleName(IEnumerable<GoalList> lists) =>
+    public static string SampleName(IEnumerable<GoalListDefinition> lists) =>
         lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs.Select(n => n.Name).Prepend(e.LookupName)).FirstOrDefault(n => n.Contains(' ')) ?? "Some Name";
 
     /// <summary>Looks names up with a search box that was picked on a page, next to the sites that are there.</summary>
@@ -341,10 +341,10 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         site is not null && lookups.Count > 0 && !lookups.Any(l => Names.Same(l.Name, site)) ? Told($"{site} isn't one of the look-up sites anymore. Open the link again and use the page from there.")
         : Change(() => new TermFile(game!.FolderPath).Keep(Look.TermFor(name, site, url), Look.Kept(name, site))) is not { } failed || Told(failed);
 
-    private void SyncEntries(ObservableCollection<OpenEntryViewModel> rows, List<(GoalList List, Goal Entry)> items) =>
+    private void SyncEntries(ObservableCollection<OpenEntryViewModel> rows, List<(GoalListDefinition List, GoalDefinition Entry)> items) =>
         Rows.Sync(rows, items, (r, i) => r.IsFor(i.List, i.Entry), i => new OpenEntryViewModel(this, i.List, i.Entry), (r, i) => r.Update(i.List, i.Entry));
 
-    private GoalList? Find(string file) => Track.Lists.FirstOrDefault(l => string.Equals(l.File, file, StringComparison.OrdinalIgnoreCase));
+    private GoalListDefinition? Find(string file) => Track.Lists.FirstOrDefault(l => string.Equals(l.File, file, StringComparison.OrdinalIgnoreCase));
 
     private string? FocusKey => game is null || Playthrough is null ? null : ListFiles.PlaythroughPath(game.FolderPath, Playthrough.Folder);
 
@@ -355,7 +355,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         ShowAll();
     }
 
-    partial void OnPlaythroughChanged(PlaythroughInfo? value)
+    partial void OnPlaythroughChanged(PlaythroughFolder? value)
     {
         if (loading || value is null || game is null) return;
         chosen[game.FolderName] = value.Folder;
@@ -397,7 +397,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     }
 
     /// <summary>The notes that link to a goal or to its card, which are one thing to the player.</summary>
-    public IReadOnlyList<MentionViewModel> MentionsOf(GoalList list, Goal goal) =>
+    public IReadOnlyList<MentionViewModel> MentionsOf(GoalListDefinition list, GoalDefinition goal) =>
         Show(Map.Mentions([NoteTargets.Of(list, goal), .. CardOf(goal) is { } card ? new[] { NoteTargets.Of(card) } : []]));
 
     public IReadOnlyList<MentionViewModel> MentionsOf(ReferenceItem card) =>
@@ -418,7 +418,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public NoteLinkEditor? NoteLinks => game is null || Playthrough is null ? null : new NoteLinkEditor(game.FolderPath, Playthrough.Folder, recycleBin);
 
     /// <summary>Renames a goal, also in the notes that link to it.</summary>
-    public bool RenameGoal(GoalList list, string title, string newTitle, string? lookup = null)
+    public bool RenameGoal(GoalListDefinition list, string title, string newTitle, string? lookup = null)
     {
         if (NoteLinks is not { } links || list.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) is not { } goal) return false;
         LinkedRename? done = null;
@@ -500,7 +500,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     // ---- working on, later ----
 
-    public void Start(GoalList list, string title)
+    public void Start(GoalListDefinition list, string title)
     {
         Started? started = null;
         DoWithCards(c => (started = c.Start(list.File, title)).Changes, () => WorkingOn(title));
@@ -508,7 +508,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     public static string WorkingOn(string title) => $"Working on {title}";
 
-    public void PutInLater(GoalList list, string title)
+    public void PutInLater(GoalListDefinition list, string title)
     {
         IReadOnlyList<FileChange> done = [];
         if (Do(e => done = GameFiles.Change(game!.FolderPath, () => e.PutInLater(list, title)))) SayWithUndo($"{title} is for later now", done);
@@ -521,7 +521,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public bool HasCards => Cards.Count > 0;
 
     /// <summary>Connects a goal to a card that's there, as starting from the card does.</summary>
-    public async Task Connect(GoalList list, Goal entry)
+    public async Task Connect(GoalListDefinition list, GoalDefinition entry)
     {
         if (Dialogs is null) return;
         var free = Cards.Where(c => c.Id is null || Track.Includes.FindGoalOfCard(c.Id) is null).ToList();
@@ -571,7 +571,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public string NameOf(GoalNode node) => node.Entry?.Title ?? CardWith(node.Card)?.Name ?? node.Card ?? "";
 
     /// <summary>Goes to a goal: its card's page, or its place in its list.</summary>
-    public void OpenGoal(GoalList list, Goal entry)
+    public void OpenGoal(GoalListDefinition list, GoalDefinition entry)
     {
         if (entry.Card is null || OpenCard?.Invoke(entry.Card) != true) ShowList(list.File, entry.Title);
     }
@@ -600,7 +600,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         if (amount == 0 && had > 1) Say($"{need.Label}: {had} down to none", e => e.SetHave(need, had, got));
     }
 
-    public void Finish(GoalList list, string title)
+    public void Finish(GoalListDefinition list, string title)
     {
         Finished? finished = null;
         if (!Do(e => finished = e.Finish(list, title)) || finished is null) return;
@@ -608,7 +608,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         Say($"{finished.Title}: Done{used}", e => e.Undo(finished));
     }
 
-    public bool Group(GoalList list, IReadOnlyList<string> titles, string goal)
+    public bool Group(GoalListDefinition list, IReadOnlyList<string> titles, string goal)
     {
         Grouped? grouped = null;
         if (!Do(e => grouped = e.Group(list, titles, goal)) || grouped is null) return false;
@@ -625,7 +625,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     private List<EntryChoice> OpenChoices() => Names.InOrder(Track.Status.GetActiveGoals(), u => u.Entry.Title).Select(u => new EntryChoice(u.List.File, u.Entry.Title, NameIfSeveral(u.List))).ToList();
 
-    private string? NameIfSeveral(GoalList list) => Track.Lists.Count > 1 ? list.Name : null;
+    private string? NameIfSeveral(GoalListDefinition list) => Track.Lists.Count > 1 ? list.Name : null;
 
     [RelayCommand]
     private void StartNeed()
@@ -727,7 +727,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     }
 
     /// <summary>Puts a goal in another list, with where it stands.</summary>
-    public async Task MoveToList(GoalList list, string title)
+    public async Task MoveToList(GoalListDefinition list, string title)
     {
         if (Dialogs is null || game is not { } of) return;
         var others = Names.InOrder(Track.Lists.Where(l => l.Readable && l.Path != list.Path), l => l.Name);
@@ -738,7 +738,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     }
 
     /// <summary>Puts a link in another goal, and with <paramref name="moves"/> takes it from where it is.</summary>
-    public async Task SendLink(GoalList list, string title, string? need, ListLink link, bool moves)
+    public async Task SendLink(GoalListDefinition list, string title, string? need, ListLink link, bool moves)
     {
         if (Dialogs is null || game is null) return;
         var goals = Track.Lists.Where(l => l.Readable).SelectMany(l => l.Entries.Select(e => (List: l, e.Title))).Where(g => need is not null || g.List.Path != list.Path || !Names.Same(g.Title, title)).ToList();
@@ -784,14 +784,14 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     }
 
     /// <summary>Adds the page as a new entry.</summary>
-    public void AddEntry(GoalList list, ListLink link)
+    public void AddEntry(GoalListDefinition list, ListLink link)
     {
         string? title = null;
         if (Do(e => title = e.AddEntry(list, link.Label, link)) && title is not null) Say($"Added \"{title}\" to {list.Name}", e => e.RemoveEntry(list, title));
     }
 
     /// <summary>Attaches the page to an entry, or to one of its needs.</summary>
-    public void Attach(GoalList list, string title, string? need, ListLink link)
+    public void Attach(GoalListDefinition list, string title, string? need, ListLink link)
     {
         if (list.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) is { } entry
             && (need is null ? entry.Links : entry.Needs.FirstOrDefault(n => Names.Same(n.Name, need))?.Links)?.Any(l => l.Url == link.Url) == true)

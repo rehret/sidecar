@@ -24,16 +24,16 @@ public static class ListFiles
     public static string OwnLists(string game, string playthrough) => Path.Combine(PlaythroughPath(game, playthrough), ListsFolder);
     public static string ProgressPath(string game, string playthrough) => Path.Combine(PlaythroughPath(game, playthrough), ProgressFile);
 
-    public static IReadOnlyList<PlaythroughInfo> Playthroughs(string game)
+    public static IReadOnlyList<PlaythroughFolder> Playthroughs(string game)
     {
         var root = Path.Combine(game, PlaythroughsFolder);
         var folders = Directory.Exists(root) ? Directory.EnumerateDirectories(root).Select(d => Path.GetFileName(d)!).ToList() : [];
         if (!folders.Contains(MainPlaythrough, StringComparer.OrdinalIgnoreCase) && folders.Count == 0) folders.Add(MainPlaythrough);
-        return folders.Select(f => new PlaythroughInfo(f, LoadProgress(game, f).Name))
+        return folders.Select(f => new PlaythroughFolder(f, LoadProgress(game, f).Name))
             .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
-    public static IReadOnlyList<GoalList> Lists(string game, string playthrough)
+    public static IReadOnlyList<GoalListDefinition> Lists(string game, string playthrough)
     {
         var own = Files(OwnLists(game, playthrough)).Select(p => LoadList(p, shared: false)).ToList();
         var shared = Files(SharedLists(game)).Select(p => LoadList(p, shared: true))
@@ -42,7 +42,7 @@ public static class ListFiles
     }
 
     /// <summary>Every list in the game: the shared ones, and each playthrough's own.</summary>
-    public static IReadOnlyList<GoalList> AllLists(string game) =>
+    public static IReadOnlyList<GoalListDefinition> AllLists(string game) =>
         Files(SharedLists(game)).Select(p => LoadList(p, shared: true))
             .Concat(Playthroughs(game).SelectMany(t => Files(OwnLists(game, t.Folder))).Select(p => LoadList(p, shared: false))).ToList();
 
@@ -51,12 +51,12 @@ public static class ListFiles
             ? Directory.EnumerateFiles(folder, "*" + Extension).Where(p => string.Equals(Path.GetExtension(p), Extension, StringComparison.OrdinalIgnoreCase))
             : [];
 
-    public static GoalList LoadList(string path, bool shared)
+    public static GoalListDefinition LoadList(string path, bool shared)
     {
         var file = Path.GetFileNameWithoutExtension(path);
         var problems = new List<string>();
         var root = Read(path, problems, out var readable);
-        var entries = new List<Goal>();
+        var entries = new List<GoalDefinition>();
         var seen = new HashSet<string>();
         foreach (var (item, label) in Items(root, "entries", "Entry", problems))
         {
@@ -71,7 +71,7 @@ public static class ListFiles
                 if (string.IsNullOrWhiteSpace(name)) { problems.Add($"{needLabel} has no name."); continue; }
                 needs.Add(new Requirement(name.Trim(), Amount(need, name, problems), Flag(need, "usedUp"), Links(need, $"\"{name}\"", problems)) { GoalSpecific = Flag(need, "part"), Optional = Flag(need, "nice") });
             }
-            entries.Add(new Goal(title.Trim(), Links(item, $"\"{title}\"", problems), Text(item, "notes") ?? "", needs)
+            entries.Add(new GoalDefinition(title.Trim(), Links(item, $"\"{title}\"", problems), Text(item, "notes") ?? "", needs)
             {
                 List = file,
                 Card = Filled(item, "card"),
@@ -80,7 +80,7 @@ public static class ListFiles
             });
         }
         var listName = Text(root, "name");
-        return new GoalList(file, path, string.IsNullOrWhiteSpace(listName) ? file : listName.Trim(), shared, entries, problems, readable);
+        return new GoalListDefinition(file, path, string.IsNullOrWhiteSpace(listName) ? file : listName.Trim(), shared, entries, problems, readable);
     }
 
     public static Progress LoadProgress(string game, string playthrough)

@@ -22,7 +22,7 @@ public sealed class GoalSafetyTests : IDisposable
     private CardEditor Cards => new(Game, "main", new Bin(), Day1);
     private ReferenceFiles Files => new(Game, new Bin());
     private Tracker Track => new(ListFiles.Lists(Game, "main"), ListFiles.LoadProgress(Game, "main"), CardEditor.Includes(Files.Load().Items));
-    private GoalList List => ListFiles.Lists(Game, "main").Single(l => l.File == "a");
+    private GoalListDefinition List => ListFiles.Lists(Game, "main").Single(l => l.File == "a");
     private string Places => string.Join(" ", List.Entries.Select(e => $"{e.Title}:{Track.Status.GetPlace(List, e)}"));
 
     public GoalSafetyTests() => Write("game.yaml", "name: One\n");
@@ -95,7 +95,7 @@ public sealed class GoalSafetyTests : IDisposable
         var link = List.Entries[0].Links[0];
         Editor.MoveLinkTo(List, "One", null, link, List, "Two");
         Assert.Equal("entries:\n  - title: One\n    links:\n      - https://x.example/2\n  - title: Two\n    links:\n      # the good one\n      - title: Build\n        url: https://x.example/1\n", Read("lists/a.yaml"));
-        GoalList Other() => ListFiles.Lists(Game, "main").Single(l => l.File == "b");
+        GoalListDefinition Other() => ListFiles.Lists(Game, "main").Single(l => l.File == "b");
         Editor.MoveLinkTo(List, "Two", null, link, Other(), "Far");
         Assert.Empty(List.Entries[1].Links);
         Assert.Equal(link, Other().Entries.Single().Links.Single());

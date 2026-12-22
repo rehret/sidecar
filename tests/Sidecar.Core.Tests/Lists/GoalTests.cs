@@ -59,8 +59,8 @@ public sealed class GoalTests : IDisposable
     private string Read(string path) => File.ReadAllText(dir.Combine(path.Split('/')));
     private ListEditor Editor(string playthrough = "main") => new(dir.Path, playthrough, new Bin(), Day1);
     private Tracker Track(string playthrough = "main") => new(ListFiles.Lists(dir.Path, playthrough), ListFiles.LoadProgress(dir.Path, playthrough));
-    private GoalList List => ListFiles.Lists(dir.Path, "main").Single();
-    private static Goal Entry(Tracker track, string title) => track.Lists.SelectMany(l => l.Entries).Single(e => e.Title == title);
+    private GoalListDefinition List => ListFiles.Lists(dir.Path, "main").Single();
+    private static GoalDefinition Entry(Tracker track, string title) => track.Lists.SelectMany(l => l.Entries).Single(e => e.Title == title);
     private static string Show(IEnumerable<ItemShortfall> needs) => string.Join(", ", needs.Select(n => $"{n.Name} {n.Have}/{n.Total}"));
     private static string Show(Tracker track, string title) => string.Join(", ", track.Requirements.GetTotals(track.Includes.GetNode(track.Lists[0], Entry(track, title))).Select(n => $"{n.Item.Label} {n.Have}/{n.Total}"));
     private string Places() { var t = Track(); return string.Join(" ", t.Lists[0].Entries.Select(e => t.Status.GetPlace(t.Lists[0], e))); }
@@ -71,8 +71,8 @@ public sealed class GoalTests : IDisposable
     {
         Write("lists/a.yaml", "name: A\nentries:\n  # why\n  - title: Bow\n    needs:\n      - name: Grip\n        part: true\n  - title: Other\n");
         Write("lists/b.yaml", "name: B\nentries:\n  - title: There\n");
-        GoalList A() => ListFiles.Lists(dir.Path, "main").Single(l => l.File == "a");
-        GoalList B() => ListFiles.Lists(dir.Path, "main").Single(l => l.File == "b");
+        GoalListDefinition A() => ListFiles.Lists(dir.Path, "main").Single(l => l.File == "a");
+        GoalListDefinition B() => ListFiles.Lists(dir.Path, "main").Single(l => l.File == "b");
         Editor().PutInLater(A(), "Bow");
         Editor().SetHave(new ItemKey("Grip", "a", "Bow"), 1);
         Editor().MoveEntryTo(A(), "Bow", B());
@@ -100,7 +100,7 @@ public sealed class GoalTests : IDisposable
         Write("lists/a.yaml", "name: A\nentries:\n  - title: Bow\n");
         Write("playthroughs/second/progress.yaml", "name: Second\n");
         Write("playthroughs/main/lists/own.yaml", "name: Own\nentries:\n  - title: Mine\n");
-        GoalList Of(string file) => ListFiles.Lists(dir.Path, "main").Single(l => l.File == file);
+        GoalListDefinition Of(string file) => ListFiles.Lists(dir.Path, "main").Single(l => l.File == file);
         Assert.Throws<ArgumentException>(() => Editor().MoveEntryTo(Of("a"), "Bow", Of("own")));
         Editor().MoveEntryTo(Of("own"), "Mine", Of("a"));
         Assert.Equal(["Bow", "Mine"], Of("a").Entries.Select(e => e.Title));

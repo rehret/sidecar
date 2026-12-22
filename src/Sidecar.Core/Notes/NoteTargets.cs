@@ -21,12 +21,12 @@ public sealed class NoteTargets
 
     public IReadOnlyList<NoteTarget> All { get; }
 
-    public static NoteTargets Of(IEnumerable<string> notes, IEnumerable<ReferenceItem> cards, IEnumerable<GoalList> lists) =>
+    public static NoteTargets Of(IEnumerable<string> notes, IEnumerable<ReferenceItem> cards, IEnumerable<GoalListDefinition> lists) =>
         new([.. notes.Select(Of), .. cards.Select(Of), .. lists.SelectMany(l => l.Entries.Select(e => Of(l, e)))]);
 
     public static NoteTarget Of(string note) => new(NoteTargetKind.Note, NoteFiles.Title(note), note);
     public static NoteTarget Of(ReferenceItem card) => new(NoteTargetKind.Card, card.Name, card.File ?? card.Url ?? "");
-    public static NoteTarget Of(GoalList list, Goal goal) => new(NoteTargetKind.Goal, goal.Title, list.File);
+    public static NoteTarget Of(GoalListDefinition list, GoalDefinition goal) => new(NoteTargetKind.Goal, goal.Title, list.File);
 
     /// <summary>What a link's text means, or null when there's nothing by that name.</summary>
     public NoteMatch? Resolve(string text)

@@ -203,7 +203,7 @@
               <Border Classes="card" Padding="6">
                 <ItemsControl ItemsSource="{Binding Playthroughs}">
                   <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="lists:PlaythroughInfo">
+                    <DataTemplate x:DataType="lists:PlaythroughFolder">
                       <Border Classes="line" Padding="10,4">
                         <DockPanel>
                           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">

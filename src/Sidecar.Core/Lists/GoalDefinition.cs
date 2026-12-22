@@ -1,6 +1,6 @@
 namespace Sidecar.Core.Lists;
 
-public sealed record Goal(string Title, IReadOnlyList<ListLink> Links, string Notes, IReadOnlyList<Requirement> Needs)
+public sealed record GoalDefinition(string Title, IReadOnlyList<ListLink> Links, string Notes, IReadOnlyList<Requirement> Needs)
 {
     /// <summary>The file name of its list.</summary>
     public string List { get; init; } = "";

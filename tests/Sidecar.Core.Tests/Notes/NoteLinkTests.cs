@@ -16,7 +16,7 @@ public sealed class NoteLinkTests : IDisposable
     private string Game => dir.Combine("games", "one");
     private NoteLinkEditor Links => new(Game, "main", new Bin());
     private ListEditor Lists => new(Game, "main", new Bin(), new DateOnly(2026, 12, 19));
-    private GoalList List => ListFiles.Lists(Game, "main").Single();
+    private GoalListDefinition List => ListFiles.Lists(Game, "main").Single();
 
     public NoteLinkTests() => Write("game.yaml", "name: One\n");
     public void Dispose() => dir.Dispose();

@@ -6,13 +6,13 @@ namespace Sidecar.Core.Lists;
 /// </summary>
 public sealed class IncludeGraph
 {
-    private readonly IReadOnlyList<GoalList> lists;
+    private readonly IReadOnlyList<GoalListDefinition> lists;
     private readonly GoalStatus status;
     private readonly Dictionary<string, IReadOnlyList<string>> cards;
-    private readonly Dictionary<string, (GoalList List, Goal Entry)> goalByCard = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (GoalListDefinition List, GoalDefinition Entry)> goalByCard = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="cards">The ids of the game's reference cards, each with the ids of the cards it includes.</param>
-    public IncludeGraph(IReadOnlyList<GoalList> lists,
+    public IncludeGraph(IReadOnlyList<GoalListDefinition> lists,
         GoalStatus status,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? cards)
     {
@@ -26,7 +26,7 @@ public sealed class IncludeGraph
     }
 
     /// <summary>The node for a goal. A card id that isn't among the game's cards is left out.</summary>
-    public GoalNode GetNode(GoalList list, Goal goal)
+    public GoalNode GetNode(GoalListDefinition list, GoalDefinition goal)
     {
         var card = goal.Card is { } id && cards.ContainsKey(id) ? id : null;
         return new GoalNode(card, list, goal);
@@ -36,7 +36,7 @@ public sealed class IncludeGraph
     public GoalNode GetCardNode(string id) =>
         goalByCard.TryGetValue(id, out var goal) ? new GoalNode(id, goal.List, goal.Entry) : new GoalNode(id);
 
-    public (GoalList List, Goal Entry)? FindGoalOfCard(string? card) =>
+    public (GoalListDefinition List, GoalDefinition Entry)? FindGoalOfCard(string? card) =>
         card is not null && goalByCard.TryGetValue(card, out var goal) ? goal : null;
 
     /// <summary>What a node includes directly, not what those include in turn.</summary>
@@ -47,7 +47,7 @@ public sealed class IncludeGraph
             : [];
         var byTitle = node.Entry?.Includes
             .Select(title => node.List!.Entries.FirstOrDefault(goal => Names.Same(goal.Title, title)))
-            .OfType<Goal>()
+            .OfType<GoalDefinition>()
             .Select(goal => GetNode(node.List!, goal)) ?? [];
         return byCard.Concat(byTitle).Where(included => included != node).Distinct().ToList();
     }

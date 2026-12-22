@@ -11,5 +11,5 @@ public sealed record ItemShortfall(ItemKey Item, int Have, int Total, bool Count
     public bool Optional { get; init; }
 
     /// <summary>Finished goals it would be used up on, with how many each still takes.</summary>
-    public IReadOnlyList<(GoalList List, string Title, int Amount)> ForFinished { get; init; } = [];
+    public IReadOnlyList<(GoalListDefinition List, string Title, int Amount)> ForFinished { get; init; } = [];
 }
