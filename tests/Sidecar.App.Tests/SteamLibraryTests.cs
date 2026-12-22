@@ -25,13 +25,13 @@ public sealed class SteamLibraryTests : IDisposable
         Write("steam/appcache/librarycache/1/library_hero.jpg", "");
         var wanted = Write("steam/appcache/librarycache/2/abc/library_hero.jpg", "");
         var steam = new SteamLibrary(Path.Combine(folder, "steam"));
-        Assert.Equal(wanted, steam.PictureFor("marathon"));
-        Assert.Null(steam.PictureFor("Elsewhere"));
+        Assert.Equal(wanted, steam.FindWidePicture("marathon"));
+        Assert.Null(steam.FindWidePicture("Elsewhere"));
         Write("steam/appcache/librarycache/2/logo.jpg", "");
-        Assert.Null(steam.IconFor("Marathon"));
+        Assert.Null(steam.FindIcon("Marathon"));
         var icon = Write($"steam/appcache/librarycache/2/{new string('a', 40)}.jpg", "");
-        Assert.Equal(icon, steam.IconFor("Marathon"));
-        Assert.Null(new SteamLibrary(null).PictureFor("Marathon"));
-        Assert.Null(new SteamLibrary(Path.Combine(folder, "gone")).PictureFor("Marathon"));
+        Assert.Equal(icon, steam.FindIcon("Marathon"));
+        Assert.Null(new SteamLibrary(null).FindWidePicture("Marathon"));
+        Assert.Null(new SteamLibrary(Path.Combine(folder, "gone")).FindWidePicture("Marathon"));
     }
 }

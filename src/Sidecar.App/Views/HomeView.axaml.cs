@@ -122,7 +122,7 @@ public partial class HomeView : UserControl
             if (steam is not null) yield return Menus.Item($"Use Steam's {name}", () => main.SetPicture(game.FolderPath, () => File.ReadAllBytes(steam), name));
             if (GamePicture.Find(game.FolderPath, name) is not null) yield return Menus.Item($"Remove the {name}", () => main.RemovePicture(game.FolderPath, name));
         }
-        Menus.Show(PictureButton, [.. Items(GamePicture.Picture, "a picture", main.SteamPicture()), new Separator(), .. Items(GamePicture.Icon, "an icon", main.SteamIcon())]);
+        Menus.Show(PictureButton, [.. Items(GamePicture.Picture, "a picture", main.FindSteamPicture()), new Separator(), .. Items(GamePicture.Icon, "an icon", main.FindSteamIcon())]);
     }
 
     private static async Task Choose(MainViewModel main, GameEntry game, string name)

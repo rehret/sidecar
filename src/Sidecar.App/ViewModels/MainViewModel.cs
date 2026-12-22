@@ -120,9 +120,9 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly Lazy<SteamLibrary> steam;
 
     /// <summary>The picture Steam has for this game, if Steam has it at all.</summary>
-    public string? SteamPicture() => SelectedGame is { } game ? steam.Value.PictureFor(game.DisplayName) : null;
+    public string? FindSteamPicture() => SelectedGame is { } game ? steam.Value.FindWidePicture(game.DisplayName) : null;
 
-    public string? SteamIcon() => SelectedGame is { } game ? steam.Value.IconFor(game.DisplayName) : null;
+    public string? FindSteamIcon() => SelectedGame is { } game ? steam.Value.FindIcon(game.DisplayName) : null;
 
     /// <summary>Takes the game's folder rather than the game in view, which may have changed while a picture was being picked.</summary>
     /// <param name="name">Which one: GamePicture.Picture or GamePicture.Icon.</param>
