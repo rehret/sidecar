@@ -6,8 +6,11 @@ public sealed record EntryProgress(string List, string Title, GoalPlace Place = 
 {
     public bool Done => Place == GoalPlace.Finished;
 
+    /// <summary>A place Sidecar doesn't know, kept as written until the user sets one.</summary>
+    public string? OddPlace { get; init; }
+
     /// <summary>Nice to haves used up on it since it was finished.</summary>
     public IReadOnlyList<SpentNeed> Spent { get; init; } = [];
 
-    public bool IsEmpty => Place == GoalPlace.Working && Spent.Count == 0;
+    public bool IsEmpty => Place == GoalPlace.Working && OddPlace is null && Spent.Count == 0;
 }

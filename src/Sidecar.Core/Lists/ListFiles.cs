@@ -120,6 +120,7 @@ public static class ListFiles
             };
             entries.Add(new EntryProgress(list, title, place, Date(item, title, problems))
             {
+                OddPlace = place == GoalPlace.Working && !string.IsNullOrEmpty(placeText) ? placeText : null,
                 Spent = Items(item, "spent", $"\"{title}\", spent", problems).Select(s => (Name: s.Node.Kind == YamlNodeKind.Scalar ? s.Node.Value : Text(s.Node, "name"), s.Node))
                     .Where(s => !string.IsNullOrWhiteSpace(s.Name)).Select(s => new SpentNeed(s.Name!.Trim(), Amount(s.Node, s.Name, problems) ?? 1)).ToList(),
             });

@@ -60,6 +60,15 @@ public sealed class GoalSafetyTests : IDisposable
     }
 
     [Fact]
+    public void Grouping_entries_in_later_under_a_goal_finished_before_keeps_it_finished()
+    {
+        Write("lists/a.yaml", "entries:\n  - title: One\n  - title: Two\n");
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: a\n    title: Goal\n    place: finished\n  - list: a\n    title: One\n    place: later\n");
+        Editor.Group(List, ["One"], "Goal");
+        Assert.Equal("Goal:Finished Two:Working", Places);
+    }
+
+    [Fact]
     public void A_goal_is_ready_once_what_it_includes_is_finished()
     {
         Write("lists/a.yaml", "entries:\n  - title: Big\n    includes: [Small]\n    needs: [Aim]\n  - title: Small\n    needs: [Core]\n  - title: Pair\n    includes: [Small]\n  - title: Plain\n");

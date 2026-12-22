@@ -573,7 +573,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
             var state = track.State.Entries.LastOrDefault(e => Matches(e, now.File, goal));
             var places = moving.Select(e => track.PlaceOf(now, e)).ToList();
             if (places.Contains(GoalPlace.Working) && state is { Place: GoalPlace.Later }) PutState(user, state with { Place = GoalPlace.Working });
-            else if (!existed && places.Contains(GoalPlace.Later) && !places.Contains(GoalPlace.Working))
+            else if (!existed && places.Contains(GoalPlace.Later) && !places.Contains(GoalPlace.Working) && state is null or { Place: GoalPlace.Working })
                 PutState(user, (state ?? new EntryProgress(now.File, goal)) with { Place = GoalPlace.Later });
             foreach (var entry in moving) ForgetEntry(user, list.File, entry.Title);
         }
@@ -666,8 +666,8 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     private static int FindHave(YamlPatcher p, NeedRef need) => p.Node(["have"])!.Items.ToList().FindIndex(i => HaveAt(i) == need);
 
     /// <summary>
-    /// Records whether an entry is done. Being worked on or in Later stays as it was. An entry that isn't finished anymore
-    /// needs everything again, also what it used up.
+    /// Records whether an entry is done. One that isn't finished anymore is worked on, and needs everything again,
+    /// also what it used up.
     /// </summary>
     public void SetState(GameList list, string title, bool done)
     {
@@ -676,11 +676,11 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         var same = before is not null && before.Done == done;
         PutState(playthrough, (before ?? new EntryProgress(list.File, title)) with
         {
-            Place = done ? GoalPlace.Finished : GoalPlace.Working, Date = same ? before!.Date : Today, Spent = done && before is not null ? before.Spent : [],
+            Place = done ? GoalPlace.Finished : GoalPlace.Working, OddPlace = null, Date = same ? before!.Date : Today, Spent = done && before is not null ? before.Spent : [],
         });
     }
 
-    private static string? PlaceText(GoalPlace place) => place == GoalPlace.Working ? null : place.ToString().ToLowerInvariant();
+    private static string? PlaceText(EntryProgress state) => state.Place == GoalPlace.Working ? state.OddPlace : state.Place.ToString().ToLowerInvariant();
 
     private void PutState(string user, EntryProgress state) => EditProgress(user, p => PutState(p, state));
 
@@ -700,13 +700,13 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         }
         if (found < 0)
         {
-            p.Append(["entries"], [new("list", state.List), new("title", state.Title.Trim()), new("place", PlaceText(state.Place)), new("date", state.Date is { } day ? Day.Text(day) : null)]);
+            p.Append(["entries"], [new("list", state.List), new("title", state.Title.Trim()), new("place", PlaceText(state)), new("date", state.Date is { } day ? Day.Text(day) : null)]);
             found = Count(p, "entries") - 1;
         }
         else
         {
             // In place, so a comment on it stays.
-            if (PlaceText(state.Place) is { } place) p.Set(["entries", found, "place"], place); else p.Remove(["entries", found, "place"]);
+            if (PlaceText(state) is { } place) p.Set(["entries", found, "place"], place); else p.Remove(["entries", found, "place"]);
             PutDate(p, ["entries", found, "date"], state.Date);
         }
         object[] spent = ["entries", found, "spent"];
@@ -788,7 +788,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
             foreach (var (list, title) in goals)
             {
                 var (current, entry) = EntryIn(track, list, title);
-                if (track.ProgressOf(current, entry) is { Place: GoalPlace.Later } state) PutState(p, state with { Place = GoalPlace.Working });
+                if (track.ProgressOf(current, entry) is { Place: GoalPlace.Later } state) PutState(p, state with { Place = GoalPlace.Working, OddPlace = null });
             }
         }));
         return new Started(changes);
@@ -799,7 +799,8 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     {
         var track = Read();
         var (current, entry) = EntryIn(track, list, title);
-        PutState(playthrough, (track.ProgressOf(current, entry) ?? new EntryProgress(current.File, entry.Title)) with { Place = GoalPlace.Later });
+        if (track.IsFinished(current, entry)) return;   // finished stays finished
+        PutState(playthrough, (track.ProgressOf(current, entry) ?? new EntryProgress(current.File, entry.Title)) with { Place = GoalPlace.Later, OddPlace = null });
     }
 
     /// <summary>Gives progress that matched no entry to one that's in the list, with the parts it had.</summary>

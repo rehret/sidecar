@@ -95,6 +95,11 @@ public sealed class ListTests : IDisposable
         Assert.Contains("someday", Assert.Single(Track().State.Problems));
         Editor().Start([(List(), "Long")]);
         Assert.DoesNotContain("Long", Read("playthroughs/main/progress.yaml"));
+        Editor().RenameEntry(List(), "Boss", "Big boss");   // an unknown place is kept as written
+        Assert.Contains("title: Big boss\n    place: someday\n", Read("playthroughs/main/progress.yaml"));
+        Editor().Finish(List(), "Big boss");
+        Editor().PutInLater(List(), "Big boss");            // finished stays finished
+        Assert.Equal(GoalPlace.Finished, Track().PlaceOf(List(), List().Entries[1]));
     }
 
     [Fact]
