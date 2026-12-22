@@ -202,6 +202,30 @@ public sealed class ListTests : IDisposable
     }
 
     [Fact]
+    public void A_heading_written_wrong_is_reported_and_left_alone()
+    {
+        Write("lists/builds.yaml", Builds);
+        const string odd = "later:\n  list: builds\n  title: Long\nfinshed:\n  - list: builds\n    title: Boss\nworking:\n  - list: builds\n    title: Boss\n  - list: builds\n    title: boss\n";
+        Write("playthroughs/main/progress.yaml", odd);
+        Assert.Equal(["\"boss\" is under working twice.", "\"later\" should be a list.", "Sidecar doesn't read \"finshed\" in progress. Goals go under working, later or finished."], Track().State.Problems);
+        Assert.Throws<YamlPatchException>(() => Editor().PutInLater(List(), "Boss"));   // can't add to it, so nothing changes
+        Assert.Equal(odd, Read("playthroughs/main/progress.yaml"));
+        Editor().SetState(List(), "Boss", true);
+        Assert.StartsWith("later:\n  list: builds\n  title: Long\nfinshed:\n  - list: builds\n    title: Boss\nfinished:\n  - list: builds\n    title: boss\n", Read("playthroughs/main/progress.yaml"));
+    }
+
+    [Fact]
+    public void A_new_entry_never_picks_up_progress_left_from_an_old_one()
+    {
+        Write("lists/builds.yaml", Builds);
+        Write("playthroughs/main/progress.yaml", "have:\n  - name: Rank\n    list: builds\n    goal: Gone\nfinished:\n  - list: builds\n    title: Gone\n    spent:\n      - name: Alloy\n        amount: 2\n");
+        Editor().AddEntry(List(), "Gone");
+        Assert.Equal(GoalPlace.Working, Track().PlaceOf(List(), List().Entries[2]));
+        Assert.DoesNotContain("Rank", Read("playthroughs/main/progress.yaml"));
+        Assert.DoesNotContain("finished", Read("playthroughs/main/progress.yaml"));
+    }
+
+    [Fact]
     public void Changing_progress_keeps_what_the_user_wrote_beside_it()
     {
         Write("lists/builds.yaml", Builds);

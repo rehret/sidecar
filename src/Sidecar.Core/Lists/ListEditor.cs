@@ -83,6 +83,8 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
             p.Append(["entries"], [new("title", unique), new("card", card), new("lookup", string.IsNullOrWhiteSpace(lookup) || Names.Same(lookup, unique) ? null : Names.Clean(lookup))]);
             if (link is not null) p.Append(["entries", Count(p, "entries") - 1, "links"], LinkItem(link));
         });
+        // What's left of an earlier entry with this title isn't about this one.
+        foreach (var user in UsersOf(list)) ForgetEntry(user, list.File, unique);
         PutState(playthrough, new EntryProgress(list.File, unique, GoalPlace.Working, Today));
         return unique;
     });
@@ -714,7 +716,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     private static void DropEmptyHeadings(YamlPatcher p)
     {
         foreach (var h in Enum.GetValues<GoalPlace>().Select(ListFiles.Heading))
-            if (p.Node([h]) is not null && Count(p, h) == 0) p.Remove([h]);
+            if (p.Node([h]) is { Kind: YamlNodeKind.Sequence, Items.Count: 0 } or { Kind: YamlNodeKind.Scalar, Value: null or "" }) p.Remove([h]);
     }
 
     private static IEnumerable<(string Heading, int Index)> Records(YamlPatcher p, string list, string title) =>
