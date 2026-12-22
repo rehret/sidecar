@@ -15,10 +15,6 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
 
     // ---- reading ----
 
-    /// <summary>The ids of the cards, with what each includes, as a playthrough takes them.</summary>
-    public static IReadOnlyDictionary<string, IReadOnlyList<string>> Includes(IEnumerable<ReferenceItem> items) =>
-        items.Where(i => i.Id is not null).DistinctBy(i => i.Id, StringComparer.OrdinalIgnoreCase).ToDictionary(i => i.Id!, i => i.Includes, StringComparer.OrdinalIgnoreCase);
-
     private Playthrough Read() => new(ListFiles.Lists(game, playthrough), ListFiles.LoadProgress(game, playthrough), files.Load().Items);
 
     /// <summary>Refuses a card that has a goal already.</summary>
@@ -244,8 +240,8 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     /// <summary>Disconnects goals from a card. Between goals in one list, what the cards held goes to the goals.</summary>
     private void GiveBack(string id, IReadOnlyList<GoalListDefinition> among)
     {
-        var cards = Includes(files.Load().Items);
-        IReadOnlyList<string> Of(string? card) => card is not null && cards.TryGetValue(card, out var ids) ? ids : [];
+        var cards = files.Load().Items;
+        IReadOnlyList<string> Of(string? card) => card is null ? [] : cards.FirstOrDefault(c => Same(c.Id, card))?.Includes ?? [];
         foreach (var list in among)
             foreach (var entry in list.Entries.Where(e => Same(e.Card, id)))
             {
