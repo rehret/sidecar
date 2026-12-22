@@ -87,19 +87,18 @@ public sealed class ListTests : IDisposable
     }
 
     [Fact]
-    public void A_goal_has_one_place_and_an_unknown_one_is_reported()
+    public void A_goal_is_under_one_heading_and_two_are_reported()
     {
         Write("lists/builds.yaml", Builds);
-        Write("playthroughs/main/progress.yaml", "entries:\n  - list: builds\n    title: Long\n    place: Later\n  - list: builds\n    title: Boss\n    place: someday\n");
-        Assert.Equal([GoalPlace.Later, GoalPlace.Working], List().Entries.Select(e => Track().PlaceOf(List(), e)));
-        Assert.Contains("someday", Assert.Single(Track().State.Problems));
-        Editor().Start([(List(), "Long")]);
-        Assert.DoesNotContain("Long", Read("playthroughs/main/progress.yaml"));
-        Editor().RenameEntry(List(), "Boss", "Big boss");   // an unknown place is kept as written
-        Assert.Contains("title: Big boss\n    place: someday\n", Read("playthroughs/main/progress.yaml"));
-        Editor().Finish(List(), "Big boss");
-        Editor().PutInLater(List(), "Big boss");            // finished stays finished
+        Write("playthroughs/main/progress.yaml", "later:\n  - list: builds\n    title: Long\n  - list: builds\n    title: Boss\nworking:\n  - list: builds\n    title: boss\n");
+        Assert.Equal([GoalPlace.Later, GoalPlace.Later], List().Entries.Select(e => Track().PlaceOf(List(), e)));
+        Assert.Equal("\"Boss\" is under both working and later; Sidecar goes by later.", Assert.Single(Track().State.Problems));
+        Editor().Start([(List(), "Boss")]);
+        Assert.Equal("later:\n  - list: builds\n    title: Long\nworking:\n  - list: builds\n    title: boss\n", Read("playthroughs/main/progress.yaml"));
+        Editor().Finish(List(), "Boss");
+        Editor().PutInLater(List(), "Boss");            // finished stays finished
         Assert.Equal(GoalPlace.Finished, Track().PlaceOf(List(), List().Entries[1]));
+        Assert.Empty(Track().State.Problems);
     }
 
     [Fact]
@@ -125,7 +124,7 @@ public sealed class ListTests : IDisposable
     public void Leftover_progress_can_be_given_to_an_entry_or_a_need()
     {
         Write("lists/builds.yaml", Builds);
-        Write("playthroughs/main/progress.yaml", "have:\n  - name: Aloy\n    amount: 4\nentries:\n  - list: builds\n    title: Lnog\n    place: later\n");
+        Write("playthroughs/main/progress.yaml", "have:\n  - name: Aloy\n    amount: 4\nlater:\n  - list: builds\n    title: Lnog\n");
         var leftover = Assert.Single(Track().Leftovers(List()));
         Assert.Equal(["Aloy"], Track().UnneededHave().Select(n => n.Name));
         Editor().Reattach(List(), leftover, "Long");
@@ -206,9 +205,9 @@ public sealed class ListTests : IDisposable
     public void Changing_progress_keeps_what_the_user_wrote_beside_it()
     {
         Write("lists/builds.yaml", Builds);
-        Write("playthroughs/main/progress.yaml", "entries:\n  # started in spring\n  - list: builds   # mine\n    title: Long\n    place: later\n");
+        Write("playthroughs/main/progress.yaml", "later:\n  # started in spring\n  - list: builds   # mine\n    title: Long\n");
         On(5).SetState(List(), "Long", true);
-        Assert.Equal("entries:\n  # started in spring\n  - list: builds   # mine\n    title: Long\n    place: finished\n    date: 2026-12-05\n", Read("playthroughs/main/progress.yaml"));
+        Assert.Equal("finished:\n  # started in spring\n  - list: builds   # mine\n    title: Long\n    date: 2026-12-05\n", Read("playthroughs/main/progress.yaml"));
     }
 
     [Fact]
@@ -234,7 +233,7 @@ public sealed class ListTests : IDisposable
     public void Progress_for_a_deleted_list_can_be_found()
     {
         Write("lists/builds.yaml", Builds);
-        Write("playthroughs/main/progress.yaml", "entries:\n  - list: gone\n    title: Old\n    place: later\n");
+        Write("playthroughs/main/progress.yaml", "later:\n  - list: gone\n    title: Old\n");
         var orphan = Assert.Single(Track().Orphans());
         Editor().Reattach(List(), orphan, "Long");
         Assert.Empty(Track().Orphans());
@@ -459,7 +458,7 @@ public sealed class ListTests : IDisposable
     public void Files_without_dates_and_broken_dates_still_count()
     {
         Write("lists/builds.yaml", Builds);
-        Write("playthroughs/main/progress.yaml", "have:\n  - Steady Aim\n  - name: Rank\n    amount: 8\n    date: soon\nentries:\n  - list: builds\n    title: Boss\n    place: finished\n");
+        Write("playthroughs/main/progress.yaml", "have:\n  - Steady Aim\n  - name: Rank\n    amount: 8\n    date: soon\nfinished:\n  - list: builds\n    title: Boss\n");
         Assert.Equal((1, 8, null), (Track().Have("Steady Aim"), Track().Have("Rank"), Had("Rank")));
         Assert.Single(Track().State.Problems);
         On(5).SetHave("Rank", 9);
@@ -523,7 +522,7 @@ public sealed class ListTests : IDisposable
         Editor().RenameEntry(List(), "Longer", "LONGER");        // only the spelling
         Assert.Equal("LONGER", List().Entries[0].Title);
         Editor().RemoveEntry(List(), "longer");
-        Assert.Empty(Track().State.Entries);
+        Assert.Equal("Long 2", Assert.Single(Track().State.Entries).Title);   // added, so worked on
     }
 
     [Fact]
