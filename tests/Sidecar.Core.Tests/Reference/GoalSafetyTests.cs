@@ -140,7 +140,7 @@ public sealed class GoalSafetyTests : IDisposable
     public void A_change_to_a_need_happens_whole_or_not_at_all()
     {
         Write("lists/a.yaml", "entries:\n  - title: One\n    needs:\n      - Aim\n      - name: Own\n        part: true\n  - title: Two\n");
-        Write("playthroughs/main/progress.yaml", "have:\n  - Aim\n  - name: Own\n    list: a\n    goal: One\nentries:\n  - list: a\n    title: One\n");
+        Write("playthroughs/main/progress.yaml", "have:\n  - Aim\n  - name: Own\n    list: a\n    goal: One\nentries:\n  - list: a\n    title: One\n    place: working\n");
         var before = Read("lists/a.yaml");
         using (new FileStream(PathOf("playthroughs/main/progress.yaml"), FileMode.Open, FileAccess.Read, FileShare.Read))   // another program has it open
             foreach (var change in new Action[]

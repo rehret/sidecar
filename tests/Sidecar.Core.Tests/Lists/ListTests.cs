@@ -87,14 +87,15 @@ public sealed class ListTests : IDisposable
     }
 
     [Fact]
-    public void A_goal_has_one_place_and_an_unknown_one_is_reported()
+    public void A_goal_always_says_its_place_and_a_missing_or_unknown_one_is_reported()
     {
         Write("lists/builds.yaml", Builds);
-        Write("playthroughs/main/progress.yaml", "entries:\n  - list: builds\n    title: Long\n    place: Later\n  - list: builds\n    title: Boss\n    place: someday\n");
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: builds\n    title: Long\n    place: Later\n  - list: builds\n    title: Boss\n    place: someday\n  - list: builds\n    title: Gone\n");
         Assert.Equal([GoalPlace.Later, GoalPlace.Working], List().Entries.Select(e => Track().PlaceOf(List(), e)));
-        Assert.Contains("someday", Assert.Single(Track().State.Problems));
+        Assert.Equal(["\"Boss\": place can be working, later or finished, not \"someday\".", "\"Gone\" has no place. It can be working, later or finished."], Track().State.Problems);
         Editor().Start([(List(), "Long")]);
-        Assert.DoesNotContain("Long", Read("playthroughs/main/progress.yaml"));
+        Assert.Contains("title: Long\n    place: working\n", Read("playthroughs/main/progress.yaml"));
+        Assert.EndsWith("  - list: builds\n    title: Gone\n", Read("playthroughs/main/progress.yaml"));   // left as written
         Editor().RenameEntry(List(), "Boss", "Big boss");   // an unknown place is kept as written
         Assert.Contains("title: Big boss\n    place: someday\n", Read("playthroughs/main/progress.yaml"));
         Editor().Finish(List(), "Big boss");
@@ -200,6 +201,18 @@ public sealed class ListTests : IDisposable
     {
         Write("lists/a.yaml", "entries:\n  - title: A\n    needs: &n\n".Replace(" &n", "") + "      - {name: Ore, amount: 2000000000, usedUp: true}\n  - title: B\n    needs:\n      - {name: Ore, amount: 2000000000, usedUp: true}\n");
         Assert.Equal(int.MaxValue, Track().Needs().Single().Total);
+    }
+
+    [Fact]
+    public void A_new_entry_never_picks_up_progress_left_from_an_old_one()
+    {
+        Write("lists/builds.yaml", Builds);
+        Write("playthroughs/main/progress.yaml", "have:\n  - name: Rank\n    list: builds\n    goal: Gone\nentries:\n  - list: builds\n    title: Gone\n    place: finished\n    spent:\n      - name: Alloy\n        amount: 2\nworking: []\n");
+        Assert.Equal("Sidecar doesn't read \"working\" in progress.", Assert.Single(Track().State.Problems));
+        Editor().AddEntry(List(), "Gone");
+        Assert.Equal(GoalPlace.Working, Track().PlaceOf(List(), List().Entries[2]));
+        Assert.DoesNotContain("Rank", Read("playthroughs/main/progress.yaml"));
+        Assert.DoesNotContain("finished", Read("playthroughs/main/progress.yaml"));
     }
 
     [Fact]
@@ -523,7 +536,7 @@ public sealed class ListTests : IDisposable
         Editor().RenameEntry(List(), "Longer", "LONGER");        // only the spelling
         Assert.Equal("LONGER", List().Entries[0].Title);
         Editor().RemoveEntry(List(), "longer");
-        Assert.Empty(Track().State.Entries);
+        Assert.Equal("Long 2", Assert.Single(Track().State.Entries).Title);   // added, so recorded as worked on
     }
 
     [Fact]

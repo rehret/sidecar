@@ -111,29 +111,29 @@ public static class ListFiles
             var (list, title) = (Text(item, "list"), Text(item, "title"));
             if (string.IsNullOrWhiteSpace(list) || string.IsNullOrWhiteSpace(title)) { problems.Add($"{label} needs a list and a title."); continue; }
             var placeText = Text(item, "place")?.Trim();
-            var place = placeText?.ToLowerInvariant() switch
+            GoalPlace? place = placeText?.ToLowerInvariant() switch
             {
-                null or "" => GoalPlace.Working,
+                "working" => GoalPlace.Working,
                 "later" => GoalPlace.Later,
                 "finished" => GoalPlace.Finished,
-                _ => Unknown(problems, $"\"{title}\": place can be later or finished, not \"{placeText}\"."),
+                _ => null,
             };
-            entries.Add(new EntryProgress(list, title, place, Date(item, title, problems))
+            // Counted as having no record, which is worked on, but left as written.
+            if (place is null) problems.Add(string.IsNullOrEmpty(placeText) ? $"\"{title.Trim()}\" has no place. It can be working, later or finished."
+                : $"\"{title.Trim()}\": place can be working, later or finished, not \"{placeText}\".");
+            entries.Add(new EntryProgress(list, title, place ?? GoalPlace.Working, Date(item, title, problems))
             {
-                OddPlace = place == GoalPlace.Working && !string.IsNullOrEmpty(placeText) ? placeText : null,
+                OddPlace = place is null ? placeText ?? "" : null,
                 Spent = Items(item, "spent", $"\"{title}\", spent", problems).Select(s => (Name: s.Node.Kind == YamlNodeKind.Scalar ? s.Node.Value : Text(s.Node, "name"), s.Node))
                     .Where(s => !string.IsNullOrWhiteSpace(s.Name)).Select(s => new SpentNeed(s.Name!.Trim(), Amount(s.Node, s.Name, problems) ?? 1)).ToList(),
             });
         }
+        foreach (var (key, _) in root?.Entries ?? [])
+            if (key.Value is { } k && k is not ("name" or "have" or "entries")) problems.Add($"Sidecar doesn't read \"{k}\" in progress.");
         var name2 = Text(root, "name");
         return new Progress(string.IsNullOrWhiteSpace(name2) ? fallback : name2.Trim(), have, entries, problems, readable) { Held = held, Dates = dates };
     }
 
-    private static GoalPlace Unknown(List<string> problems, string problem)
-    {
-        problems.Add(problem);
-        return GoalPlace.Working;
-    }
 
     // ---- reading nodes ----
 

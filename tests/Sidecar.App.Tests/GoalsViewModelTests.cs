@@ -415,7 +415,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
     public async Task An_open_goal_stays_open_in_a_list_with_sections_and_what_was_left_there_does_not_count()
     {
         Write("lists/else.yaml", "name: Else\nentries:\n  - title: Other\n");
-        Write("playthroughs/main/progress.yaml", "entries:\n  - list: else\n    title: Other\n  - list: else\n    title: Long\n    place: finished\n");
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: else\n    title: Other\n    place: working\n  - list: else\n    title: Long\n    place: finished\n");
         Open("entries:\n  - title: Long\n");
         dialogs.Answers.Enqueue("Else");
         await Row("Long").MoveToListCommand.ExecuteAsync(null);

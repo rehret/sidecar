@@ -237,7 +237,7 @@ public sealed class GoalTests : IDisposable
         var before = Read("playthroughs/main/progress.yaml");
         var started = Editor().Start([(List, "Fleet")]);
         Assert.Equal("Working Working Working", Places());
-        Assert.DoesNotContain("working", Read("playthroughs/main/progress.yaml"));   // worked on is what nothing said means
+        Assert.Contains("title: Fleet\n    place: working\n", Read("playthroughs/main/progress.yaml"));   // always written out
         GameFiles.Undo(dir.Path, started.Changes);
         Assert.Equal(before, Read("playthroughs/main/progress.yaml"));
     }
