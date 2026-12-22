@@ -14,9 +14,9 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, Goal 
     private Requirement need = need;
     private string title => entry.Title;
     private Tracker Track => Owner.Track;
-    private ItemKey Ref => Track.GetNeedRef(entry, need);
+    private ItemKey Ref => entry.GetItemKey(need);
     private ListsViewModel Owner => screen.Owner;
-    private bool UsedUp => Track.IsUsedUp(need);
+    private bool UsedUp => Track.Requirements.IsConsumed(need);
     public string Name => need.Name;
     public string Detail => string.Join(" · ", new[] { ShowsCount ? null : need.Amount?.ToString(), UsedUp ? "gets used up" : null, need.GoalSpecific ? "only this goal" : null }.Where(s => s is not null));
     public ObservableCollection<LinkRowViewModel> Links { get; } = [];
@@ -24,12 +24,12 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, Goal 
     // ---- having it ----
 
     public bool IsNice => need.Optional;
-    private bool IsFinished => Track.IsFinished(screen.List, entry);
-    public bool IsMet => Track.GetOwnNeeds(entry).FirstOrDefault(n => n.Item == Ref) is { } own && Track.IsMet(screen.List, entry, own);
+    private bool IsFinished => Track.Status.IsFinished(screen.List, entry);
+    public bool IsMet => Track.Requirements.GetGoalRequirements(entry).FirstOrDefault(n => n.Item == Ref) is { } own && Track.Requirements.IsMet(screen.List, entry, own);
     /// <summary>What a finished goal required was there when it was finished.</summary>
     public bool CanTick => !IsFinished || need.Optional;
     public bool ShowsCount => need.Count > 1 && !IsFinished;
-    public string CountText => $"{Track.GetAmountHeld(Ref)} of {need.Count}";
+    public string CountText => $"{Track.Requirements.GetAmountHeld(Ref)} of {need.Count}";
     public bool CanAddOne => ShowsCount && !IsMet;
 
     /// <summary>Where its name leads, besides its own links.</summary>
@@ -41,13 +41,13 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, Goal 
         if (IsFinished && need.Optional && UsedUp)
         {
             if (IsMet) Owner.Do(e => e.Unspend(screen.List, title, Name));
-            else if (Track.FindRemainingNiceToHave(screen.List, entry, Ref) is { } open) Owner.Tick(open);
+            else if (Track.Requirements.FindRemainingOptional(screen.List, entry, Ref) is { } open) Owner.Tick(open);
         }
         else if (CanTick) Owner.SetHave(Ref, IsMet ? 0 : need.Count);
         OnPropertyChanged(nameof(IsMet));   // the tick shows what's so, also when it didn't take
     }
 
-    [RelayCommand] private void AddOne() => Owner.SetHave(Ref, Track.GetAmountHeld(Ref) + 1);
+    [RelayCommand] private void AddOne() => Owner.SetHave(Ref, Track.Requirements.GetAmountHeld(Ref) + 1);
 
     [RelayCommand]
     private async Task MoveToGoal()

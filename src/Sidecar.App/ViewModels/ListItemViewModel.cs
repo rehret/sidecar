@@ -11,7 +11,7 @@ public sealed partial class ListItemViewModel(ListsViewModel owner, GoalList lis
     public string Name => List.Name;
     public bool HasProblems => List.Problems.Count > 0;
     [ObservableProperty] private int openCount;
-    public string CountText => List.Entries.Count == 0 ? "empty" : List.Entries.All(e => owner.Track.IsFinished(List, e)) ? "all done" : $"{OpenCount} working on";
+    public string CountText => List.Entries.Count == 0 ? "empty" : List.Entries.All(e => owner.Track.Status.IsFinished(List, e)) ? "all done" : $"{OpenCount} working on";
     [ObservableProperty] private bool isOpen;
 
     public void Update(GoalList list, int open)

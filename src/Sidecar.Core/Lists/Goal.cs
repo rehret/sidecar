@@ -15,4 +15,8 @@ public sealed record Goal(string Title, IReadOnlyList<ListLink> Links, string No
     public IReadOnlyList<string> Includes { get; init; } = [];
 
     public string LookupName => Lookup ?? Title;
+
+    /// <summary>Which item a requirement of this goal is about. A goal-specific one is keyed to this goal.</summary>
+    public ItemKey GetItemKey(Requirement requirement) =>
+        requirement.GoalSpecific ? new ItemKey(requirement.Name, List, Title) : requirement.Name;
 }

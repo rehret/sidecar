@@ -31,7 +31,7 @@ public sealed partial class NeedFormViewModel : ObservableObject
     [ObservableProperty] private bool nice;
     [ObservableProperty] private string? error;
 
-    private bool? Known => Part || string.IsNullOrWhiteSpace(Name) ? null : owner.Everywhere.IsUsedUp(Name);
+    private bool? Known => Part || string.IsNullOrWhiteSpace(Name) ? null : owner.Everywhere.Requirements.IsConsumed(Name);
     public bool AsksKind => Known is null;
     public string? KnownKind => Known switch { true => "Already in this game, as something that gets used up.", false => "Already in this game, as something you keep.", null => null };
 

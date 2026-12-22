@@ -10,7 +10,7 @@ public sealed partial class OpenEntryViewModel(ListsViewModel owner, GoalList li
     public GoalList List { get; private set; } = list;
     public Goal Entry { get; private set; } = entry;
     public string Title => Entry.Title;
-    public bool Ready => owner.Track.IsReady(Entry);
+    public bool Ready => owner.Track.Requirements.IsReady(Entry);
     /// <summary>Where its title leads.</summary>
     public IReadOnlyList<ListLink> Links => owner.GoalLinks(Entry);
     public string Detail => string.Join(" · ", new[] { Ready ? "Has everything" : null, Entry.Notes.Split('\n')[0].Trim() }.Where(s => !string.IsNullOrEmpty(s)));

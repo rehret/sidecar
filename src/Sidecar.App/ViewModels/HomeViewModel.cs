@@ -175,7 +175,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     private IEnumerable<(LatelyRow Row, bool Finished)> Reached(DateOnly from, DateOnly to)
     {
         var track = Lists.Track;
-        var finished = track.Lists.SelectMany(l => l.Entries.Where(e => track.IsFinished(l, e)).Select(e => (Name: e.Title, track.FindProgress(l, e)?.Date, Finished: true)));
+        var finished = track.Lists.SelectMany(l => l.Entries.Where(e => track.Status.IsFinished(l, e)).Select(e => (Name: e.Title, track.Status.FindProgress(l, e)?.Date, Finished: true)));
         var got = track.State.Held.Select(n => (Name: n.Label, Date: track.State.DateOf(n), Finished: false));
         return finished.Concat(got).Where(x => x.Date >= from && x.Date <= to).OrderByDescending(x => x.Date)
             .Select(x => (new LatelyRow(x.Name, When.Day(x.Date!.Value, Today), x.Date.Value), x.Finished));
@@ -205,7 +205,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     private void ShowGoals(string game)
     {
         var track = Lists.Track;
-        var goals = track.GetActiveGoals().Select(u => (u.List, u.Entry, Share: track.GetCompletion(u.Entry))).OrderByDescending(g => g.Share ?? -1).ToList();
+        var goals = track.Status.GetActiveGoals().Select(u => (u.List, u.Entry, Share: track.Requirements.GetCompletion(u.Entry))).OrderByDescending(g => g.Share ?? -1).ToList();
         // The one opened up stays while it's being ticked off, also when another gets closer.
         var at = Top is null ? -1 : goals.FindIndex(g => new GoalId(g.List.File, g.Entry.Title) == Top.Id);
         if (goals.Count == 0) Top = null;
@@ -247,7 +247,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     private string Detail(GoalList list, Goal entry)
     {
         var track = Lists.Track;
-        var needs = track.GetTotalNeeds(track.GetNode(list, entry));
+        var needs = track.Requirements.GetTotals(track.Includes.GetNode(list, entry));
         if (needs.Count == 0) return "Something to do";
         var missing = needs.Select(n => (n.Item.Name, Count: n.Total, Left: n.Total - n.Have)).Where(n => n.Left > 0).ToList();
         if (missing.Count == 0) return "Has everything";

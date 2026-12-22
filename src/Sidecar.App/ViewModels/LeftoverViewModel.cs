@@ -13,12 +13,12 @@ public sealed partial class LeftoverViewModel(ListScreenViewModel screen, string
     private bool InThisList => string.Equals(entry?.List, screen.File, StringComparison.OrdinalIgnoreCase);
     public bool IsSame(LeftoverViewModel other) => name == other.Name && Detail == other.Detail;
 
-    private List<ItemKey> Needs() => Track.Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs.Select(n => Track.GetNeedRef(e, n)))
+    private List<ItemKey> Needs() => Track.Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs.Select(n => e.GetItemKey(n)))
         .Distinct().OrderBy(n => n.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
 
     /// <summary>What it could belong to.</summary>
     public IReadOnlyList<string> Candidates() => entry is null ? Needs().Select(n => n.Label).ToList()
-        : screen.List.Entries.Where(e => Track.FindProgress(screen.List, e) is null or { IsPlain: true }).Select(e => e.Title).ToList();
+        : screen.List.Entries.Where(e => Track.Status.FindProgress(screen.List, e) is null or { IsPlain: true }).Select(e => e.Title).ToList();
 
     public void GiveTo(string target) => screen.Owner.Do(e =>
     {
