@@ -99,7 +99,7 @@ public sealed class GoalCardTests : IDisposable
         Lists.Reload();
         Card("Ranks").DeleteCommand.Execute(null);
         Assert.Equal(("Deleted \"Ranks\"", true), (main.Notices.Text, main.Notices.OffersUndo));
-        Assert.True(Lists.Do(e => e.SetState(Lists.Playthrough.Lists[0].Definition, "Boss", true)));   // says nothing
+        Assert.True(Lists.Do(() => Lists.ProgressEditor.SetState(Lists.Playthrough.Lists[0].Definition, "Boss", true)));   // says nothing
         main.Notices.Undo();
         Assert.DoesNotContain("Ranks", Read("reference.yaml"));
         Card("Keys").DeleteCommand.Execute(null);
@@ -227,7 +227,7 @@ public sealed class GoalCardTests : IDisposable
     public async Task Ticking_a_need_on_the_card_shows_on_the_card_in_the_collection_and_survives_finishing()
     {
         await Start("Long: night route", "Long");
-        Lists.Do(e => e.AddNeed(Lists.Playthrough.Lists[0].Definition, "Long", "Aim", null, false));
+        Lists.Do(() => Lists.ListEditor.AddNeed(Lists.Playthrough.Lists[0].Definition, "Long", "Aim", null, false));
         Card("Long: night route").OpenOwnPageCommand.Execute(null);
         var page = Reference.Opened!;
         Assert.False(page.CanFinish);

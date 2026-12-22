@@ -7,6 +7,6 @@ public sealed partial class DisagreementViewModel(ListsViewModel owner, string n
 {
     public string Name => name;
     public string Text => $"Some entries keep \"{name}\", others use it up. Until that's settled, it counts as used up.";
-    [RelayCommand] private void Keep() => owner.Do(e => e.SetUsedUp(name, false));
-    [RelayCommand] private void UseUp() => owner.Do(e => e.SetUsedUp(name, true));
+    [RelayCommand] private void Keep() => owner.Do(() => owner.ListEditor.SetUsedUp(name, false));
+    [RelayCommand] private void UseUp() => owner.Do(() => owner.ListEditor.SetUsedUp(name, true));
 }

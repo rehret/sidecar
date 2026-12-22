@@ -19,12 +19,13 @@ public sealed partial class LeftoverViewModel(ListScreenViewModel screen, string
     public IReadOnlyList<string> Candidates() => entry is null ? Needs().Select(n => n.Label).ToList()
         : screen.List.Goals.Where(goal => goal.Progress is null or { IsPlain: true }).Select(goal => goal.Definition.Title).ToList();
 
-    public void GiveTo(string target) => screen.Owner.Do(e =>
+    public void GiveTo(string target) => screen.Owner.Do(() =>
     {
-        if (entry is not null) e.Reattach(screen.List.Definition, entry, target);
-        else if (Needs().FirstOrDefault(n => n.Label == target) is { } need) e.ReattachHave(have!, need);
+        var progress = screen.Owner.ProgressEditor;
+        if (entry is not null) progress.Reattach(screen.List.Definition, entry, target);
+        else if (Needs().FirstOrDefault(n => n.Label == target) is { } need) progress.ReattachHave(have!, need);
     });
 
     [RelayCommand]
-    private void Remove() => screen.Owner.Do(e => { if (entry is null) e.SetHave(have!, 0); else e.Forget(entry); });
+    private void Remove() => screen.Owner.Do(() => { if (entry is null) screen.Owner.ProgressEditor.SetHave(have!, 0); else screen.Owner.ProgressEditor.Forget(entry); });
 }

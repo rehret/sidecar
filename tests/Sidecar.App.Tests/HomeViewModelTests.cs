@@ -423,7 +423,7 @@ public sealed class HomeViewModelTests : IDisposable
     public void A_new_playthrough_does_not_take_over_a_deleted_ones_past()
     {
         var game = Path.Combine(folder, "games", "one");
-        var hard = new ListEditor(game, "main").CreatePlaythrough("Hard", false);
+        var hard = new PlaythroughEditor(game).Create("Hard", "main", false);
         main.Plays.Used($"one/{hard}", "Wiki", "https://w.example/");
         main.Plays.Used("one/main");
         main.Plays.Used("two/main");

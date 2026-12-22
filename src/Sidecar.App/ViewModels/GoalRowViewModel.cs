@@ -125,7 +125,7 @@ public sealed partial class GoalRowViewModel(ListScreenViewModel screen, Goal go
     [RelayCommand]
     private void ToggleDone()
     {
-        if (IsFinished) Owner.Do(e => e.SetState(list, Title, false));
+        if (IsFinished) Owner.Do(() => Owner.ProgressEditor.SetState(list, Title, false));
         else Owner.Finish(list, Title);
     }
 
@@ -135,7 +135,7 @@ public sealed partial class GoalRowViewModel(ListScreenViewModel screen, Goal go
     {
         var now = new GoalAnswer(Title, entry.Lookup ?? "");
         if (screen.Dialogs is null || await screen.Dialogs.EditGoal(now) is not { } to || to == now) return;
-        if (to.Title == Title) Owner.Do(e => e.SetLookup(list, Title, to.Lookup));
+        if (to.Title == Title) Owner.Do(() => Owner.ListEditor.SetLookup(list, Title, to.Lookup));
         else if (Owner.RenameGoal(list, Title, to.Title, to.Lookup == now.Lookup ? null : to.Lookup) && screen.Goals.FirstOrDefault(e => Names.Same(e.Title, to.Title)) is { } renamed) renamed.IsOpen = IsOpen;
     }
 
@@ -143,7 +143,7 @@ public sealed partial class GoalRowViewModel(ListScreenViewModel screen, Goal go
     private async Task AddLink()
     {
         if (screen.Dialogs is null || await screen.Dialogs.EditLink(Title) is not { } link) return;
-        if (Owner.Do(e => e.AddLink(list, Title, null, link))) IsOpen = true;
+        if (Owner.Do(() => Owner.ListEditor.AddLink(list, Title, null, link))) IsOpen = true;
     }
 
     [RelayCommand]
@@ -158,7 +158,7 @@ public sealed partial class GoalRowViewModel(ListScreenViewModel screen, Goal go
     private async Task EditNotes()
     {
         if (screen.Dialogs is null || await screen.Dialogs.EditText("Notes", $"Notes for \"{Title}\":", Notes) is not { } text) return;
-        if (Owner.Do(e => e.SetNotes(list, Title, text))) IsOpen = true;
+        if (Owner.Do(() => Owner.ListEditor.SetNotes(list, Title, text))) IsOpen = true;
     }
 
     [RelayCommand] private void ReorderLinks(Reorder move) => LinkRowViewModel.Drop(move);
@@ -171,6 +171,6 @@ public sealed partial class GoalRowViewModel(ListScreenViewModel screen, Goal go
     private async Task Delete()
     {
         if (screen.Dialogs is null || !await screen.Dialogs.Confirm("Delete entry", $"Delete \"{Title}\" with its links, needs and notes? What you have stays.", "Delete")) return;
-        Owner.Do(e => e.RemoveGoal(list, Title));
+        Owner.Do(() => Owner.ListEditor.RemoveGoal(list, Title));
     }
 }

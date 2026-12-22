@@ -10,6 +10,7 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
 {
     private readonly ReferenceFiles files = new(game, recycleBin);
     private readonly ListEditor lists = new(game, playthrough, recycleBin, today);
+    private readonly ProgressEditor progress = new(game, playthrough, today);
 
     private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
@@ -85,7 +86,7 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
         var list = Read().Lists.FirstOrDefault(l => Same(l.Definition.File, listFile)) ??
                    throw new GameChangedException();
         var goal = list.FindGoal(title) ?? throw new GameChangedException();
-        return lists.Start([(list.Definition, goal.Definition.Title), .. ToStart(goal.GetAllIncludes())]);
+        return progress.Start([(list.Definition, goal.Definition.Title), .. ToStart(goal.GetAllIncludes())]);
     }
 
     /// <summary>The goals among these that are in Later.</summary>
@@ -171,7 +172,7 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
         var reached = addedGoal is not null
             ? addedGoal.GetAllIncludes().Prepend(addedGoal)
             : addedCard?.GetIncludedGoals() ?? [];
-        if (ToStart(reached).ToList() is { Count: > 0 } goals) lists.Start(goals);
+        if (ToStart(reached).ToList() is { Count: > 0 } goals) progress.Start(goals);
 
         void Refuse(Playthrough current, string? biggerId, string? smallerId)
         {

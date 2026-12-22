@@ -101,7 +101,7 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GoalList l
     {
         if (string.IsNullOrWhiteSpace(NewTitle)) return;
         string? title = null;
-        if (!owner.DoWhole(e => { title = e.AddGoal(List.Definition, NewTitle); if (later) e.PutInLater(List.Definition, title); })) return;
+        if (!owner.DoWhole(() => { title = owner.ListEditor.AddGoal(List.Definition, NewTitle); if (later) owner.ProgressEditor.PutInLater(List.Definition, title); })) return;
         NewTitle = "";
         if (later) return;
         // Open, so the way to add needs is in view; the one before it closes again if it was left bare.
@@ -128,7 +128,7 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GoalList l
 
     /// <summary>A section shows some of the list, so a place in it stands for the row that's there.</summary>
     private void Drop(Reorder move, ObservableCollection<GoalRowViewModel> shown) =>
-        owner.Do(e => e.MoveGoal(List.Definition, ((GoalRowViewModel)move.Item).Title, Goals.IndexOf(shown[move.To]) - Goals.IndexOf(shown[move.From])));
+        owner.Do(() => owner.ListEditor.MoveGoal(List.Definition, ((GoalRowViewModel)move.Item).Title, Goals.IndexOf(shown[move.To]) - Goals.IndexOf(shown[move.From])));
 
     public void Move(GoalRowViewModel row, int by)
     {
@@ -140,16 +140,16 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GoalList l
     [RelayCommand]
     private async Task Rename()
     {
-        if (Dialogs is not null && await Dialogs.AskText("Rename list", "New name:", Name) is { } name && name != Name) owner.Do(e => e.RenameList(List.Definition, name));
+        if (Dialogs is not null && await Dialogs.AskText("Rename list", "New name:", Name) is { } name && name != Name) owner.Do(() => owner.ListEditor.RenameList(List.Definition, name));
     }
 
     [RelayCommand]
     private async Task Delete()
     {
         if (Dialogs is null || !await Dialogs.Confirm("Delete list", $"Move \"{Name}\" to the Recycle Bin? What you've ticked is kept, in case you restore it.", "Delete")) return;
-        owner.Do(e => e.DeleteList(List.Definition));
+        owner.Do(() => owner.ListEditor.DeleteList(List.Definition));
     }
 
-    [RelayCommand] private void MakeOwn() => owner.Do(e => e.MakeOwn(List.Definition));
-    [RelayCommand] private void MakeShared() => owner.Do(e => e.MakeShared(List.Definition));
+    [RelayCommand] private void MakeOwn() => owner.Do(() => owner.ListEditor.MakeOwn(List.Definition));
+    [RelayCommand] private void MakeShared() => owner.Do(() => owner.ListEditor.MakeShared(List.Definition));
 }

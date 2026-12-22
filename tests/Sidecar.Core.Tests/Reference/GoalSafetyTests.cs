@@ -19,6 +19,7 @@ public sealed class GoalSafetyTests : IDisposable
     private readonly TempDir dir = new();
     private string Game => dir.Combine("games", "one");
     private ListEditor Editor => new(Game, "main", new Bin(), Day1);
+    private ProgressEditor Progress => new(Game, "main", Day1);
     private CardEditor Cards => new(Game, "main", new Bin(), Day1);
     private ReferenceFiles Files => new(Game, new Bin());
     private Playthrough Playthrough => new(ListFiles.Lists(Game, "main"), ListFiles.LoadProgress(Game, "main"), Files.Load().Items);
@@ -43,7 +44,7 @@ public sealed class GoalSafetyTests : IDisposable
     {
         Write("lists/a.yaml", "entries:\n  - title: Big\n    includes: [One]\n  - title: One\n  - title: Two\n    includes: [Three]\n  - title: Three\n");
         Cards.Start("a", "Big");
-        Editor.PutInLater(List, "One");
+        Progress.PutInLater(List, "One");
         Cards.Include(new GoalOrCard(null, List, "Big"), new GoalOrCard(null, List, "Two"));
         Assert.Equal("Big:Working One:Later Two:Working Three:Working", Places);
     }
@@ -52,8 +53,8 @@ public sealed class GoalSafetyTests : IDisposable
     public void A_goal_made_of_entries_in_later_is_in_later_too()
     {
         Write("lists/a.yaml", "entries:\n  - title: One\n  - title: Two\n  - title: Three\n");
-        Editor.PutInLater(List, "One");
-        Editor.PutInLater(List, "Two");
+        Progress.PutInLater(List, "One");
+        Progress.PutInLater(List, "Two");
         Editor.Group(List, ["One", "Two"], "Goal");
         Assert.Equal("Goal:Later Three:Working", Places);
         Editor.Group(List, ["Three"], "Goal");   // one that's worked on brings it back
@@ -79,12 +80,12 @@ public sealed class GoalSafetyTests : IDisposable
         Assert.Equal((false, false), Of("Pair"));
         Assert.Equal((false, true), Of("Plain"));
         Assert.Equal("Small", Goals[0].FindBlockingGoals().Single().Definition.Title);
-        Editor.SetState(List, "Small", true);
+        Progress.SetState(List, "Small", true);
         Assert.Equal((true, true), Of("Big"));
         Assert.Equal((true, true), Of("Pair"));
-        Editor.SetState(List, "Small", false);
+        Progress.SetState(List, "Small", false);
         Cards.Start("a", "Big");
-        Editor.PutInLater(List, "Small");
+        Progress.PutInLater(List, "Small");
         Assert.Equal((true, true), Of("Big"));   // put off on purpose
     }
 

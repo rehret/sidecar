@@ -239,14 +239,14 @@ public sealed partial class SettingsViewModel : ObservableObject
             from = choice - 1;
         }
         var source = from >= 0 ? withOwn[from] : Playthroughs.FirstOrDefault();
-        Apply(() => new ListEditor(game.FolderPath, source?.Folder ?? ListFiles.MainPlaythrough).CreatePlaythrough(name, copyOwn: from >= 0));
+        Apply(() => new PlaythroughEditor(game.FolderPath).Create(name, source?.Folder ?? ListFiles.MainPlaythrough, copyOwn: from >= 0));
     }
 
     [RelayCommand]
     private async Task RenamePlaythrough(PlaythroughFolder item)
     {
         if (SelectedGame is not { } game || Dialogs is null || await Dialogs.AskText("Rename playthrough", "New name:", item.Name) is not { } name || name == item.Name) return;
-        Apply(() => new ListEditor(game.FolderPath, item.Folder).RenamePlaythrough(item.Folder, name));
+        Apply(() => new PlaythroughEditor(game.FolderPath).Rename(item.Folder, name));
     }
 
     [RelayCommand]
@@ -254,7 +254,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         if (SelectedGame is not { } game || Dialogs is null) return;
         if (!await Dialogs.Confirm("Delete playthrough", $"Move \"{item.Name}\", its progress, its journal and its own lists to the Recycle Bin? Shared lists stay.", "Delete")) return;
-        Apply(() => new ListEditor(game.FolderPath, item.Folder).DeletePlaythrough(item.Folder));
+        Apply(() => new PlaythroughEditor(game.FolderPath).Delete(item.Folder));
     }
 
     // ---- pages ----

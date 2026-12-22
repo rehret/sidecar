@@ -42,7 +42,7 @@ public sealed partial class GoalNeedViewModel(ListScreenViewModel screen, Goal g
     {
         if (IsFinished && need.Optional && UsedUp)
         {
-            if (IsMet) Owner.Do(e => e.Unspend(list, title, Name));
+            if (IsMet) Owner.Do(() => Owner.ProgressEditor.Unspend(list, title, Name));
             else if (goal.FindRemainingOptional(Ref) is { } open) Owner.Tick(open);
         }
         else if (CanTick) Owner.SetHave(Ref, IsMet ? 0 : need.Count);
@@ -57,7 +57,7 @@ public sealed partial class GoalNeedViewModel(ListScreenViewModel screen, Goal g
         if (screen.Dialogs is not { } dialogs) return;
         var others = Names.InOrder(list.Goals.Select(e => e.Title).Where(t => !Names.Same(t, title)), t => t);
         if (others.Count == 0) await dialogs.Inform("Move to another goal", "This list has no other goal.");
-        else if (await dialogs.Pick("Move to another goal", $"Which goal needs \"{Name}\"?", others) is { } at) Owner.Do(e => e.MoveNeedTo(list, title, Name, others[at]));
+        else if (await dialogs.Pick("Move to another goal", $"Which goal needs \"{Name}\"?", others) is { } at) Owner.Do(() => Owner.ListEditor.MoveNeedTo(list, title, Name, others[at]));
     }
 
     public void Update(ListScreenViewModel nowScreen, Goal nowGoal, Requirement value)
@@ -81,13 +81,13 @@ public sealed partial class GoalNeedViewModel(ListScreenViewModel screen, Goal g
             if (where < 0) return;
             everywhere = where == 0;
         }
-        Owner.Do(e => e.ChangeNeed(inList, goalTitle, now, to, everywhere));
+        Owner.Do(() => Owner.ListEditor.ChangeNeed(inList, goalTitle, now, to, everywhere));
     }
 
     [RelayCommand]
     private async Task AddLink()
     {
-        if (screen.Dialogs is not null && await screen.Dialogs.EditLink(Name) is { } link) Owner.Do(e => e.AddLink(list, title, Name, link));
+        if (screen.Dialogs is not null && await screen.Dialogs.EditLink(Name) is { } link) Owner.Do(() => Owner.ListEditor.AddLink(list, title, Name, link));
     }
 
     /// <summary>Moves it among the needs it's shown with: the required ones, or the nice to have.</summary>
@@ -95,7 +95,7 @@ public sealed partial class GoalNeedViewModel(ListScreenViewModel screen, Goal g
     {
         var shown = entry.Needs.Where(n => n.Optional == need.Optional).ToList();
         var to = shown.IndexOf(need) + by;
-        if (to >= 0 && to < shown.Count) Owner.Do(e => e.MoveNeed(list, title, Name, entry.Needs.ToList().IndexOf(shown[to]) - entry.Needs.ToList().IndexOf(need)));
+        if (to >= 0 && to < shown.Count) Owner.Do(() => Owner.ListEditor.MoveNeed(list, title, Name, entry.Needs.ToList().IndexOf(shown[to]) - entry.Needs.ToList().IndexOf(need)));
     }
 
     [RelayCommand] private void MoveUp() => Move(-1);
@@ -103,5 +103,5 @@ public sealed partial class GoalNeedViewModel(ListScreenViewModel screen, Goal g
     [RelayCommand] private void ReorderLinks(Reorder move) => LinkRowViewModel.Drop(move);
 
     [RelayCommand] private void CopyName() => Owner.CopyName(Name);
-    [RelayCommand] private void Remove() => Owner.Do(e => e.RemoveNeed(list, title, Name));
+    [RelayCommand] private void Remove() => Owner.Do(() => Owner.ListEditor.RemoveNeed(list, title, Name));
 }

@@ -32,6 +32,7 @@ public sealed class CardEditorTests : IDisposable
     private ReferenceFiles Files => new(Game, new Bin());
     private CardEditor Cards => new(Game, "main", new Bin(), Today);
     private ListEditor Lists => new(Game, "main", new Bin(), Today);
+    private ProgressEditor Progress => new(Game, "main", Today);
 
     public CardEditorTests()
     {
@@ -168,8 +169,8 @@ public sealed class CardEditorTests : IDisposable
         Cards.Connect(Card("Night route"), List("a"), "Big");
         Cards.Connect(Card("Dock: day route"), List("b"), "Elsewhere");
         Cards.Include(new(Card("Night route")), new(Card("Dock: day route")));
-        Lists.Finish(List("a"), "Done");
-        foreach (var (list, title) in new[] { ("a", "Big"), ("a", "Small"), ("a", "Rest"), ("b", "Elsewhere") }) Lists.PutInLater(List(list), title);
+        Progress.Finish(List("a"), "Done");
+        foreach (var (list, title) in new[] { ("a", "Big"), ("a", "Small"), ("a", "Rest"), ("b", "Elsewhere") }) Progress.PutInLater(List(list), title);
         Cards.Start("a", "Big");
         Assert.Equal("Working Working Finished Later | Working Working", Places());
         Cards.Include(Goal(List("a"), "Big"), Goal(List("a"), "Rest"));   // worked on already, so this starts

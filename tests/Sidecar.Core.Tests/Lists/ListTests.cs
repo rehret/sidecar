@@ -51,6 +51,8 @@ public sealed class ListTests : IDisposable
 
     private string Read(string path) => File.ReadAllText(dir.Combine(path.Split('/')));
     private ListEditor Editor(string playthrough = "main") => new(dir.Path, playthrough, new Bin());
+    private ProgressEditor Progress(string playthrough = "main") => new(dir.Path, playthrough);
+    private PlaythroughEditor Playthroughs => new(dir.Path, new Bin());
     private Playthrough Load(string playthrough = "main") => new(ListFiles.Lists(dir.Path, playthrough), ListFiles.LoadProgress(dir.Path, playthrough));
     private ProgressAudit Audit() => new(Load());
     private static Goal FindGoal(Playthrough playthrough, GoalListDefinition list, int index) => playthrough.FindGoal(new GoalId(list.File, list.Goals[index].Title))!;
@@ -61,7 +63,7 @@ public sealed class ListTests : IDisposable
     public void Kept_needs_take_the_highest_amount_and_used_up_ones_add_up()
     {
         Write("lists/builds.yaml", Builds);
-        Editor().SetHave("ALLOY", 3);
+        Progress().SetHave("ALLOY", 3);
         Assert.Equal("Steady Aim 0/1, Alloy 3/8, Rank 0/12", Show(Load().GetShortfalls()));
         Assert.Equal("Steady Aim 0/1, Alloy 3/3, Rank 0/8", Show(Load().FindGoal(new GoalId("builds", "long"))!.GetShortfalls()));
     }
@@ -70,10 +72,9 @@ public sealed class ListTests : IDisposable
     public void Ready_looks_at_an_entrys_own_amounts_and_one_tick_counts_everywhere()
     {
         Write("lists/builds.yaml", Builds);
-        var editor = Editor();
-        editor.SetHave("Steady Aim", 1);
-        editor.SetHave("Alloy", 3);
-        editor.SetHave("Rank", 8);
+        Progress().SetHave("Steady Aim", 1);
+        Progress().SetHave("Alloy", 3);
+        Progress().SetHave("Rank", 8);
         var track = Load();
         Assert.Equal([true, false], track.Lists[0].Goals.Select(goal => goal.IsReady()));
         Assert.Equal("steady  AIM 1/1, Alloy 3/5, Rank 8/12", Show(track.FindGoal(new GoalId("builds", "Boss"))!.GetShortfalls()));
@@ -83,7 +84,7 @@ public sealed class ListTests : IDisposable
     public void Finished_entries_stop_counting()
     {
         Write("lists/builds.yaml", Builds);
-        Editor().SetState(List(), "Long", true);
+        Progress().SetState(List(), "Long", true);
         Assert.Equal("Boss", Assert.Single(Load().UnfinishedGoals).Definition.Title);
         Assert.Equal("steady  AIM 0/1, Alloy 0/5, Rank 0/12", Show(Load().GetShortfalls()));
     }
@@ -95,13 +96,13 @@ public sealed class ListTests : IDisposable
         Write("playthroughs/main/progress.yaml", "entries:\n  - list: builds\n    title: Long\n    place: Later\n  - list: builds\n    title: Boss\n    place: someday\n  - list: builds\n    title: Gone\n");
         Assert.Equal([GoalPlace.Later, GoalPlace.Working], Load().Lists[0].Goals.Select(goal => goal.Place));
         Assert.Equal(["\"Boss\": place can be working, later or finished, not \"someday\".", "\"Gone\" has no place. It can be working, later or finished."], Load().Progress.Problems);
-        Editor().Start([(List(), "Long")]);
+        Progress().Start([(List(), "Long")]);
         Assert.Contains("title: Long\n    place: working\n", Read("playthroughs/main/progress.yaml"));
         Assert.EndsWith("  - list: builds\n    title: Gone\n", Read("playthroughs/main/progress.yaml"));   // left as written
         Editor().RenameGoal(List(), "Boss", "Big boss");   // an unknown place is kept as written
         Assert.Contains("title: Big boss\n    place: someday\n", Read("playthroughs/main/progress.yaml"));
-        Editor().Finish(List(), "Big boss");
-        Editor().PutInLater(List(), "Big boss");            // finished stays finished
+        Progress().Finish(List(), "Big boss");
+        Progress().PutInLater(List(), "Big boss");            // finished stays finished
         Assert.Equal(GoalPlace.Finished, FindGoal(Load(), List(), 1).Place);
     }
 
@@ -109,18 +110,17 @@ public sealed class ListTests : IDisposable
     public void Finishing_spends_only_what_is_used_up_and_undo_gives_it_back()
     {
         Write("lists/builds.yaml", Builds);
-        var editor = Editor();
-        foreach (var (name, amount) in new[] { ("Steady Aim", 1), ("Alloy", 5), ("Rank", 8) }) editor.SetHave(name, amount);
-        var finished = editor.Finish(List(), "long");
+        foreach (var (name, amount) in new[] { ("Steady Aim", 1), ("Alloy", 5), ("Rank", 8) }) Progress().SetHave(name, amount);
+        var finished = Progress().Finish(List(), "long");
         Assert.Equal((1, 2, 8), (Load().GetAmountHeld("Steady Aim"), Load().GetAmountHeld("Alloy"), Load().GetAmountHeld("Rank")));
         Assert.Equal("Boss", Assert.Single(Load().UnfinishedGoals).Definition.Title);
-        Assert.Empty(editor.Finish(List(), "Long").Spent);       // a second time costs nothing
-        editor.SetHave("Alloy", 4);                              // found two more since
-        editor.Undo(finished);
+        Assert.Empty(Progress().Finish(List(), "Long").Spent);       // a second time costs nothing
+        Progress().SetHave("Alloy", 4);                              // found two more since
+        Progress().Undo(finished);
         Assert.Equal(7, Load().GetAmountHeld("Alloy"));
         Assert.False(FindGoal(Load(), List(), 0).IsFinished);
-        editor.SetHave("Alloy", 1);                              // finished anyway, with too few
-        Assert.Equal(1, Assert.Single(editor.Finish(List(), "Long").Spent).Amount);
+        Progress().SetHave("Alloy", 1);                              // finished anyway, with too few
+        Assert.Equal(1, Assert.Single(Progress().Finish(List(), "Long").Spent).Amount);
         Assert.Equal(0, Load().GetAmountHeld("Alloy"));
     }
 
@@ -131,8 +131,8 @@ public sealed class ListTests : IDisposable
         Write("playthroughs/main/progress.yaml", "have:\n  - name: Aloy\n    amount: 4\nentries:\n  - list: builds\n    title: Lnog\n    place: later\n");
         var leftover = Assert.Single(Audit().FindLeftoverProgress(Load().Lists.Single()));
         Assert.Equal(["Aloy"], Audit().FindUnneededHeld().Select(n => n.Name));
-        Editor().Reattach(List(), leftover, "Long");
-        Editor().ReattachHave("Aloy", "Alloy");
+        Progress().Reattach(List(), leftover, "Long");
+        Progress().ReattachHave("Aloy", "Alloy");
         Assert.Empty(Audit().FindLeftoverProgress(Load().Lists.Single()));
         Assert.Empty(Audit().FindUnneededHeld());
         Assert.Equal((GoalPlace.Later, 4), (FindGoal(Load(), List(), 0).Place, Load().GetAmountHeld("Alloy")));
@@ -163,7 +163,7 @@ public sealed class ListTests : IDisposable
     private string TwoPlaythroughs()
     {
         Write("lists/builds.yaml", Builds);
-        return Editor().CreatePlaythrough("Second", copyOwn: false);
+        return Playthroughs.Create("Second", "main", copyOwn: false);
     }
 
     [Fact]
@@ -174,8 +174,8 @@ public sealed class ListTests : IDisposable
         GoalListDefinition Own() => ListFiles.Lists(dir.Path, second).Single(l => l.File == own);
         Editor(second).AddGoal(Own(), "X");
         Editor(second).AddNeed(Own(), "X", "Level", 9, false);
-        Editor(second).SetHave("Level", 7);
-        Editor(second).SetHave("Rank", 1);
+        Progress(second).SetHave("Level", 7);
+        Progress(second).SetHave("Rank", 1);
         Assert.Throws<ArgumentException>(() => Editor().RenameNeed("Rank", "Level"));
         Assert.Equal((7, 1), (Load(second).GetAmountHeld("Level"), Load(second).GetAmountHeld("Rank")));
         Assert.Equal(1, Editor().RenameNeed("Level", "Standing"));
@@ -187,8 +187,8 @@ public sealed class ListTests : IDisposable
     public void A_change_across_files_does_nothing_when_one_of_them_cant_be_read()
     {
         var second = TwoPlaythroughs();
-        Editor().SetState(List(), "Long", true);
-        Editor().SetHave("Rank", 8);
+        Progress().SetState(List(), "Long", true);
+        Progress().SetHave("Rank", 8);
         Write($"playthroughs/{second}/progress.yaml", "entries: [ {list: old-list");
         var (list, progress) = (Read("lists/builds.yaml"), Read("playthroughs/main/progress.yaml"));
         Assert.Throws<IOException>(() => Editor().RenameGoal(List(), "Long", "Longer"));
@@ -211,10 +211,10 @@ public sealed class ListTests : IDisposable
         Write("lists/builds.yaml", Builds);
         Write("playthroughs/main/progress.yaml", "entries:\n  - list: builds\n    title: Gone\n    place: finished\n  - list: old\n    title: X\n    place: working\n  - list: builds\n    title: Lost\n    place: working\n");
         Editor().AddGoal(List(), "New");
-        Editor().Start([(List(), "Long")]);
+        Progress().Start([(List(), "Long")]);
         Assert.Equal(["Gone"], Audit().FindLeftoverProgress(Load().Lists.Single()).Select(l => l.Title));
         Assert.Empty(Audit().FindOrphanedProgress());
-        Editor().Reattach(List(), Audit().FindLeftoverProgress(Load().Lists.Single())[0], "New");
+        Progress().Reattach(List(), Audit().FindLeftoverProgress(Load().Lists.Single())[0], "New");
         Assert.Equal(GoalPlace.Finished, FindGoal(Load(), List(), 2).Place);
     }
 
@@ -223,7 +223,7 @@ public sealed class ListTests : IDisposable
     {
         Write("lists/builds.yaml", Builds);
         Write("playthroughs/main/progress.yaml", "entries:\n  # started in spring\n  - list: builds   # mine\n    title: Long\n    place: later\n");
-        On(5).SetState(List(), "Long", true);
+        ProgressOn(5).SetState(List(), "Long", true);
         Assert.Equal("entries:\n  # started in spring\n  - list: builds   # mine\n    title: Long\n    place: finished\n    date: 2026-12-05\n", Read("playthroughs/main/progress.yaml"));
     }
 
@@ -252,7 +252,7 @@ public sealed class ListTests : IDisposable
         Write("lists/builds.yaml", Builds);
         Write("playthroughs/main/progress.yaml", "entries:\n  - list: gone\n    title: Old\n    place: later\n");
         var orphan = Assert.Single(Audit().FindOrphanedProgress());
-        Editor().Reattach(List(), orphan, "Long");
+        Progress().Reattach(List(), orphan, "Long");
         Assert.Empty(Audit().FindOrphanedProgress());
         Assert.Equal(GoalPlace.Later, FindGoal(Load(), List(), 0).Place);
     }
@@ -279,7 +279,7 @@ public sealed class ListTests : IDisposable
         var progress = ListFiles.LoadProgress(dir.Path, "main");
         Assert.False(progress.Readable);
         Assert.Single(progress.Problems);
-        Assert.Throws<YamlPatchException>(() => Editor().SetHave("X", 1));
+        Assert.Throws<YamlPatchException>(() => Progress().SetHave("X", 1));
         Assert.Equal(text, Read("playthroughs/main/progress.yaml"));
     }
 
@@ -287,13 +287,13 @@ public sealed class ListTests : IDisposable
     public void Have_keeps_one_line_per_name()
     {
         Write("playthroughs/main/progress.yaml", "# mine\nhave:\n  - Rank\n  - name: rank\n    amount: 4   # so far\n  - name: 'Mod: Z #2'\n");
-        On(5).SetHave("Rank", 5);
+        ProgressOn(5).SetHave("Rank", 5);
         Assert.Equal("# mine\nhave:\n  - name: rank\n    amount: 5   # so far\n    date: 2026-12-05\n  - name: 'Mod: Z #2'\n", Read("playthroughs/main/progress.yaml"));
-        Editor().SetHave("rank", 1);
-        Editor().SetHave("mod: z #2", 0);
+        Progress().SetHave("rank", 1);
+        Progress().SetHave("mod: z #2", 0);
         Assert.Equal(1, Assert.Single(ListFiles.LoadProgress(dir.Path, "main").Have).Value);
-        Editor().SetHave("rank", 0);
-        Editor().SetHave("New", 2);
+        Progress().SetHave("rank", 0);
+        Progress().SetHave("New", 2);
         Assert.Equal("NEW", Assert.Single(ListFiles.LoadProgress(dir.Path, "main").Have).Key);
     }
 
@@ -371,9 +371,9 @@ public sealed class ListTests : IDisposable
     public void Entries_become_needs_of_a_goal_with_their_links_notes_and_ticks()
     {
         Write("lists/keys.yaml", Keys);
-        Editor().CreatePlaythrough("Second", false);
-        Editor().SetState(List(), "North key", true);
-        Editor("second").SetState(List(), "South key", true);
+        Playthroughs.Create("Second", "main", false);
+        Progress().SetState(List(), "North key", true);
+        Progress("second").SetState(List(), "South key", true);
         var (list, progress) = (Read("lists/keys.yaml"), Read("playthroughs/main/progress.yaml"));
 
         var grouped = Editor().Group(List(), ["South key", "North key"], "Open the last area");
@@ -423,6 +423,7 @@ public sealed class ListTests : IDisposable
     }
 
     private ListEditor On(int day, string playthrough = "main") => new(dir.Path, playthrough, new Bin(), new DateOnly(2026, 12, day));
+    private ProgressEditor ProgressOn(int day, string playthrough = "main") => new(dir.Path, playthrough, new DateOnly(2026, 12, day));
     private DateOnly? Had(string name) => Load().Progress.DateOf(name);
     private static DateOnly Dec(int day) => new(2026, 12, day);
     private DateOnly? Stood(string title) => Load().Progress.Entries.SingleOrDefault(e => e.Title == title)?.Date;
@@ -431,17 +432,17 @@ public sealed class ListTests : IDisposable
     public void Progress_is_dated_when_it_goes_up_and_undo_puts_the_old_date_back()
     {
         Write("lists/builds.yaml", Builds);
-        On(1).SetHave("Alloy", 4);
-        On(2).SetHave("Steady Aim", 1);
-        On(3).SetHave("Rank", 8);
-        On(4).SetHave("Alloy", 3);       // a count going down isn't news
+        ProgressOn(1).SetHave("Alloy", 4);
+        ProgressOn(2).SetHave("Steady Aim", 1);
+        ProgressOn(3).SetHave("Rank", 8);
+        ProgressOn(4).SetHave("Alloy", 3);       // a count going down isn't news
         Assert.Equal(Dec(1), Had("alloy"));
         Assert.Contains("  - name: Steady Aim\n    date: 2026-12-02\n", Read("playthroughs/main/progress.yaml"));
-        var finished = On(7).Finish(List(), "Long");
+        var finished = ProgressOn(7).Finish(List(), "Long");
         Assert.Equal((Dec(7), null), (Stood("Long"), Had("Alloy")));   // spent, so gone
-        On(8).Undo(finished);
+        ProgressOn(8).Undo(finished);
         Assert.Equal((null, Dec(1)), (Stood("Long"), Had("Alloy")));   // as it was before
-        On(9).SetHave("Steady Aim", 0);
+        ProgressOn(9).SetHave("Steady Aim", 0);
         Assert.Null(Had("Steady Aim"));
     }
 
@@ -449,9 +450,9 @@ public sealed class ListTests : IDisposable
     public void Dates_survive_renames_and_grouping()
     {
         Write("lists/builds.yaml", Builds);
-        On(1).SetHave("Alloy", 4);
-        On(2).SetHave("Plate", 9);       // held, though nothing needs it
-        On(3).Finish(List(), "Long");
+        ProgressOn(1).SetHave("Alloy", 4);
+        ProgressOn(2).SetHave("Plate", 9);       // held, though nothing needs it
+        ProgressOn(3).Finish(List(), "Long");
         On(9).RenameGoal(List(), "Long", "Longest");
         Assert.True(Load().Progress.Entries.Single().Done);
         Assert.Equal(Dec(3), Stood("Longest"));
@@ -459,15 +460,15 @@ public sealed class ListTests : IDisposable
         Assert.Equal((9, Dec(2)), (Load().GetAmountHeld("Plate"), Had("Plate")));
 
         On(9).AddGoal(List(), "Key");
-        On(10).SetState(List(), "Key", true);
+        ProgressOn(10).SetState(List(), "Key", true);
         On(12).Group(List(), ["Key"], "Goal");
         Assert.Equal(Dec(10), Had("Key"));
         On(12).AddGoal(List(), "Gate");
-        On(1).SetHave("Gate", 2);
-        On(16).SetState(List(), "Gate", true);
+        ProgressOn(1).SetHave("Gate", 2);
+        ProgressOn(16).SetState(List(), "Gate", true);
         On(17).Group(List(), ["Gate"], "Goal");
         Assert.Equal((2, Dec(16)), (Load().GetAmountHeld("Gate"), Had("Gate")));
-        On(12).ReattachHave("Key", "Plate");
+        ProgressOn(12).ReattachHave("Key", "Plate");
         Assert.Equal(Dec(10), Had("Plate"));
     }
 
@@ -478,7 +479,7 @@ public sealed class ListTests : IDisposable
         Write("playthroughs/main/progress.yaml", "have:\n  - Steady Aim\n  - name: Rank\n    amount: 8\n    date: soon\nentries:\n  - list: builds\n    title: Boss\n    place: finished\n");
         Assert.Equal((1, 8, null), (Load().GetAmountHeld("Steady Aim"), Load().GetAmountHeld("Rank"), Had("Rank")));
         Assert.Single(Load().Progress.Problems);
-        On(5).SetHave("Rank", 9);
+        ProgressOn(5).SetHave("Rank", 9);
         Assert.Empty(Load().Progress.Problems);
         Assert.Equal((Dec(5), null), (Had("Rank"), Stood("Boss")));
     }
@@ -487,8 +488,8 @@ public sealed class ListTests : IDisposable
     public void Share_counts_part_of_an_amount()
     {
         Write("lists/builds.yaml", Builds);
-        On(1).SetHave("Rank", 4);
-        On(1).SetHave("Alloy", 50);
+        ProgressOn(1).SetHave("Rank", 4);
+        ProgressOn(1).SetHave("Alloy", 50);
         Assert.Equal(0.5, FindGoal(Load(), List(), 0).GetCompletion()!.Value, 3);   // none of 1, all of 3, half of 8
     }
 
@@ -519,7 +520,7 @@ public sealed class ListTests : IDisposable
     public void Renaming_a_need_renames_it_everywhere_and_keeps_what_is_had()
     {
         Write("lists/builds.yaml", Builds);
-        Editor().SetHave("Steady Aim", 1);
+        Progress().SetHave("Steady Aim", 1);
         Assert.Equal(2, Editor().RenameNeed("Steady Aim", "Calm Aim"));
         Assert.Equal("Calm Aim 1/1", Show(Load().GetShortfalls().Take(1)));
         Assert.Equal("CALM AIM", Assert.Single(Load().Progress.Have).Key);
@@ -531,7 +532,7 @@ public sealed class ListTests : IDisposable
     {
         Write("lists/builds.yaml", Builds);
         Assert.Equal("Long 2", Editor().AddGoal(List(), "Long", new("Page", "https://p.example")));
-        Editor().PutInLater(List(), "Long");
+        Progress().PutInLater(List(), "Long");
         Editor().RenameGoal(List(), "Long", "Longer");
         Assert.Equal(GoalPlace.Later, FindGoal(Load(), List(), 0).Place);
         Assert.Empty(Audit().FindLeftoverProgress(Load().Lists.Single()));
@@ -547,23 +548,23 @@ public sealed class ListTests : IDisposable
     {
         Write("lists/builds.yaml", Builds);
         Assert.Equal(["main"], ListFiles.Playthroughs(dir.Path).Select(p => p.Folder));
-        Editor().SetHave("Rank", 8);
-        var second = Editor().CreatePlaythrough("Dark Path", copyOwn: false);
+        Progress().SetHave("Rank", 8);
+        var second = Playthroughs.Create("Dark Path", "main", copyOwn: false);
         Assert.Equal(["Dark Path", "Main"], ListFiles.Playthroughs(dir.Path).Select(p => p.Name));
         Assert.Equal(0, Load(second).GetAmountHeld("Rank"));
-        Editor(second).PutInLater(List(second), "Boss");
+        Progress(second).PutInLater(List(second), "Boss");
         Editor().RenameGoal(List(), "Boss", "Big boss");        // reaches the other playthrough's progress too
         Assert.Equal(GoalPlace.Later, FindGoal(Load(second), List(second), 1).Place);
-        Editor().DeletePlaythrough(second);
-        Assert.Throws<ArgumentException>(() => Editor().DeletePlaythrough("main"));
+        Playthroughs.Delete(second);
+        Assert.Throws<ArgumentException>(() => Playthroughs.Delete("main"));
     }
 
     [Fact]
     public void A_playthrough_can_have_its_own_lists_and_its_own_version_of_a_shared_one()
     {
         Write("lists/builds.yaml", Builds);
-        var second = Editor().CreatePlaythrough("Second", copyOwn: false);
-        Editor(second).PutInLater(List(second), "Long");
+        var second = Playthroughs.Create("Second", "main", copyOwn: false);
+        Progress(second).PutInLater(List(second), "Long");
         Editor(second).MakeOwn(List(second));
         Editor(second).RenameGoal(List(second), "Long", "Short");
         Editor(second).CreateList("Choices", shared: false);
@@ -581,8 +582,8 @@ public sealed class ListTests : IDisposable
     public void Renaming_a_need_reaches_a_shared_list_without_losing_the_other_playthroughs_tick()
     {
         Write("lists/builds.yaml", Builds);
-        var second = Editor().CreatePlaythrough("Second", copyOwn: false);
-        Editor(second).SetHave("Rank", 9);
+        var second = Playthroughs.Create("Second", "main", copyOwn: false);
+        Progress(second).SetHave("Rank", 9);
         Editor().RenameNeed("Rank", "Level");
         Assert.Equal(9, Load(second).GetAmountHeld("Level"));
         Assert.Equal(0, Load(second).GetAmountHeld("Rank"));
@@ -593,7 +594,7 @@ public sealed class ListTests : IDisposable
     {
         var file = Editor().CreateList("Builds", shared: true);
         Editor().AddGoal(List(), "Long");
-        Editor().SetState(List(), "Long", true);
+        Progress().SetState(List(), "Long", true);
         Editor().DeleteList(List());
         Assert.Equal("builds", file);
         Assert.Equal("builds-2", Editor().CreateList("Builds", shared: true));
@@ -603,7 +604,7 @@ public sealed class ListTests : IDisposable
     public void Nothing_is_written_once_the_games_folder_is_gone()
     {
         Directory.Delete(dir.Path, true);
-        Assert.Throws<DirectoryNotFoundException>(() => Editor().SetHave("X", 1));
+        Assert.Throws<DirectoryNotFoundException>(() => Progress().SetHave("X", 1));
         Assert.Throws<DirectoryNotFoundException>(() => Editor().CreateList("X", true));
         Assert.False(Directory.Exists(dir.Path));
     }

@@ -23,7 +23,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     private FolderWatcher? watcher;
     private GameEntry? game;
     private bool loading;
-    private Action<ListEditor>? undo;
+    private Action? undo;
     private string? shownFor;   // the playthrough the rows, the strip and the form belong to
 
     public IDialogs? Dialogs { get; set; }
@@ -429,15 +429,16 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         if (NoteLinks is not { } links || list.Goals.FirstOrDefault(e => Names.Same(e.Title, title)) is not { } goal) return false;
         LinkedRename? done = null;
         Notes?.Flush();
-        var worked = Do(e => done = links.Rename(NoteTargets.Of(list, goal), () =>
+        var worked = Do(() => done = links.Rename(NoteTargets.Of(list, goal), () =>
         {
-            e.RenameGoal(list, title, newTitle);
-            if (lookup is not null) e.SetLookup(list, newTitle.Trim(), lookup);
+            var editor = ListEditor;
+            editor.RenameGoal(list, title, newTitle);
+            if (lookup is not null) editor.SetLookup(list, newTitle.Trim(), lookup);
             return newTitle.Trim();
         }));
         if (worked && done is { } renamed)
         {
-            Say($"{title} is called {newTitle.Trim()} now", _ => links.Undo(renamed));
+            Say($"{title} is called {newTitle.Trim()} now", () => links.Undo(renamed));
             undoing = renamed.Done;
         }
         Notes?.TakeChanges();
@@ -447,7 +448,13 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     // ---- changing ----
 
     /// <summary>Makes a change and reads everything again. Returns what went wrong, or null. An earlier Undo is over.</summary>
-    public string? Attempt(Action<ListEditor> change) => Change(() => change(new ListEditor(game!.FolderPath, ChosenFolder!.Folder, recycleBin, Today)));
+    public string? Attempt(Action change) => Change(change);
+
+    /// <summary>Changes the open game's lists. Only for use inside a change, where a game is open.</summary>
+    public ListEditor ListEditor => new(game!.FolderPath, ChosenFolder!.Folder, recycleBin, Today);
+
+    /// <summary>Changes the chosen playthrough's progress. Only for use inside a change, where a game is open.</summary>
+    public ProgressEditor ProgressEditor => new(game!.FolderPath, ChosenFolder!.Folder, Today);
 
     private DateOnly Today => DateOnly.FromDateTime(clock());
 
@@ -465,13 +472,13 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         return failed;
     }
 
-    public bool Do(Action<ListEditor> change)
+    public bool Do(Action change)
     {
         return Attempt(change) is not { } failed || Told(failed);
     }
 
     /// <summary>Several edits that stand or fall together.</summary>
-    public bool DoWhole(Action<ListEditor> change) => Do(e => GameFiles.Change(game!.FolderPath, () => change(e)));
+    public bool DoWhole(Action change) => Do(() => GameFiles.Change(game!.FolderPath, change));
 
     private bool Told(string failed)
     {
@@ -492,7 +499,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     private void SayWithUndo(string text, IReadOnlyList<FileChange> done)
     {
         var folder = game!.FolderPath;
-        Say(text, _ => GameFiles.Undo(folder, done));
+        Say(text, () => GameFiles.Undo(folder, done));
         undoing = done;
     }
 
@@ -517,7 +524,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public void PutInLater(GoalListDefinition list, string title)
     {
         IReadOnlyList<FileChange> done = [];
-        if (Do(e => done = GameFiles.Change(game!.FolderPath, () => e.PutInLater(list, title)))) SayWithUndo($"{title} is for later now", done);
+        if (Do(() => done = GameFiles.Change(game!.FolderPath, () => ProgressEditor.PutInLater(list, title)))) SayWithUndo($"{title} is for later now", done);
     }
 
     // ---- one including another ----
@@ -605,7 +612,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         {
             // It's used up on goals that are finished already, so it would leave the panel without a trace.
             IReadOnlyList<FileChange> done = [];
-            if (Do(e => done = GameFiles.Change(game!.FolderPath, () => e.Spend(need, amount))))
+            if (Do(() => done = GameFiles.Change(game!.FolderPath, () => ProgressEditor.Spend(need, amount))))
                 SayWithUndo($"{need.Name}: used on {string.Join(", ", need.ForFinished.Select(f => f.Title))}", done);
             return;
         }
@@ -615,24 +622,24 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public void SetHave(ItemKey need, int amount)
     {
         var (got, had) = (Playthrough.Progress.DateOf(need), Playthrough.GetAmountHeld(need));
-        if (!Do(e => e.SetHave(need, amount))) return;
+        if (!Do(() => ProgressEditor.SetHave(need, amount))) return;
         // One stray click shouldn't cost a count.
-        if (amount == 0 && had > 1) Say($"{need.Label}: {had} down to none", e => e.SetHave(need, had, got));
+        if (amount == 0 && had > 1) Say($"{need.Label}: {had} down to none", () => ProgressEditor.SetHave(need, had, got));
     }
 
     public void Finish(GoalListDefinition list, string title)
     {
         Finished? finished = null;
-        if (!Do(e => finished = e.Finish(list, title)) || finished is null) return;
+        if (!Do(() => finished = ProgressEditor.Finish(list, title)) || finished is null) return;
         var used = finished.Spent.Count == 0 ? "" : $". Used {string.Join(", ", finished.Spent.Select(s => $"{s.Amount} {s.Need.Label}"))}";
-        Say($"{finished.Title}: Done{used}", e => e.Undo(finished));
+        Say($"{finished.Title}: Done{used}", () => ProgressEditor.Undo(finished));
     }
 
     public bool Group(GoalListDefinition list, IReadOnlyList<string> titles, string goal)
     {
         Grouped? grouped = null;
-        if (!Do(e => grouped = e.Group(list, titles, goal)) || grouped is null) return false;
-        Say($"{grouped.Goal} now needs {(titles.Count == 1 ? titles[0] : $"{titles.Count} more things")}", e => e.Undo(grouped));
+        if (!Do(() => grouped = ListEditor.Group(list, titles, goal)) || grouped is null) return false;
+        Say($"{grouped.Goal} now needs {(titles.Count == 1 ? titles[0] : $"{titles.Count} more things")}", () => ListEditor.Undo(grouped));
         return true;
     }
 
@@ -641,7 +648,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         .Select(n => n.Name).DistinctBy(Names.Key).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
 
     public string? AddNeed(GoalChoice entry, string name, int? amount, bool usedUp, bool part = false, bool nice = false) =>
-        Attempt(e => e.AddNeed(Find(entry.ListFile)?.Definition ?? throw new GameChangedException(), entry.Title, name, amount, usedUp, part, nice));
+        Attempt(() => ListEditor.AddNeed(Find(entry.ListFile)?.Definition ?? throw new GameChangedException(), entry.Title, name, amount, usedUp, part, nice));
 
     private List<GoalChoice> OpenChoices() => Names.InOrder(Playthrough.ActiveGoals, u => u.Definition.Title).Select(u => new GoalChoice(u.List.Definition.File, u.Definition.Title, NameIfSeveral(u.List))).ToList();
 
@@ -660,7 +667,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     public event Action<string, bool>? Said;
 
-    private void Say(string text, Action<ListEditor>? undoWith)
+    private void Say(string text, Action? undoWith)
     {
         (Notice, undo, CanUndo, undoing) = (text, undoWith, undoWith is not null, []);
         Said?.Invoke(text, CanUndo);
@@ -754,7 +761,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         if (others.Count == 0) { await Dialogs.Inform("Move to another list", "There is no other list yet."); return; }
         if (await Dialogs.Pick("Move to another list", $"Which list gets \"{title}\"?", others.Select(l => l.Name).ToList()) is not { } at || game?.FolderPath != of.FolderPath) return;
         IReadOnlyList<FileChange> done = [];
-        if (Do(e => done = GameFiles.Change(of.FolderPath, () => e.MoveGoalTo(list, title, others[at])))) SayWithUndo($"{title} is in {others[at].Name} now", done);
+        if (Do(() => done = GameFiles.Change(of.FolderPath, () => ListEditor.MoveGoalTo(list, title, others[at])))) SayWithUndo($"{title} is in {others[at].Name} now", done);
     }
 
     /// <summary>Puts a link in another goal, and with <paramref name="moves"/> takes it from where it is.</summary>
@@ -770,7 +777,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         {
             var to = choices[at].Goal;
             IReadOnlyList<FileChange> done = [];
-            if (Do(e => done = GameFiles.Change(game.FolderPath, () => { if (moves) e.MoveLinkTo(list, title, need, link, to.List, to.Title); else e.AddLink(to.List, to.Title, null, link); })))
+            if (Do(() => done = GameFiles.Change(game.FolderPath, () => { if (moves) ListEditor.MoveLinkTo(list, title, need, link, to.List, to.Title); else ListEditor.AddLink(to.List, to.Title, null, link); })))
                 SayWithUndo(done.Count == 0 ? $"{to.Title} has that link already" : $"{(moves ? "Moved" : "Copied")} the link to {to.Title}", done);
         }
     }
@@ -798,7 +805,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
             shared = choice == 0;
         }
         string? file = null;
-        if (!Do(e => file = e.CreateList(name, shared)) || file is null) return;
+        if (!Do(() => file = ListEditor.CreateList(name, shared)) || file is null) return;
         if (link is null) ShowList(file);
         else if (Find(file) is { } list) AddGoal(list.Definition, link);
     }
@@ -807,7 +814,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public void AddGoal(GoalListDefinition list, ListLink link)
     {
         string? title = null;
-        if (Do(e => title = e.AddGoal(list, link.Label, link)) && title is not null) Say($"Added \"{title}\" to {list.Name}", e => e.RemoveGoal(list, title));
+        if (Do(() => title = ListEditor.AddGoal(list, link.Label, link)) && title is not null) Say($"Added \"{title}\" to {list.Name}", () => ListEditor.RemoveGoal(list, title));
     }
 
     /// <summary>Attaches the page to an entry, or to one of its needs.</summary>
@@ -816,8 +823,8 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         if (list.Goals.FirstOrDefault(e => Names.Same(e.Title, title)) is { } entry
             && (need is null ? entry.Links : entry.Needs.FirstOrDefault(n => Names.Same(n.Name, need))?.Links)?.Any(l => l.Url == link.Url) == true)
             Say($"{need ?? title} already has this page", null);
-        else if (Do(e => e.AddLink(list, title, need, link)))
-            Say($"Attached the page to {need ?? title}", e => e.RemoveLink(list, title, need, link));
+        else if (Do(() => ListEditor.AddLink(list, title, need, link)))
+            Say($"Attached the page to {need ?? title}", () => ListEditor.RemoveLink(list, title, need, link));
     }
 
     public void Dispose() => Detach();

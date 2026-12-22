@@ -168,7 +168,7 @@ public sealed class ListsViewModelTests : IDisposable
         Assert.Null(Lists.Notice);
 
         Lists.Finish(Lists.Playthrough.Lists[0].Definition, "Long");
-        Lists.Do(e => e.RenameGoal(Lists.Playthrough.Lists[0].Definition, "Long", "Longer"));
+        Lists.Do(() => Lists.ListEditor.RenameGoal(Lists.Playthrough.Lists[0].Definition, "Long", "Longer"));
         Assert.False(Lists.CanUndo);
     }
 
@@ -179,7 +179,7 @@ public sealed class ListsViewModelTests : IDisposable
         Lists.StartNeedCommand.Execute(null);
         var form = Lists.Form!;
         form.Name = "Core";
-        Lists.Do(e => e.RenameGoal(Lists.Playthrough.Lists[0].Definition, "Long", "Longer"));
+        Lists.Do(() => Lists.ListEditor.RenameGoal(Lists.Playthrough.Lists[0].Definition, "Long", "Longer"));
         Assert.Equal(["Boss", "Longer"], form.Goals.Select(e => e.Title));
         form.AddCommand.Execute(null);
         Assert.Contains("Pick the entry", form.Error);
@@ -204,8 +204,8 @@ public sealed class ListsViewModelTests : IDisposable
     {
         Write("one", "playthroughs/main/progress.yaml", "entries:\n  - list: builds\n    title: Bos\n    place: finished\n");
         Open();
-        new ListEditor(Game, "main").PutInLater(Lists.Playthrough.Lists[0].Definition, "Long");
-        new ListEditor(Game, "main").Start([(Lists.Playthrough.Lists[0].Definition, "Long")]);   // leaves place: working
+        new ProgressEditor(Game, "main").PutInLater(Lists.Playthrough.Lists[0].Definition, "Long");
+        new ProgressEditor(Game, "main").Start([(Lists.Playthrough.Lists[0].Definition, "Long")]);   // leaves place: working
         Lists.Reload();
         Lists.ShowList("builds");
         Assert.Equal(["Long", "Boss"], Assert.Single(Lists.OpenList!.Leftovers).Candidates());
@@ -215,7 +215,7 @@ public sealed class ListsViewModelTests : IDisposable
     public void A_list_made_separate_stays_marked_as_open()
     {
         Open();
-        new ListEditor(Game, "main").CreatePlaythrough("Two", copyOwn: false);
+        new PlaythroughEditor(Game).Create("Two", "main", copyOwn: false);
         Lists.Reload();
         Lists.ShowList("builds");
         Lists.OpenList!.MakeOwnCommand.Execute(null);

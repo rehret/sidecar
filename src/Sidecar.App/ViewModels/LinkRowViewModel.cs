@@ -26,15 +26,15 @@ public sealed partial class LinkRowViewModel(ListScreenViewModel screen, string 
     private async Task Edit()
     {
         if (screen.Dialogs is null || await screen.Dialogs.EditLink(need ?? title, link) is not { } changed || changed == link) return;
-        screen.Owner.Do(e => e.UpdateLink(screen.List.Definition, title, need, link, changed));
+        screen.Owner.Do(() => screen.Owner.ListEditor.UpdateLink(screen.List.Definition, title, need, link, changed));
     }
 
-    public void Move(int by) => screen.Owner.Do(e => e.MoveLink(screen.List.Definition, title, need, link, by));
+    public void Move(int by) => screen.Owner.Do(() => screen.Owner.ListEditor.MoveLink(screen.List.Definition, title, need, link, by));
 
     /// <summary>Drops a dragged link in its new place, among the links it belongs to.</summary>
     public static void Drop(Reorder move) => ((LinkRowViewModel)move.Item).Move(move.To - move.From);
 
     [RelayCommand] private void MoveUp() => Move(-1);
     [RelayCommand] private void MoveDown() => Move(1);
-    [RelayCommand] private void Remove() => screen.Owner.Do(e => e.RemoveLink(screen.List.Definition, title, need, link));
+    [RelayCommand] private void Remove() => screen.Owner.Do(() => screen.Owner.ListEditor.RemoveLink(screen.List.Definition, title, need, link));
 }
