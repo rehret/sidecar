@@ -10,7 +10,7 @@ public sealed partial class TopNeedViewModel(ListsViewModel owner, ItemShortfall
 {
     private ItemShortfall need = need;
 
-    public ItemKey Need => need.Need;
+    public ItemKey Need => need.Item;
     public ItemShortfall Open => need;
     public string Name => need.Name;
     public bool Met => need.Met;
@@ -22,7 +22,7 @@ public sealed partial class TopNeedViewModel(ListsViewModel owner, ItemShortfall
     public void Update(ItemShortfall value, string game)
     {
         need = value;
-        Rows.Keep(Links, LinkChipViewModel.For(owner.LinksOf(need.Need, need.Links), game, owner), l => l.Shows);
+        Rows.Keep(Links, LinkChipViewModel.For(owner.LinksOf(need.Item, need.Links), game, owner), l => l.Shows);
         OnPropertyChanged(string.Empty);
     }
 

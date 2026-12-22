@@ -24,19 +24,19 @@ internal static class RowMenus
 
     public static IEnumerable<Control> ForNeed(ListsViewModel lists, ItemShortfall need)
     {
-        foreach (var link in Links(lists, lists.LinksOf(need.Need, need.Links))) yield return link;
+        foreach (var link in Links(lists, lists.LinksOf(need.Item, need.Links))) yield return link;
         var goals = lists.GoalsOf(need);
         foreach (var (list, entry) in goals) yield return Menus.Item($"Show {entry.Title}", () => lists.OpenGoal(list, entry));
         yield return new Separator();
         yield return Menus.Item(need.Met ? "I don't have it" : "I have it", () => lists.Tick(need));
         // Needed by several, these would have to say which one they're for.
-        if (goals is [var (only, goal)] && goal.Needs.FirstOrDefault(n => Names.Same(n.Name, need.Need.Name)) is { } own)
+        if (goals is [var (only, goal)] && goal.Needs.FirstOrDefault(n => Names.Same(n.Name, need.Item.Name)) is { } own)
         {
             var row = new EntryNeedViewModel(new ListScreenViewModel(lists, only), goal, own);
             yield return Menus.Item("Add link...", () => row.AddLinkCommand.Execute(null));
             yield return Menus.Item("Edit...", () => row.EditCommand.Execute(null));
         }
-        yield return Menus.Item("Copy name", () => lists.CopyName(need.Need.Name));
+        yield return Menus.Item("Copy name", () => lists.CopyName(need.Item.Name));
     }
 
     private static IEnumerable<Control> Links(ListsViewModel lists, IReadOnlyList<ListLink> links)

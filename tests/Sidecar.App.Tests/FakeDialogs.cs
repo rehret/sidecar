@@ -51,8 +51,8 @@ internal sealed class FakeDialogs : IDialogs
     public SiteFormViewModel? Site { get; private set; }
     public Task ShowSites(SitesViewModel sites) => Task.CompletedTask;
     /// <summary>What the last need form opened with.</summary>
-    public NeedChange? Need { get; private set; }
-    public Task<NeedChange?> EditNeed(NeedChange need) { Need = need; return Task.FromResult(Answers.Dequeue() is Func<NeedChange, NeedChange> edit ? edit(need) : null); }
+    public RequirementChange? Need { get; private set; }
+    public Task<RequirementChange?> EditNeed(RequirementChange need) { Need = need; return Task.FromResult(Answers.Dequeue() is Func<RequirementChange, RequirementChange> edit ? edit(need) : null); }
     public Task<GoalAnswer?> EditGoal(GoalAnswer goal) => Task.FromResult(Answers.Dequeue() switch { string title => goal with { Title = title }, GoalAnswer typed => typed, _ => null });
     public Task<string?> PickFolder(string title) => Task.FromResult((string?)Answers.Dequeue());
 }

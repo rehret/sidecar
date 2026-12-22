@@ -69,7 +69,7 @@ public static class ListFiles
                 // A plain name is enough for something that's kept and needed once.
                 var name = need.Kind == YamlNodeKind.Scalar ? need.Value : Text(need, "name");
                 if (string.IsNullOrWhiteSpace(name)) { problems.Add($"{needLabel} has no name."); continue; }
-                needs.Add(new Requirement(name.Trim(), Amount(need, name, problems), Flag(need, "usedUp"), Links(need, $"\"{name}\"", problems)) { Part = Flag(need, "part"), Nice = Flag(need, "nice") });
+                needs.Add(new Requirement(name.Trim(), Amount(need, name, problems), Flag(need, "usedUp"), Links(need, $"\"{name}\"", problems)) { GoalSpecific = Flag(need, "part"), Optional = Flag(need, "nice") });
             }
             entries.Add(new Goal(title.Trim(), Links(item, $"\"{title}\"", problems), Text(item, "notes") ?? "", needs)
             {

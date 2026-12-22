@@ -104,7 +104,7 @@ public sealed partial class LookUps(IReadOnlyList<LookupConfig> sites, IReadOnly
             var titles = new[] { entry.Title, entry.LookupName, BeforeColon(entry.Title) };
             foreach (var link in entry.Links) forms.AddRange(Forms(link.Url, titles));
             foreach (var need in entry.Needs)
-                foreach (var link in need.Links) forms.AddRange(Forms(link.Url, need.Part ? [need.Name, .. titles] : [need.Name]));
+                foreach (var link in need.Links) forms.AddRange(Forms(link.Url, need.GoalSpecific ? [need.Name, .. titles] : [need.Name]));
         }
         return forms.GroupBy(f => f.Form).Select(g => (g.Key, Count: g.Select(f => Names.Key(f.Name)).Distinct().Count())).Where(g => g.Count >= Enough && LookupConfig.IsUsable(g.Key))
             .OrderByDescending(g => g.Count).Select(g => g.Key).FirstOrDefault();

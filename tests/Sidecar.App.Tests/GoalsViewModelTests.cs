@@ -200,13 +200,13 @@ public sealed partial class GoalsViewModelTests : IDisposable
         await Row("Trial").Needs.Single().MoveToGoalCommand.ExecuteAsync(null);
         Assert.Null(main.StatusMessage);
         Assert.False(Row("Trial").HasNeeds);
-        await EditNeed(n => n with { Part = true });
+        await EditNeed(n => n with { GoalSpecific = true });
         Assert.Contains("Quest: Key", Panel);
-        await EditNeed(n => n with { Nice = true });
+        await EditNeed(n => n with { Optional = true });
         Assert.Contains("(Quest: Key)", Panel);
     }
 
-    private Task EditNeed(Func<NeedChange, NeedChange> edit)
+    private Task EditNeed(Func<RequirementChange, RequirementChange> edit)
     {
         dialogs.Answers.Enqueue(edit);
         return Row("Quest").Needs.Concat(Row("Quest").NiceNeeds).Single().EditCommand.ExecuteAsync(null);
@@ -221,21 +221,21 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Write("playthroughs/main/progress.yaml", "have: []\n");
         Write("playthroughs/second/lists/theirs.yaml", Theirs);
         Open();
-        dialogs.Answers.Enqueue((Func<NeedChange, NeedChange>)(n => n with { Amount = 3 }));
+        dialogs.Answers.Enqueue((Func<RequirementChange, RequirementChange>)(n => n with { Amount = 3 }));
         await Row("Trial").Needs.Single().EditCommand.ExecuteAsync(null);
-        Assert.False(dialogs.Need!.UsedUp);
+        Assert.False(dialogs.Need!.Consumed);
         Assert.Equal(Theirs, Read("playthroughs/second/lists/theirs.yaml"));
 
         // The file changes while the form is open.
-        dialogs.Answers.Enqueue((Func<NeedChange, NeedChange>)(n =>
+        dialogs.Answers.Enqueue((Func<RequirementChange, RequirementChange>)(n =>
         {
             Write("lists/goals.yaml", Read("lists/goals.yaml").Replace("amount: 3", "amount: 7"));
-            return n with { Nice = true };
+            return n with { Optional = true };
         }));
         await Row("Trial").Needs.Single().EditCommand.ExecuteAsync(null);
         Assert.Contains("amount: 7", Read("lists/goals.yaml"));
 
-        dialogs.Answers.Enqueue((Func<NeedChange, NeedChange>)(n => n with { UsedUp = true }));
+        dialogs.Answers.Enqueue((Func<RequirementChange, RequirementChange>)(n => n with { Consumed = true }));
         await Row("Trial").NiceNeeds.Single().EditCommand.ExecuteAsync(null);
         Assert.Contains("gets used up", Row("Trial").NiceNeeds.Single().Detail);
     }

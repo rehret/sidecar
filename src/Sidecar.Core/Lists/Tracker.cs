@@ -29,7 +29,7 @@ public sealed class Tracker
         }
 
         // A name means the same thing everywhere in the game. If any entry uses it up, it counts as used up for all of them.
-        foreach (var need in GetSharedNeeds().Where(n => n.UsedUp)) usedUpNames.Add(Names.Key(need.Name));
+        foreach (var need in GetSharedNeeds().Where(n => n.Consumed)) usedUpNames.Add(Names.Key(need.Name));
     }
 
     public IReadOnlyList<GoalList> Lists { get; }
@@ -37,7 +37,7 @@ public sealed class Tracker
 
     /// <summary>Every need that isn't a part. A part belongs to its own entry, so its name doesn't affect other entries.</summary>
     private IEnumerable<Requirement> GetSharedNeeds() =>
-        Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs).Where(n => !n.Part);
+        Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs).Where(n => !n.GoalSpecific);
 
     /// <summary>Adds the amounts, capping the result at int.MaxValue instead of overflowing.</summary>
     private static int SumCapped(IEnumerable<int> amounts) => (int)Math.Min(int.MaxValue, amounts.Sum(n => (long)n));
@@ -48,7 +48,7 @@ public sealed class Tracker
         Lists.FirstOrDefault(l => string.Equals(l.File, entry.List, StringComparison.OrdinalIgnoreCase));
 
     public ItemKey GetNeedRef(Goal entry, Requirement need) =>
-        need.Part ? new ItemKey(need.Name, entry.List, entry.Title) : need.Name;
+        need.GoalSpecific ? new ItemKey(need.Name, entry.List, entry.Title) : need.Name;
 
     /// <summary>Whether a name is used up: true or false when some entry already needs it, null when none does.</summary>
     public bool? IsUsedUp(string name)
@@ -59,7 +59,8 @@ public sealed class Tracker
     }
 
     /// <summary>Whether one entry's need is used up. A part decides that for itself.</summary>
-    public bool IsUsedUp(Requirement need) => need.Part ? need.UsedUp : usedUpNames.Contains(Names.Key(need.Name));
+    public bool IsUsedUp(Requirement need) =>
+        need.GoalSpecific ? need.Consumed : usedUpNames.Contains(Names.Key(need.Name));
 
     public GoalProgress? FindProgress(GoalList list, Goal entry) =>
         progressById.GetValueOrDefault(new GoalId(list.File, entry.Title));
@@ -84,15 +85,15 @@ public sealed class Tracker
     public IReadOnlyList<GoalRequirement> GetOwnNeeds(Goal entry) =>
         entry.Needs.GroupBy(n => GetNeedRef(entry, n)).Select(group =>
         {
-            var nice = group.All(n => n.Nice);
-            var amounts = group.Where(n => n.Nice == nice).Select(n => n.Count);
-            var usedUp = group.Key.IsPart ? group.Any(n => n.UsedUp) : usedUpNames.Contains(group.Key.Key);
+            var nice = group.All(n => n.Optional);
+            var amounts = group.Where(n => n.Optional == nice).Select(n => n.Count);
+            var usedUp = group.Key.IsPart ? group.Any(n => n.Consumed) : usedUpNames.Contains(group.Key.Key);
             // Used-up amounts add up; for something kept, the highest amount is enough.
             return new GoalRequirement(group.Key, usedUp ? SumCapped(amounts) : amounts.Max(), usedUp, nice);
         }).ToList();
 
     public IReadOnlyList<GoalRequirement> GetRequiredNeeds(Goal entry) =>
-        GetOwnNeeds(entry).Where(n => !n.Nice).ToList();
+        GetOwnNeeds(entry).Where(n => !n.Optional).ToList();
 
     /// <summary>
     /// The goals this one includes that have to be finished first. A goal in Later doesn't block it, and neither
@@ -115,7 +116,7 @@ public sealed class Tracker
 
     /// <summary>Whether everything it requires is held and nothing it includes blocks it. True when it requires and includes nothing.</summary>
     public bool CanFinish(Goal entry) =>
-        GetRequiredNeeds(entry).All(n => GetAmountHeld(n.Need) >= n.Count) && FindBlockingGoals(entry).Count == 0;
+        GetRequiredNeeds(entry).All(n => GetAmountHeld(n.Item) >= n.Count) && FindBlockingGoals(entry).Count == 0;
 
     /// <summary>Whether it can be finished and has something to finish: a requirement, or a goal it includes.</summary>
     public bool IsReady(Goal entry)
@@ -128,14 +129,14 @@ public sealed class Tracker
     /// <summary>Whether an entry has enough of a need. A finished entry keeps what it required, whatever is held now.</summary>
     public bool IsMet(GoalList list, Goal entry, GoalRequirement need)
     {
-        if (!IsFinished(list, entry)) return GetAmountHeld(need.Need) >= need.Count;
-        return !need.Nice || GetRemainingNiceAmount(list, entry, need) == 0;
+        if (!IsFinished(list, entry)) return GetAmountHeld(need.Item) >= need.Count;
+        return !need.Optional || GetRemainingNiceAmount(list, entry, need) == 0;
     }
 
     /// <summary>How much more of a nice to have a finished entry still wants.</summary>
     private int GetRemainingNiceAmount(GoalList list, Goal entry, GoalRequirement need)
     {
-        if (!need.UsedUp) return GetAmountHeld(need.Need) >= need.Count ? 0 : need.Count;
+        if (!need.Consumed) return GetAmountHeld(need.Item) >= need.Count ? 0 : need.Count;
         var spent = FindProgress(list, entry)?.Spent.Where(s => Names.Same(s.Name, need.Name)).Select(s => s.Amount) ??
                     [];
         return Math.Max(0, need.Count - SumCapped(spent));
@@ -162,11 +163,11 @@ public sealed class Tracker
         var goals = GetCountedIncludes(node).Prepend(node).Where(n => n.Entry is not null);
         var required = goals.SelectMany(goal =>
             GetRequiredNeeds(goal.Entry!).Select(need => (Need: need, Finished: IsFinished(goal.List!, goal.Entry!))));
-        return required.GroupBy(r => r.Need.Need).Select(group =>
+        return required.GroupBy(r => r.Need.Item).Select(group =>
         {
             var finishedAmounts = group.Where(r => r.Finished).Select(r => r.Need.Count);
             var held = GetAmountHeld(group.Key);
-            if (!group.First().Need.UsedUp)
+            if (!group.First().Need.Consumed)
             {
                 // Something kept is needed once, at the highest amount any goal asks for.
                 var highest = group.Max(r => r.Need.Count);
@@ -203,14 +204,14 @@ public sealed class Tracker
     /// </summary>
     public IReadOnlyList<ItemShortfall> GetOpenNiceToHaves(GoalId? only = null)
     {
-        var required = GetActiveGoals().SelectMany(goal => GetRequiredNeeds(goal.Entry)).Select(n => n.Need)
+        var required = GetActiveGoals().SelectMany(goal => GetRequiredNeeds(goal.Entry)).Select(n => n.Item)
             .ToHashSet();
         var finishedGoals =
             Lists.SelectMany(l => l.Entries.Where(e => IsFinished(l, e)).Select(e => (List: l, Entry: e)));
         var goals = only is null ? GetActiveGoals().Concat(finishedGoals) : GetGoalsToCount(only);
         var wanted = goals
             .SelectMany(goal =>
-                GetOwnNeeds(goal.Entry).Where(n => n.Nice && !required.Contains(n.Need))
+                GetOwnNeeds(goal.Entry).Where(n => n.Optional && !required.Contains(n.Item))
                     .Select(n => WantNiceToHave(goal.List, goal.Entry, n)))
             .Where(w => w.Amount > 0);
         // A row only for finished goals has nothing left to say once the thing is held.
@@ -227,7 +228,7 @@ public sealed class Tracker
     public ItemShortfall? FindRemainingNiceToHave(GoalList list, Goal entry, ItemKey need)
     {
         if (!IsFinished(list, entry)) return null;
-        if (GetOwnNeeds(entry).FirstOrDefault(n => n.Need == need && n.Nice) is not { } own) return null;
+        if (GetOwnNeeds(entry).FirstOrDefault(n => n.Item == need && n.Optional) is not { } own) return null;
         var amount = GetRemainingNiceAmount(list, entry, own);
         if (amount <= 0) return null;
         return CombineIntoOpenNeeds([new Wanted(list, entry, own, amount, true)], nice: true)[0];
@@ -245,9 +246,9 @@ public sealed class Tracker
     }
 
     private List<ItemShortfall> CombineIntoOpenNeeds(IEnumerable<Wanted> wanted, bool nice) => wanted
-        .GroupBy(w => w.Need.Need).Select(group =>
+        .GroupBy(w => w.Need.Item).Select(group =>
         {
-            var usedUp = group.Any(w => w.Need.UsedUp);
+            var usedUp = group.Any(w => w.Need.Consumed);
             var total = usedUp ? SumCapped(group.Select(w => w.Amount)) : group.Max(w => w.Amount);
             var written = group.SelectMany(w => w.Entry.Needs.Where(n => GetNeedRef(w.Entry, n) == group.Key)).ToList();
             var counted = total > 1 || written.Any(n => n.Amount is not null);
@@ -255,7 +256,7 @@ public sealed class Tracker
             var goalTitles = group.Select(w => w.Entry.Title).Distinct().ToList();
             return new ItemShortfall(group.Key, GetAmountHeld(group.Key), total, counted, usedUp, links, goalTitles)
             {
-                Nice = nice,
+                Optional = nice,
                 ForFinished = group.Where(w => w.Finished).Select(w => (w.List, w.Entry.Title, w.Amount)).ToList(),
             };
         }).ToList();
@@ -335,7 +336,7 @@ public sealed class Tracker
 
     /// <summary>Names that some entries keep and others use up. They count as used up until the user settles it.</summary>
     public IReadOnlyList<string> FindNeedKindConflicts() =>
-        GetSharedNeeds().Where(n => !n.UsedUp && usedUpNames.Contains(Names.Key(n.Name))).Select(n => n.Name)
+        GetSharedNeeds().Where(n => !n.Consumed && usedUpNames.Contains(Names.Key(n.Name))).Select(n => n.Name)
             .DistinctBy(Names.Key).ToList();
 
     /// <summary>Cards that more than one goal names. Only the first of those goals counts as connected to the card.</summary>

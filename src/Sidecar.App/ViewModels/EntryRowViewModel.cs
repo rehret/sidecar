@@ -59,8 +59,8 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, Goal e
         get
         {
             var needs = Owner.Track.GetTotalNeeds(Node);
-            var missing = needs.Where(n => !n.Met).Select(n => n.Need.Name).ToList();
-            var wanted = Owner.Track.GetOwnNeeds(entry).Where(n => n.Nice && !Owner.Track.IsMet(screen.List, entry, n)).Select(n => n.Name).ToList();
+            var missing = needs.Where(n => !n.Met).Select(n => n.Item.Name).ToList();
+            var wanted = Owner.Track.GetOwnNeeds(entry).Where(n => n.Optional && !Owner.Track.IsMet(screen.List, entry, n)).Select(n => n.Name).ToList();
             return string.Join(" · ", new[]
             {
                 Includes.Count == 0 ? null : "Includes " + Few(Includes.Select(i => i.Name)),
@@ -87,7 +87,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, Goal e
         LinkRowViewModel.Sync(Links, screen, Title, null, Owner.OwnLinks(entry));
         Rows.Keep(Found, LinkChipViewModel.For(Owner.GoalLinks(entry).Except(entry.Links).Where(l => l != Owner.CardPage(entry)), "", Owner), l => l.Shows);
         foreach (var (rows, nice) in new[] { (Needs, false), (NiceNeeds, true) })
-            Rows.Sync(rows, entry.Needs.Where(n => n.Nice == nice).ToList(), (r, n) => Names.Same(r.Name, n.Name), n => new EntryNeedViewModel(screen, entry, n), (r, n) => r.Update(screen, entry, n));
+            Rows.Sync(rows, entry.Needs.Where(n => n.Optional == nice).ToList(), (r, n) => Names.Same(r.Name, n.Name), n => new EntryNeedViewModel(screen, entry, n), (r, n) => r.Update(screen, entry, n));
         var node = Node;
         Rows.Sync(Includes, Owner.Track.GetDirectIncludes(node), (r, n) => r.IsFor(n), n => new IncludedViewModel(Owner, node, n), (r, n) => r.Update(node, n));
         Rows.Keep(Mentions, Owner.MentionsOf(screen.List, entry), m => m.Shows);

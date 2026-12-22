@@ -304,12 +304,12 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         {
             var entry = Entry(p, title);
             if (NeedIndex(p, entry, name) >= 0) throw new ArgumentException($"\"{title}\" already needs \"{name.Trim()}\". Change its amount instead.");
-            p.Append(["entries", entry, "needs"], NeedItem(new Requirement(name, amount, usedUp, []) { Part = part, Nice = nice }));
+            p.Append(["entries", entry, "needs"], NeedItem(new Requirement(name, amount, usedUp, []) { GoalSpecific = part, Optional = nice }));
         });
     }
 
     private static KeyValuePair<string, object?>[] NeedItem(Requirement need) =>
-        [new("name", need.Name.Trim()), new("amount", need.Amount), new("part", need.Part ? true : null), new("nice", need.Nice ? true : null), new("usedUp", need.UsedUp ? true : null)];
+        [new("name", need.Name.Trim()), new("amount", need.Amount), new("part", need.GoalSpecific ? true : null), new("nice", need.Optional ? true : null), new("usedUp", need.Consumed ? true : null)];
 
     private bool? KindOf(string name) => new Tracker(ListFiles.AllLists(game), NoProgress).IsUsedUp(name);
 
@@ -336,7 +336,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     /// <summary>Takes a need out. What's had of it stays, except for a part, which is nothing without its entry.</summary>
     public void RemoveNeed(GoalList list, string title, string need) => Whole(() =>
     {
-        var users = NeedOf(list, title, need).Part ? UsersOf(list) : [];
+        var users = NeedOf(list, title, need).GoalSpecific ? UsersOf(list) : [];
         RequireReadable(users);
         Edit(list, p => p.Remove(NeedPath(p, title, need)));
         MoveHave(users, new ItemKey(need, list.File, title), null);
@@ -379,10 +379,10 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     public void SetPart(GoalList list, string title, string need, bool part) => Whole(() =>
     {
         var now = NeedOf(list, title, need);
-        if (now.Part == part) return;
+        if (now.GoalSpecific == part) return;
         var users = UsersOf(list);
         RequireReadable(users);
-        var others = ListFiles.AllLists(game).Any(l => l.Entries.Any(e => !(string.Equals(l.Path, list.Path, StringComparison.OrdinalIgnoreCase) && Names.Same(e.Title, title)) && e.Needs.Any(n => !n.Part && Names.Same(n.Name, need))));
+        var others = ListFiles.AllLists(game).Any(l => l.Entries.Any(e => !(string.Equals(l.Path, list.Path, StringComparison.OrdinalIgnoreCase) && Names.Same(e.Title, title)) && e.Needs.Any(n => !n.GoalSpecific && Names.Same(n.Name, need))));
         var kind = KindOf(need);
         Edit(list, p =>
         {
@@ -398,20 +398,20 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     /// <summary>Makes every change between two versions of a need, or none when one of them can't be made.</summary>
     /// <param name="was">What it was when the change was asked for. What's the same in both is left as the file has it now.</param>
     /// <param name="everywhere">A new name is for every entry that needs it, not only this one.</param>
-    public void ChangeNeed(GoalList list, string title, NeedChange was, NeedChange to, bool everywhere) => Whole(() =>
+    public void ChangeNeed(GoalList list, string title, RequirementChange was, RequirementChange to, bool everywhere) => Whole(() =>
     {
         var name = was.Name;
         // While it's a part, a new name is this entry's alone.
-        if (to.Part && !was.Part) SetPart(list, title, name, true);
+        if (to.GoalSpecific && !was.GoalSpecific) SetPart(list, title, name, true);
         if (to.Name.Trim() != name)
         {
-            if (!everywhere || NeedOf(list, title, name).Part) RenameNeedHere(list, title, name, to.Name); else RenameNeed(name, to.Name);
+            if (!everywhere || NeedOf(list, title, name).GoalSpecific) RenameNeedHere(list, title, name, to.Name); else RenameNeed(name, to.Name);
             name = to.Name.Trim();
         }
-        if (!to.Part && was.Part) SetPart(list, title, name, false);
+        if (!to.GoalSpecific && was.GoalSpecific) SetPart(list, title, name, false);
         if (to.Amount != was.Amount) SetAmount(list, title, name, to.Amount);
-        if (to.Nice != was.Nice) SetNice(list, title, name, to.Nice);
-        if (to.UsedUp != was.UsedUp) SetUsedUp(list, title, name, to.UsedUp);
+        if (to.Optional != was.Optional) SetNice(list, title, name, to.Optional);
+        if (to.Consumed != was.Consumed) SetUsedUp(list, title, name, to.Consumed);
     });
 
     /// <summary>Moves a need, with its links, to another entry of the same list.</summary>
@@ -419,7 +419,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     {
         var moving = NeedOf(list, title, need);
         if (Names.Same(title, target)) return;
-        var users = moving.Part ? UsersOf(list) : [];
+        var users = moving.GoalSpecific ? UsersOf(list) : [];
         RequireReadable(users);
         Edit(list, p =>
         {
@@ -437,7 +437,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     /// <summary>The same for one entry's need: a part has a kind of its own.</summary>
     public void SetUsedUp(GoalList list, string title, string need, bool usedUp)
     {
-        if (NeedOf(list, title, need).Part) Edit(list, p => Mark(p, NeedPath(p, title, need), "usedUp", usedUp));
+        if (NeedOf(list, title, need).GoalSpecific) Edit(list, p => Mark(p, NeedPath(p, title, need), "usedUp", usedUp));
         else SetUsedUp(need, usedUp);
     }
 
@@ -477,7 +477,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         foreach (var state in ListFiles.LoadProgress(game, user).Entries.Where(e => e.Spent.Any(s => Names.Same(s.Name, name))))
         {
             var needs = lists.FirstOrDefault(l => string.Equals(l.File, state.List, StringComparison.OrdinalIgnoreCase))?.Entries.FirstOrDefault(e => Names.Same(e.Title, state.Title))?.Needs;
-            if (needs?.Any(n => n.Part && Names.Same(n.Name, name)) != true) PutState(user, Respent(state, name, newName));
+            if (needs?.Any(n => n.GoalSpecific && Names.Same(n.Name, name)) != true) PutState(user, Respent(state, name, newName));
         }
     }
 
@@ -492,7 +492,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     {
         Require(newName, "A need has to have a name.");
         newName = newName.Trim();
-        var part = NeedOf(list, title, name).Part;
+        var part = NeedOf(list, title, name).GoalSpecific;
         var kind = part ? null : KindOf(newName);
         var users = UsersOf(list);
         RequireReadable(users);
@@ -595,7 +595,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         }
     }
 
-    private static bool Needs(GoalList list, string name) => list.Entries.Any(e => e.Needs.Any(n => !n.Part && Names.Same(n.Name, name)));
+    private static bool Needs(GoalList list, string name) => list.Entries.Any(e => e.Needs.Any(n => !n.GoalSpecific && Names.Same(n.Name, name)));
 
     private int EveryNeed(string name, Action<YamlPatcher, object[]> change)
     {
@@ -726,8 +726,8 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         var (current, entry) = EntryIn(track, list, title);
         var before = track.FindProgress(current, entry);
         if (track.IsFinished(current, entry)) return new Finished(current, entry.Title, [], before);
-        var spent = track.GetRequiredNeeds(entry).Where(n => n.UsedUp)
-            .Select(n => (n.Need, Amount: Math.Min(n.Count, track.GetAmountHeld(n.Need)), Date: track.State.DateOf(n.Need))).Where(n => n.Amount > 0).ToList();
+        var spent = track.GetRequiredNeeds(entry).Where(n => n.Consumed)
+            .Select(n => (n.Item, Amount: Math.Min(n.Count, track.GetAmountHeld(n.Item)), Date: track.State.DateOf(n.Item))).Where(n => n.Amount > 0).ToList();
         EditProgress(playthrough, p =>
         {
             foreach (var (need, amount, got) in spent) PutHave(p, need, track.GetAmountHeld(need) - amount, got);
@@ -767,11 +767,11 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
             foreach (var (list, title, takes) in need.ForFinished)
             {
                 var state = progress.Entries.LastOrDefault(e => Matches(e, list.File, title)) ?? throw new GameChangedException();
-                var before = state.Spent.Where(s => Names.Same(s.Name, need.Need.Name)).Sum(s => s.Amount);
-                PutState(p, state with { Spent = [.. state.Spent.Where(s => !Names.Same(s.Name, need.Need.Name)), new SpentNeed(need.Need.Name, before + takes)] });
+                var before = state.Spent.Where(s => Names.Same(s.Name, need.Item.Name)).Sum(s => s.Amount);
+                PutState(p, state with { Spent = [.. state.Spent.Where(s => !Names.Same(s.Name, need.Item.Name)), new SpentNeed(need.Item.Name, before + takes)] });
                 left -= takes;
             }
-            PutHave(p, need.Need, Math.Max(0, left), left > progress.Of(need.Need) ? Today : progress.DateOf(need.Need));
+            PutHave(p, need.Item, Math.Max(0, left), left > progress.Of(need.Item) ? Today : progress.DateOf(need.Item));
         });
     }
 

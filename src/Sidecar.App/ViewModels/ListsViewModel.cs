@@ -211,8 +211,8 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         var shown = open.Where(o => !IsFocused || focused.Contains(Track.GetNode(o.List, o.Entry))).ToList();
         SyncEntries(Ready, shown.Where(o => Track.IsReady(o.Entry)).ToList());
         SyncEntries(Plain, shown.Where(o => Track.GetRequiredNeeds(o.Entry).Count == 0 && Track.CanFinish(o.Entry) && !Track.IsReady(o.Entry)).ToList());
-        Rows.Sync(Needs, Track.GetOpenNeeds(Focus?.Id).OrderBy(n => n.Met).ToList(), (r, n) => r.Need == n.Need, n => new NeedRowViewModel(this, n), (r, n) => r.Update(n));
-        Rows.Sync(Nice, Track.GetOpenNiceToHaves(Focus?.Id).OrderBy(n => n.Met).ToList(), (r, n) => r.Need == n.Need, n => new NeedRowViewModel(this, n), (r, n) => r.Update(n));
+        Rows.Sync(Needs, Track.GetOpenNeeds(Focus?.Id).OrderBy(n => n.Met).ToList(), (r, n) => r.Need == n.Item, n => new NeedRowViewModel(this, n), (r, n) => r.Update(n));
+        Rows.Sync(Nice, Track.GetOpenNiceToHaves(Focus?.Id).OrderBy(n => n.Met).ToList(), (r, n) => r.Need == n.Item, n => new NeedRowViewModel(this, n), (r, n) => r.Update(n));
         var later = open.Count > 0 ? [] : Track.GetUnfinishedGoals().ToList();
         Rows.Keep(Startable, later.Take(MostStartable).Select(l => new StartRowViewModel(this, l.List, l.Entry.Title, NameIfSeveral(l.List))).ToList(), r => r.Shows);
 
@@ -228,7 +228,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     }
 
     public IReadOnlyList<(GoalList List, Goal Entry)> GoalsOf(ItemShortfall need) =>
-        Track.Lists.SelectMany(l => l.Entries.Select(e => (List: l, Entry: e))).Where(u => need.For.Contains(u.Entry.Title) && u.Entry.Needs.Any(n => Track.GetNeedRef(u.Entry, n) == need.Need)).Select(u => (u.List, u.Entry)).ToList();
+        Track.Lists.SelectMany(l => l.Entries.Select(e => (List: l, Entry: e))).Where(u => need.For.Contains(u.Entry.Title) && u.Entry.Needs.Any(n => Track.GetNeedRef(u.Entry, n) == need.Item)).Select(u => (u.List, u.Entry)).ToList();
 
     private const int MostStartable = 4;
 
@@ -258,7 +258,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
             var goal = Track.Lists.Where(l => string.Equals(l.File, need.List, StringComparison.OrdinalIgnoreCase)).SelectMany(l => l.Entries).FirstOrDefault(e => Names.Same(e.Title, need.Goal!));
             return Look.Choose(goal?.LookupName ?? need.Goal!, own, []);
         }
-        return Look.Choose(need.Name, own, Track.Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs).Where(n => !n.Part && Names.Same(n.Name, need.Name)).SelectMany(n => n.Links));
+        return Look.Choose(need.Name, own, Track.Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs).Where(n => !n.GoalSpecific && Names.Same(n.Name, need.Name)).SelectMany(n => n.Links));
     }
 
     // ---- the sites names are looked up at ----
@@ -589,7 +589,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
                 SayWithUndo($"{need.Name}: used on {string.Join(", ", need.ForFinished.Select(f => f.Title))}", done);
             return;
         }
-        SetHave(need.Need, amount);
+        SetHave(need.Item, amount);
     }
 
     public void SetHave(ItemKey need, int amount)

@@ -62,7 +62,7 @@ public sealed class GoalTests : IDisposable
     private GoalList List => ListFiles.Lists(dir.Path, "main").Single();
     private static Goal Entry(Tracker track, string title) => track.Lists.SelectMany(l => l.Entries).Single(e => e.Title == title);
     private static string Show(IEnumerable<ItemShortfall> needs) => string.Join(", ", needs.Select(n => $"{n.Name} {n.Have}/{n.Total}"));
-    private static string Show(Tracker track, string title) => string.Join(", ", track.GetTotalNeeds(track.GetNode(track.Lists[0], Entry(track, title))).Select(n => $"{n.Need.Label} {n.Have}/{n.Total}"));
+    private static string Show(Tracker track, string title) => string.Join(", ", track.GetTotalNeeds(track.GetNode(track.Lists[0], Entry(track, title))).Select(n => $"{n.Item.Label} {n.Have}/{n.Total}"));
     private string Places() { var t = Track(); return string.Join(" ", t.Lists[0].Entries.Select(e => t.GetPlace(t.Lists[0], e))); }
     private static ItemKey Part(string goal, string name = "Blueprint") => new(name, "ships", goal);
 
@@ -221,7 +221,7 @@ public sealed class GoalTests : IDisposable
         Write("lists/b.yaml", "entries:\n  - title: Small\n    card: small\n    needs: [Two]\n  - title: Copy\n    card: SMALL\n");
         var track = new Tracker(ListFiles.Lists(dir.Path, "main"), ListFiles.LoadProgress(dir.Path, "main"), new Dictionary<string, IReadOnlyList<string>> { ["big"] = ["small", "bare", "gone"], ["small"] = [], ["bare"] = ["small"] });
         Assert.Equal(["small", "bare"], track.GetDirectIncludes(track.GetCardNode("big")).Select(n => n.Card));
-        Assert.Equal(["One", "Two"], track.GetTotalNeeds(track.GetCardNode("big")).Select(n => n.Need.Name));
+        Assert.Equal(["One", "Two"], track.GetTotalNeeds(track.GetCardNode("big")).Select(n => n.Item.Name));
         Assert.Equal(["big", "bare"], track.GetIncludedBy(track.GetCardNode("small")).Select(n => n.Card));
         Assert.Equal(["Small", "Copy"], Assert.Single(track.FindSharedCards()).Goals.Select(g => g.Entry.Title));
     }
@@ -292,7 +292,7 @@ public sealed class GoalTests : IDisposable
         Editor().SetPart(List, "Scout", "Engine", true);
         Editor().SetPart(List, "Scout", "Pilot", true);
         Assert.Equal((1, 0, 0, 1), (Track().GetAmountHeld(Part("Scout", "Engine")), Track().GetAmountHeld("Engine"), Track().GetAmountHeld(Part("Scout", "Pilot")), Track().GetAmountHeld("Pilot")));
-        Assert.True(List.Entries[0].Needs.Single(n => n.Name == "Engine") is { Part: true, UsedUp: true });
+        Assert.True(List.Entries[0].Needs.Single(n => n.Name == "Engine") is { GoalSpecific: true, Consumed: true });
         Editor().SetPart(List, "Scout", "Engine", false);
         Assert.Equal((0, 1), (Track().GetAmountHeld(Part("Scout", "Engine")), Track().GetAmountHeld("Engine")));
     }
@@ -305,25 +305,25 @@ public sealed class GoalTests : IDisposable
         Editor().AddNeed(List, "Fleet", "Engine", null, false);
         foreach (var user in new[] { "main", second }) Editor(user).SetHave("Engine", 1);
         Requirement Of(string goal, string name) => Entry(Track(), goal).Needs.Single(n => n.Name == name);
-        void Change(string goal, NeedChange was, NeedChange to) => Editor().ChangeNeed(List, goal, was, to, everywhere: true);
-        NeedChange engine = new("Engine", null, false, false, false), motor = new("Motor", 3, true, true, true), drive = new("Drive", null, false, false, false);
+        void Change(string goal, RequirementChange was, RequirementChange to) => Editor().ChangeNeed(List, goal, was, to, everywhere: true);
+        RequirementChange engine = new("Engine", null, false, false, false), motor = new("Motor", 3, true, true, true), drive = new("Drive", null, false, false, false);
 
         // For this goal alone, the others keep theirs.
         Change("Scout", engine, motor);
-        Assert.True(Of("Scout", "Motor") is { Amount: 3, UsedUp: true, Part: true, Nice: true });
-        Assert.True(Of("Fleet", "Engine") is { Amount: null, UsedUp: false, Part: false, Nice: false });
+        Assert.True(Of("Scout", "Motor") is { Amount: 3, Consumed: true, GoalSpecific: true, Optional: true });
+        Assert.True(Of("Fleet", "Engine") is { Amount: null, Consumed: false, GoalSpecific: false, Optional: false });
         // What's had of a part goes along when it gets another name and is shared from then on.
         foreach (var user in new[] { "main", second }) Editor(user).SetHave(Part("Scout", "Motor"), 2);
         Change("Scout", motor, drive);
-        Assert.True(Of("Scout", "Drive") is { Amount: null, UsedUp: false, Part: false, Nice: false });
+        Assert.True(Of("Scout", "Drive") is { Amount: null, Consumed: false, GoalSpecific: false, Optional: false });
         Assert.Equal((2, 2), (Track().GetAmountHeld("Drive"), Track(second).GetAmountHeld("Drive")));
         Change("Fleet", engine, new("Core", 2, true, false, false));
-        Assert.True(Of("Fleet", "Core") is { Amount: 2, UsedUp: true });
+        Assert.True(Of("Fleet", "Core") is { Amount: 2, Consumed: true });
 
         // It's made a part, and only then turns out to have a name that's taken.
         string[] files = ["lists/ships.yaml", "playthroughs/main/progress.yaml", $"playthroughs/{second}/progress.yaml"];
         var before = files.Select(Read).ToList();
-        Assert.Throws<ArgumentException>(() => Change("Scout", drive, drive with { Name = "Pilot", Part = true }));
+        Assert.Throws<ArgumentException>(() => Change("Scout", drive, drive with { Name = "Pilot", GoalSpecific = true }));
         Assert.Equal(before, files.Select(Read));
     }
 
@@ -347,7 +347,7 @@ public sealed class GoalTests : IDisposable
         Editor().AddLink(List, "Scout", "Blueprint", new ListLink("Where", "https://x.example/b"));
         Editor().SetHave(Part("Scout"), 1);
         Editor().MoveNeedTo(List, "Scout", "Blueprint", "Fleet");
-        Assert.Equal("https://x.example/b", Assert.Single(List.Entries[2].Needs.Single(n => n.Part).Links).Url);
+        Assert.Equal("https://x.example/b", Assert.Single(List.Entries[2].Needs.Single(n => n.GoalSpecific).Links).Url);
         Assert.Equal((0, 1), (Track().GetAmountHeld(Part("Scout")), Track().GetAmountHeld(Part("Fleet"))));
         Assert.Throws<ArgumentException>(() => Editor().MoveNeedTo(List, "Scout", "Pilot", "Fleet"));
     }

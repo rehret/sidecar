@@ -18,16 +18,16 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, Goal 
     private ListsViewModel Owner => screen.Owner;
     private bool UsedUp => Track.IsUsedUp(need);
     public string Name => need.Name;
-    public string Detail => string.Join(" · ", new[] { ShowsCount ? null : need.Amount?.ToString(), UsedUp ? "gets used up" : null, need.Part ? "only this goal" : null }.Where(s => s is not null));
+    public string Detail => string.Join(" · ", new[] { ShowsCount ? null : need.Amount?.ToString(), UsedUp ? "gets used up" : null, need.GoalSpecific ? "only this goal" : null }.Where(s => s is not null));
     public ObservableCollection<LinkRowViewModel> Links { get; } = [];
 
     // ---- having it ----
 
-    public bool IsNice => need.Nice;
+    public bool IsNice => need.Optional;
     private bool IsFinished => Track.IsFinished(screen.List, entry);
-    public bool IsMet => Track.GetOwnNeeds(entry).FirstOrDefault(n => n.Need == Ref) is { } own && Track.IsMet(screen.List, entry, own);
+    public bool IsMet => Track.GetOwnNeeds(entry).FirstOrDefault(n => n.Item == Ref) is { } own && Track.IsMet(screen.List, entry, own);
     /// <summary>What a finished goal required was there when it was finished.</summary>
-    public bool CanTick => !IsFinished || need.Nice;
+    public bool CanTick => !IsFinished || need.Optional;
     public bool ShowsCount => need.Count > 1 && !IsFinished;
     public string CountText => $"{Track.GetAmountHeld(Ref)} of {need.Count}";
     public bool CanAddOne => ShowsCount && !IsMet;
@@ -38,7 +38,7 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, Goal 
     [RelayCommand]
     private void Toggle()
     {
-        if (IsFinished && need.Nice && UsedUp)
+        if (IsFinished && need.Optional && UsedUp)
         {
             if (IsMet) Owner.Do(e => e.Unspend(screen.List, title, Name));
             else if (Track.FindRemainingNiceToHave(screen.List, entry, Ref) is { } open) Owner.Tick(open);
@@ -70,10 +70,10 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, Goal 
     [RelayCommand]
     private async Task Edit()
     {
-        var now = new NeedChange(Name, need.Amount, UsedUp, need.Part, need.Nice);
+        var now = new RequirementChange(Name, need.Amount, UsedUp, need.GoalSpecific, need.Optional);
         if (screen.Dialogs is not { } dialogs || await dialogs.EditNeed(now) is not { } to || to == now) return;
         var (list, goal, everywhere) = (screen.List, title, true);
-        if (!now.Part && !to.Part && !Names.Same(to.Name, now.Name) && Owner.Everywhere.Lists.SelectMany(l => l.Entries).Count(e => e.Needs.Any(n => !n.Part && Names.Same(n.Name, now.Name))) is var users and > 1)
+        if (!now.GoalSpecific && !to.GoalSpecific && !Names.Same(to.Name, now.Name) && Owner.Everywhere.Lists.SelectMany(l => l.Entries).Count(e => e.Needs.Any(n => !n.GoalSpecific && Names.Same(n.Name, now.Name))) is var users and > 1)
         {
             var where = await dialogs.Choose("Rename need", $"{users} entries need \"{now.Name}\".", $"Rename in all {users}", "Only here");
             if (where < 0) return;
@@ -91,7 +91,7 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, Goal 
     /// <summary>Moves it among the needs it's shown with: the required ones, or the nice to have.</summary>
     public void Move(int by)
     {
-        var shown = entry.Needs.Where(n => n.Nice == need.Nice).ToList();
+        var shown = entry.Needs.Where(n => n.Optional == need.Optional).ToList();
         var to = shown.IndexOf(need) + by;
         if (to >= 0 && to < shown.Count) Owner.Do(e => e.MoveNeed(screen.List, title, Name, entry.Needs.ToList().IndexOf(shown[to]) - entry.Needs.ToList().IndexOf(need)));
     }

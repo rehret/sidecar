@@ -53,7 +53,7 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
         HasGoal = true;
         var place = track.GetPlace(node.List!, goal);
         var needs = track.GetTotalNeeds(node);
-        var wanted = track.GetOwnNeeds(goal).Count(n => n.Nice && !track.IsMet(node.List!, goal, n));
+        var wanted = track.GetOwnNeeds(goal).Count(n => n.Optional && !track.IsMet(node.List!, goal, n));
         IsFinished = place == GoalPlace.Finished;
         CanStart = place == GoalPlace.Later;
         Share = IsFinished ? 1 : track.GetCompletion(goal) ?? 0;

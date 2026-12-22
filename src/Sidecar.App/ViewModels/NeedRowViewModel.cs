@@ -10,7 +10,7 @@ public sealed partial class NeedRowViewModel(ListsViewModel owner, ItemShortfall
 {
     private ItemShortfall need = need;
 
-    public ItemKey Need => need.Need;
+    public ItemKey Need => need.Item;
     public ItemShortfall Open => need;
     public string Name => need.Name;
     public bool Met => need.Met;
@@ -25,8 +25,8 @@ public sealed partial class NeedRowViewModel(ListsViewModel owner, ItemShortfall
     public string NameOf((GoalList List, Goal Entry) goal) =>
         Goals.Count(g => Names.Same(g.Entry.Title, goal.Entry.Title)) > 1 ? $"{goal.Entry.Title} ({goal.List.Name})" : goal.Entry.Title;
     /// <summary>A part says whose it is already.</summary>
-    public bool ShowFor => !need.Need.IsPart && (!owner.IsFocused || Goals.Count > 1 || owner.Focus?.Id?.Title != For);
-    public IReadOnlyList<ListLink> Links => owner.LinksOf(need.Need, need.Links);
+    public bool ShowFor => !need.Item.IsPart && (!owner.IsFocused || Goals.Count > 1 || owner.Focus?.Id?.Title != For);
+    public IReadOnlyList<ListLink> Links => owner.LinksOf(need.Item, need.Links);
     public bool HasLinks => Links.Count > 0;
 
     public void Update(ItemShortfall value)

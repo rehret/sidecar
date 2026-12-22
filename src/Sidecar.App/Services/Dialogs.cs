@@ -37,7 +37,7 @@ public interface IDialogs
     /// <summary>Asks what to call a goal, how to look it up and which list it goes in.</summary>
     Task<StartAnswer?> StartGoal(StartForm form);
     /// <summary>Asks what a need should be.</summary>
-    Task<NeedChange?> EditNeed(NeedChange need);
+    Task<RequirementChange?> EditNeed(RequirementChange need);
     /// <summary>Asks for a goal's title and the name it's looked up by.</summary>
     Task<GoalAnswer?> EditGoal(GoalAnswer goal);
     /// <summary>Asks for a look-up site.</summary>
@@ -310,14 +310,14 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         return result;
     }
 
-    public async Task<NeedChange?> EditNeed(NeedChange need)
+    public async Task<RequirementChange?> EditNeed(RequirementChange need)
     {
         var name = new TextBox { Text = need.Name };
         var amount = new TextBox { Text = need.Amount?.ToString() ?? "", PlaceholderText = "Optional" };
-        var kept = new RadioButton { Content = "I keep it, one covers every goal", IsChecked = !need.UsedUp };
-        var usedUp = new RadioButton { Content = "It gets used up, each goal needs its own", IsChecked = need.UsedUp };
-        var part = new CheckBox { Content = "Only for this goal", IsChecked = need.Part };
-        var nice = new CheckBox { Content = "Nice to have, the goal can be finished without it", IsChecked = need.Nice };
+        var kept = new RadioButton { Content = "I keep it, one covers every goal", IsChecked = !need.Consumed };
+        var usedUp = new RadioButton { Content = "It gets used up, each goal needs its own", IsChecked = need.Consumed };
+        var part = new CheckBox { Content = "Only for this goal", IsChecked = need.GoalSpecific };
+        var nice = new CheckBox { Content = "Nice to have, the goal can be finished without it", IsChecked = need.Optional };
         var problem = Problem();
         int? typed = null;
         bool IsFilledIn()
@@ -333,10 +333,10 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
             problem.IsVisible = wrong is not null;
             return wrong is null;
         }
-        NeedChange? result = null;
+        RequirementChange? result = null;
         var form = Form(("Name", name), ("Amount", amount), ("Kind", new StackPanel { Children = { kept, usedUp } }), ("", part), ("", nice));
         var window = Build("Edit need", "Keeping it or using it up is the same for every goal that needs it, unless it's only for this one.", new StackPanel { Spacing = 10, Children = { form, problem } }, [("OK", true), ("Cancel", false)],
-            ok => { if (ok) result = new NeedChange(name.Text!.Trim(), typed, usedUp.IsChecked == true, part.IsChecked == true, nice.IsChecked == true); }, IsFilledIn);
+            ok => { if (ok) result = new RequirementChange(name.Text!.Trim(), typed, usedUp.IsChecked == true, part.IsChecked == true, nice.IsChecked == true); }, IsFilledIn);
         window.Opened += (_, _) => { name.Focus(); name.SelectAll(); };
         await window.ShowDialog(owner);
         return result;

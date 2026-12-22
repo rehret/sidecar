@@ -399,7 +399,7 @@ public sealed class ListTests : IDisposable
         Editor().Group(List(), ["North key", "South key"], "read the guide");
         var goal = List().Entries.Single();
         Assert.Equal(["south KEY", "North key"], goal.Needs.Select(n => n.Name));
-        Assert.Equal((2, true, "https://m.example/s"), (goal.Needs[0].Amount, goal.Needs[0].UsedUp, goal.Needs[0].Links.Single().Url));
+        Assert.Equal((2, true, "https://m.example/s"), (goal.Needs[0].Amount, goal.Needs[0].Consumed, goal.Needs[0].Links.Single().Url));
 
         Editor().AddEntry(List(), "Other");
         var before = Read("lists/keys.yaml");
@@ -507,7 +507,7 @@ public sealed class ListTests : IDisposable
         Write("lists/builds.yaml", Builds);
         Editor().AddEntry(List(), "Third");
         Editor().AddNeed(List(), "Third", "alloy", 1, usedUp: false);
-        Assert.True(List().Entries[2].Needs[0].UsedUp);
+        Assert.True(List().Entries[2].Needs[0].Consumed);
         Assert.Throws<ArgumentException>(() => Editor().AddNeed(List(), "Third", "Alloy", 1, true));
         Editor().SetUsedUp("Alloy", false);
         Assert.Equal("Alloy 0/5", Show(Track().GetOpenNeeds().Where(n => n.Name == "Alloy")));

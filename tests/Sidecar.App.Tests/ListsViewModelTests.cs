@@ -462,7 +462,7 @@ public sealed class ListsViewModelTests : IDisposable
         Assert.Same(boss, screen.Entries[0]);
         Assert.True(boss.IsOpen);
 
-        Func<NeedChange, NeedChange> Named(string name) => n => n with { Name = name };
+        Func<RequirementChange, RequirementChange> Named(string name) => n => n with { Name = name };
         dialogs.Answers.Enqueue(Named("Steady"));
         dialogs.Answers.Enqueue(0);
         await boss.Needs[0].EditCommand.ExecuteAsync(null);
