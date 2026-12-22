@@ -555,7 +555,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     private bool CanKeep(PasteChoice choice)
     {
         if (choice.Kind != ReferenceKind.Picture) return true;
-        if (ImageSize.Of(choice.Data) is not { } size) report("That isn't a picture Sidecar can show.");
+        if (ImageSize.ReadSize(choice.Data) is not { } size) report("That isn't a picture Sidecar can show.");
         else if (size.Width * size.Height > ImageSize.MostPixels) report($"That picture is too large ({size.Width} by {size.Height}).");
         else return true;
         return false;

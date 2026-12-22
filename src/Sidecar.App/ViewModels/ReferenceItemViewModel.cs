@@ -149,7 +149,7 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
                 var data = ReferenceFiles.Read(path);
                 if (data.SameAs(pictureData)) break;
                 var old = Picture;
-                try { Picture = FilePreview.Open(data, WidestPicture); }
+                try { Picture = FilePreview.DecodePicture(data, WidestPicture); }
                 catch (Exception) { Picture = null; }   // half copied, or not a picture after all
                 old?.Dispose();
                 pictureData = Picture is null ? null : data;

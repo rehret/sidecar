@@ -9,19 +9,20 @@ public static class WindowFrame
 {
     private const int DWMWA_CAPTION_COLOR = 35;
 
-    public static void Match(Window window)
+    public static void MatchTitleBar(Window window)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return;
-        window.Opened += (_, _) => Apply(window);
-        window.ActualThemeVariantChanged += (_, _) => Apply(window);
+        window.Opened += (_, _) => ColorTitleBar(window);
+        window.ActualThemeVariantChanged += (_, _) => ColorTitleBar(window);
     }
 
-    private static void Apply(Window window)
+    private static void ColorTitleBar(Window window)
     {
         if (window.TryGetPlatformHandle()?.Handle is not { } handle) return;
-        if (!window.TryFindResource("FrameBrush", window.ActualThemeVariant, out var found) || found is not ISolidColorBrush { Color: var c }) return;
-        var bgr = c.R | c.G << 8 | c.B << 16;
-        _ = DwmSetWindowAttribute(handle, DWMWA_CAPTION_COLOR, ref bgr, sizeof(int));
+        if (!window.TryFindResource("FrameBrush", window.ActualThemeVariant, out var found) || found is not ISolidColorBrush { Color: var color }) return;
+        // Windows reads the color as blue, green, red from the high byte down.
+        var blueGreenRed = color.R | color.G << 8 | color.B << 16;
+        _ = DwmSetWindowAttribute(handle, DWMWA_CAPTION_COLOR, ref blueGreenRed, sizeof(int));
     }
 
     [DllImport("dwmapi.dll")]

@@ -11,10 +11,10 @@ public static class GameIcons
     /// <summary>A game's icon was set or removed. Gives the game's folder.</summary>
     public static event Action<string>? Changed;
 
-    public static void Tell(string gameFolder) => Changed?.Invoke(gameFolder);
+    public static void ReportChanged(string gameFolder) => Changed?.Invoke(gameFolder);
 
     /// <summary>An image as it is, or a program's own icon as a PNG.</summary>
-    public static byte[] Read(string path)
+    public static byte[] ReadIcon(string path)
     {
         if (!Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase)) return File.ReadAllBytes(path);
         if (!OperatingSystem.IsWindowsVersionAtLeast(6, 1)) throw new ArgumentException("Taking the icon out of a program only works on Windows.");

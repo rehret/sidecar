@@ -366,7 +366,7 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
     {
         ReferenceKind.Page => $"A web page: {choice.Url}",
         ReferenceKind.Table when CsvTable.Parse(choice.Data) is var table => $"A table with {table.Rows.Count} {(table.Rows.Count == 1 ? "row" : "rows")}, headed {string.Join(", ", table.Headings.Take(4))}",
-        ReferenceKind.Picture => ImageSize.Of(choice.Data) is { } size ? $"A picture, {size.Width} by {size.Height}" : "A picture",
+        ReferenceKind.Picture => ImageSize.ReadSize(choice.Data) is { } size ? $"A picture, {size.Width} by {size.Height}" : "A picture",
         _ => "Text",
     };
 
@@ -462,7 +462,7 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
     private static Window NewWindow(string title)
     {
         var window = new Window { Title = title, SizeToContent = SizeToContent.WidthAndHeight, CanResize = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        WindowFrame.Match(window);
+        WindowFrame.MatchTitleBar(window);
         return window;
     }
 

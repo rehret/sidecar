@@ -68,7 +68,7 @@ public sealed class GameIcon : Control
         try
         {
             var data = File.ReadAllBytes(path);
-            if (ImageSize.Of(data) is not { } size || size.Width * size.Height > ImageSize.MostPixels) return null;
+            if (ImageSize.ReadSize(data) is not { } size || size.Width * size.Height > ImageSize.MostPixels) return null;
             using var stream = new MemoryStream(data);
             return size.Width > 64 ? Bitmap.DecodeToWidth(stream, 64, BitmapInterpolationMode.HighQuality) : new Bitmap(stream);
         }

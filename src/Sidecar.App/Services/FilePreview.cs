@@ -19,7 +19,7 @@ public sealed record FilePreview(Bitmap? Picture = null, CsvTable? Table = null,
             var data = ReferenceFiles.Read(path);
             return ReferenceItem.KindOf(path) switch
             {
-                ReferenceKind.Picture => new FilePreview(Picture: Open(data, CardWidth)),
+                ReferenceKind.Picture => new FilePreview(Picture: DecodePicture(data, CardWidth)),
                 ReferenceKind.Table => new FilePreview(Table: CsvTable.Parse(data)),
                 ReferenceKind.Text => new FilePreview(Text: TextFile.Decode(data).Text),
                 _ => new FilePreview(),
@@ -29,9 +29,9 @@ public sealed record FilePreview(Bitmap? Picture = null, CsvTable? Table = null,
     }
 
     /// <summary>The picture, no wider than that. Null when it can't be shown.</summary>
-    public static Bitmap? Open(byte[] data, int widest)
+    public static Bitmap? DecodePicture(byte[] data, int widest)
     {
-        if (ImageSize.Of(data) is not { } size || size.Width * size.Height > ImageSize.MostPixels) return null;
+        if (ImageSize.ReadSize(data) is not { } size || size.Width * size.Height > ImageSize.MostPixels) return null;
         using var stream = new MemoryStream(data);
         return size.Width > widest ? Bitmap.DecodeToWidth(stream, widest) : new Bitmap(stream);
     }

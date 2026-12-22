@@ -203,7 +203,7 @@ public sealed class PageHost : Panel
     {
         try
         {
-            if (ImageSize.Of(data) is not { Width: > 1 and <= 1024, Height: > 1 and <= 1024 }) return false;
+            if (ImageSize.ReadSize(data) is not { Width: > 1 and <= 1024, Height: > 1 and <= 1024 }) return false;
             using var image = new Bitmap(new MemoryStream(data));
             return true;
         }

@@ -466,13 +466,13 @@ public sealed class HomeViewModelTests : IDisposable
         Assert.True(new FileInfo(Home.Picture).Length > 5);
         main.SetPicture(game, () => Image(SKEncodedImageFormat.Jpeg));
         Assert.Equal("picture.jpg", Assert.Single(Directory.GetFiles(game, "picture.*").Select(Path.GetFileName)));
-        main.SetPicture(game, () => GameIcons.Read(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")), GamePicture.Icon);
-        Assert.Equal((64, 64), ImageSize.Of(File.ReadAllBytes(Path.Combine(game, "icon.png"))));
+        main.SetPicture(game, () => GameIcons.ReadIcon(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")), GamePicture.Icon);
+        Assert.Equal((64, 64), ImageSize.ReadSize(File.ReadAllBytes(Path.Combine(game, "icon.png"))));
         var told = 0;
         void Count(string folder) => told += folder == game ? 1 : 0;
         GameIcons.Changed += Count;
         using (var large = new SKBitmap(1000, 500)) main.SetPicture(game, () => large.Encode(SKEncodedImageFormat.Jpeg, 90).ToArray(), GamePicture.Icon);
-        Assert.Equal((64, 32), ImageSize.Of(File.ReadAllBytes(Path.Combine(game, "icon.png"))));
+        Assert.Equal((64, 32), ImageSize.ReadSize(File.ReadAllBytes(Path.Combine(game, "icon.png"))));
         Assert.Equal(1, told);
         main.Lists.Reload();   // what happens when a file in the game's folder changes
         GameIcons.Changed -= Count;

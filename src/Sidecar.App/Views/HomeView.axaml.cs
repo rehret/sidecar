@@ -101,7 +101,7 @@ public partial class HomeView : UserControl
             try
             {
                 using var stream = new MemoryStream(File.ReadAllBytes(file.Item1));
-                if (ImageSize.Of(stream.ToArray()) is { } size && size.Width * size.Height <= ImageSize.MostPixels)
+                if (ImageSize.ReadSize(stream.ToArray()) is { } size && size.Width * size.Height <= ImageSize.MostPixels)
                     picture = size.Width > WidestPicture ? Bitmap.DecodeToWidth(stream, (int)WidestPicture) : new Bitmap(stream);
             }
             catch (Exception) { shown = null; }   // half copied or not an image after all: plain for now, and tried again
@@ -129,7 +129,7 @@ public partial class HomeView : UserControl
     {
         var icon = name == GamePicture.Icon;
         var title = icon ? $"An icon for {game.DisplayName}: a picture, or the game's own program" : $"A picture for {game.DisplayName}";
-        if (main.Dialogs is not null && await main.Dialogs.PickPicture(title, icon) is { } path) main.SetPicture(game.FolderPath, () => icon ? GameIcons.Read(path) : File.ReadAllBytes(path), name);
+        if (main.Dialogs is not null && await main.Dialogs.PickPicture(title, icon) is { } path) main.SetPicture(game.FolderPath, () => icon ? GameIcons.ReadIcon(path) : File.ReadAllBytes(path), name);
     }
 
     private async Task Paste(MainViewModel main, GameEntry game, string name)
