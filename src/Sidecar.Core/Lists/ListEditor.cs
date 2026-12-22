@@ -572,9 +572,9 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
             // The goal is worked on if any of them was; a new one made only of what's in Later goes there too.
             var state = track.State.Entries.LastOrDefault(e => Matches(e, now.File, goal));
             var places = moving.Select(e => track.PlaceOf(now, e)).ToList();
-            if (places.Contains(GoalPlace.Working) && state is { Working: false }) PutState(user, state with { Working = null });
+            if (places.Contains(GoalPlace.Working) && state is { Place: GoalPlace.Later }) PutState(user, state with { Place = GoalPlace.Working });
             else if (!existed && places.Contains(GoalPlace.Later) && !places.Contains(GoalPlace.Working))
-                PutState(user, (state ?? new EntryProgress(now.File, goal, false)) with { Working = false });
+                PutState(user, (state ?? new EntryProgress(now.File, goal)) with { Place = GoalPlace.Later });
             foreach (var entry in moving) ForgetEntry(user, list.File, entry.Title);
         }
         return new Grouped(goal, paths.Select((path, i) => (path, before[i], File.ReadAllBytes(path))).ToList());
@@ -674,11 +674,13 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         var progress = ListFiles.LoadProgress(game, playthrough);
         var before = progress.Entries.LastOrDefault(e => Matches(e, list.File, title));
         var same = before is not null && before.Done == done;
-        PutState(playthrough, (before ?? new EntryProgress(list.File, title, false)) with
+        PutState(playthrough, (before ?? new EntryProgress(list.File, title)) with
         {
-            Done = done, Date = same ? before!.Date : Today, Spent = done && before is not null ? before.Spent : [],
+            Place = done ? GoalPlace.Finished : GoalPlace.Working, Date = same ? before!.Date : Today, Spent = done && before is not null ? before.Spent : [],
         });
     }
+
+    private static string? PlaceText(GoalPlace place) => place == GoalPlace.Working ? null : place.ToString().ToLowerInvariant();
 
     private void PutState(string user, EntryProgress state) => EditProgress(user, p => PutState(p, state));
 
@@ -698,14 +700,13 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         }
         if (found < 0)
         {
-            p.Append(["entries"], [new("list", state.List), new("title", state.Title.Trim()), new("done", state.Done ? true : null), new("working", state.Working), new("date", state.Date is { } day ? Day.Text(day) : null)]);
+            p.Append(["entries"], [new("list", state.List), new("title", state.Title.Trim()), new("place", PlaceText(state.Place)), new("date", state.Date is { } day ? Day.Text(day) : null)]);
             found = Count(p, "entries") - 1;
         }
         else
         {
             // In place, so a comment on it stays.
-            if (state.Done) p.Set(["entries", found, "done"], true); else p.Remove(["entries", found, "done"]);
-            if (state.Working is { } working) p.Set(["entries", found, "working"], working); else p.Remove(["entries", found, "working"]);
+            if (PlaceText(state.Place) is { } place) p.Set(["entries", found, "place"], place); else p.Remove(["entries", found, "place"]);
             PutDate(p, ["entries", found, "date"], state.Date);
         }
         object[] spent = ["entries", found, "spent"];
@@ -725,7 +726,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         EditProgress(playthrough, p =>
         {
             foreach (var (need, amount, got) in spent) PutHave(p, need, track.Have(need) - amount, got);
-            PutState(p, (before ?? new EntryProgress(current.File, entry.Title, false)) with { Done = true, Date = Today });
+            PutState(p, (before ?? new EntryProgress(current.File, entry.Title)) with { Place = GoalPlace.Finished, Date = Today });
         });
         return new Finished(current, entry.Title, spent, before);
     }
@@ -744,7 +745,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         {
             foreach (var (need, amount, date) in finished.Spent)
                 PutHave(p, need, (int)Math.Min(int.MaxValue, (long)now.Of(need) + amount), Day.Later(date, now.DateOf(need)));
-            PutState(p, finished.Before ?? new EntryProgress(finished.List.File, finished.Title, false));
+            PutState(p, finished.Before ?? new EntryProgress(finished.List.File, finished.Title));
         });
     }
 
@@ -787,7 +788,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
             foreach (var (list, title) in goals)
             {
                 var (current, entry) = EntryIn(track, list, title);
-                if (track.ProgressOf(current, entry) is { Working: not null } state) PutState(p, state with { Working = null });
+                if (track.ProgressOf(current, entry) is { Place: GoalPlace.Later } state) PutState(p, state with { Place = GoalPlace.Working });
             }
         }));
         return new Started(changes);
@@ -798,7 +799,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     {
         var track = Read();
         var (current, entry) = EntryIn(track, list, title);
-        PutState(playthrough, (track.ProgressOf(current, entry) ?? new EntryProgress(current.File, entry.Title, false)) with { Working = false });
+        PutState(playthrough, (track.ProgressOf(current, entry) ?? new EntryProgress(current.File, entry.Title)) with { Place = GoalPlace.Later });
     }
 
     /// <summary>Gives progress that matched no entry to one that's in the list, with the parts it had.</summary>
@@ -807,7 +808,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         var parts = PartsOf(ListFiles.LoadProgress(game, playthrough), leftover.List, leftover.Title);
         EditProgress(playthrough, p =>
         {
-            PutState(p, new EntryProgress(leftover.List, leftover.Title, false));
+            PutState(p, new EntryProgress(leftover.List, leftover.Title));
             PutState(p, leftover with { List = list.File, Title = title });
         });
         foreach (var part in parts) MoveHave([playthrough], part, part with { List = list.File, Goal = title });
@@ -826,7 +827,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         if (parts.Count == 0 && !progress.Entries.Any(e => Matches(e, list, title))) return;
         EditProgress(user, p =>
         {
-            PutState(p, new EntryProgress(list, title, false));
+            PutState(p, new EntryProgress(list, title));
             foreach (var part in parts) PutHave(p, part, 0, null);
         });
     }

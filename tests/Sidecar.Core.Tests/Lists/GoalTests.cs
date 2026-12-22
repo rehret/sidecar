@@ -243,7 +243,7 @@ public sealed class GoalTests : IDisposable
     }
 
     [Fact]
-    public void A_finished_goal_that_is_unticked_goes_back_to_where_it_was()
+    public void A_finished_goal_that_is_unticked_is_worked_on()
     {
         Editor().PutInLater(List, "Hauler");
         Editor().PutInLater(List, "Fleet");
@@ -252,7 +252,7 @@ public sealed class GoalTests : IDisposable
         Assert.Equal("Finished Finished Later", Places());
         Editor().SetState(List, "Scout", false);
         Editor().SetState(List, "Hauler", false);
-        Assert.Equal("Working Later Later", Places());
+        Assert.Equal("Working Working Later", Places());   // even one that was in Later before
     }
 
     [Fact]
@@ -377,7 +377,7 @@ public sealed class GoalTests : IDisposable
     [Fact]
     public void Files_from_before_this_stay_as_they_are_until_something_changes()
     {
-        const string progress = "# mine\nhave:\n  - Steel\nentries:\n  - list: ships\n    title: Scout\n    done: true   # yay\n";
+        const string progress = "# mine\nhave:\n  - Steel\nentries:\n  - list: ships\n    title: Scout\n    place: finished   # yay\n";
         Write("playthroughs/main/progress.yaml", progress);
         Editor().SetHave("Pilot", 1);
         Assert.StartsWith(progress.Replace("  - Steel\n", "  - Steel\n  - name: Pilot\n    date: 2026-12-01\n"), Read("playthroughs/main/progress.yaml"));

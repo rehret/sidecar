@@ -9,7 +9,7 @@ public sealed partial class LeftoverViewModel(ListScreenViewModel screen, string
     private Tracker Track => screen.Owner.Track;
     public string Name => name;
     public string Detail => entry is null ? "You have this, but nothing needs it" : $"{Stood(entry)}, but {(InThisList ? "it isn't in this list" : $"its list \"{entry.List}\" is gone")}";
-    private static string Stood(EntryProgress p) => p.Done ? "Done" : p.Working == false ? "For later" : "Being worked on";
+    private static string Stood(EntryProgress p) => p.Place switch { GoalPlace.Finished => "Done", GoalPlace.Later => "For later", _ => "Being worked on" };
     private bool InThisList => string.Equals(entry?.List, screen.File, StringComparison.OrdinalIgnoreCase);
     public bool IsSame(LeftoverViewModel other) => name == other.Name && Detail == other.Detail;
 

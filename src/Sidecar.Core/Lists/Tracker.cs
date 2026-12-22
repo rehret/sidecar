@@ -48,16 +48,16 @@ public sealed class Tracker
 
     public EntryProgress? ProgressOf(GameList list, ListEntry entry) => progress.GetValueOrDefault(new EntryId(list.File, entry.Title));
 
-    public bool IsFinished(GameList list, ListEntry entry) => ProgressOf(list, entry)?.Done == true;
+    public bool IsFinished(GameList list, ListEntry entry) => ProgressOf(list, entry)?.Place == GoalPlace.Finished;
 
     public IEnumerable<(GameList List, ListEntry Entry)> Unfinished() =>
         Lists.SelectMany(l => l.Entries.Where(e => !IsFinished(l, e)).Select(e => (l, e)));
 
     // ---- what's being worked on ----
 
-    /// <summary>Unfinished goals are worked on unless they were put in Later.</summary>
+    /// <summary>Goals are worked on unless they were put in Later or finished.</summary>
     public GoalPlace PlaceOf(GameList list, ListEntry entry) =>
-        IsFinished(list, entry) ? GoalPlace.Finished : ProgressOf(list, entry)?.Working == false ? GoalPlace.Later : GoalPlace.Working;
+        ProgressOf(list, entry)?.Place ?? GoalPlace.Working;
 
     /// <summary>What counts now: every unfinished goal, less the ones for later.</summary>
     public IEnumerable<(GameList List, ListEntry Entry)> Active() => Unfinished().Where(u => PlaceOf(u.List, u.Entry) != GoalPlace.Later);

@@ -110,15 +110,28 @@ public static class ListFiles
         {
             var (list, title) = (Text(item, "list"), Text(item, "title"));
             if (string.IsNullOrWhiteSpace(list) || string.IsNullOrWhiteSpace(title)) { problems.Add($"{label} needs a list and a title."); continue; }
-            entries.Add(new EntryProgress(list, title, Flag(item, "done"), Date(item, title, problems))
+            var placeText = Text(item, "place")?.Trim();
+            var place = placeText?.ToLowerInvariant() switch
             {
-                Working = string.IsNullOrWhiteSpace(Text(item, "working")) ? null : Flag(item, "working"),
+                null or "" => GoalPlace.Working,
+                "later" => GoalPlace.Later,
+                "finished" => GoalPlace.Finished,
+                _ => Unknown(problems, $"\"{title}\": place can be later or finished, not \"{placeText}\"."),
+            };
+            entries.Add(new EntryProgress(list, title, place, Date(item, title, problems))
+            {
                 Spent = Items(item, "spent", $"\"{title}\", spent", problems).Select(s => (Name: s.Node.Kind == YamlNodeKind.Scalar ? s.Node.Value : Text(s.Node, "name"), s.Node))
                     .Where(s => !string.IsNullOrWhiteSpace(s.Name)).Select(s => new SpentNeed(s.Name!.Trim(), Amount(s.Node, s.Name, problems) ?? 1)).ToList(),
             });
         }
         var name2 = Text(root, "name");
         return new Progress(string.IsNullOrWhiteSpace(name2) ? fallback : name2.Trim(), have, entries, problems, readable) { Held = held, Dates = dates };
+    }
+
+    private static GoalPlace Unknown(List<string> problems, string problem)
+    {
+        problems.Add(problem);
+        return GoalPlace.Working;
     }
 
     // ---- reading nodes ----

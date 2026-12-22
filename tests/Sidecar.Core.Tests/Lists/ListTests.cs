@@ -87,6 +87,17 @@ public sealed class ListTests : IDisposable
     }
 
     [Fact]
+    public void A_goal_has_one_place_and_an_unknown_one_is_reported()
+    {
+        Write("lists/builds.yaml", Builds);
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: builds\n    title: Long\n    place: Later\n  - list: builds\n    title: Boss\n    place: someday\n");
+        Assert.Equal([GoalPlace.Later, GoalPlace.Working], List().Entries.Select(e => Track().PlaceOf(List(), e)));
+        Assert.Contains("someday", Assert.Single(Track().State.Problems));
+        Editor().Start([(List(), "Long")]);
+        Assert.DoesNotContain("Long", Read("playthroughs/main/progress.yaml"));
+    }
+
+    [Fact]
     public void Finishing_spends_only_what_is_used_up_and_undo_gives_it_back()
     {
         Write("lists/builds.yaml", Builds);
@@ -109,7 +120,7 @@ public sealed class ListTests : IDisposable
     public void Leftover_progress_can_be_given_to_an_entry_or_a_need()
     {
         Write("lists/builds.yaml", Builds);
-        Write("playthroughs/main/progress.yaml", "have:\n  - name: Aloy\n    amount: 4\nentries:\n  - list: builds\n    title: Lnog\n    working: false\n");
+        Write("playthroughs/main/progress.yaml", "have:\n  - name: Aloy\n    amount: 4\nentries:\n  - list: builds\n    title: Lnog\n    place: later\n");
         var leftover = Assert.Single(Track().Leftovers(List()));
         Assert.Equal(["Aloy"], Track().UnneededHave().Select(n => n.Name));
         Editor().Reattach(List(), leftover, "Long");
@@ -190,9 +201,9 @@ public sealed class ListTests : IDisposable
     public void Changing_progress_keeps_what_the_user_wrote_beside_it()
     {
         Write("lists/builds.yaml", Builds);
-        Write("playthroughs/main/progress.yaml", "entries:\n  # started in spring\n  - list: builds   # mine\n    title: Long\n    working: false\n");
+        Write("playthroughs/main/progress.yaml", "entries:\n  # started in spring\n  - list: builds   # mine\n    title: Long\n    place: later\n");
         On(5).SetState(List(), "Long", true);
-        Assert.Equal("entries:\n  # started in spring\n  - list: builds   # mine\n    title: Long\n    working: false\n    done: true\n    date: 2026-12-05\n", Read("playthroughs/main/progress.yaml"));
+        Assert.Equal("entries:\n  # started in spring\n  - list: builds   # mine\n    title: Long\n    place: finished\n    date: 2026-12-05\n", Read("playthroughs/main/progress.yaml"));
     }
 
     [Fact]
@@ -218,7 +229,7 @@ public sealed class ListTests : IDisposable
     public void Progress_for_a_deleted_list_can_be_found()
     {
         Write("lists/builds.yaml", Builds);
-        Write("playthroughs/main/progress.yaml", "entries:\n  - list: gone\n    title: Old\n    working: false\n");
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: gone\n    title: Old\n    place: later\n");
         var orphan = Assert.Single(Track().Orphans());
         Editor().Reattach(List(), orphan, "Long");
         Assert.Empty(Track().Orphans());
@@ -443,7 +454,7 @@ public sealed class ListTests : IDisposable
     public void Files_without_dates_and_broken_dates_still_count()
     {
         Write("lists/builds.yaml", Builds);
-        Write("playthroughs/main/progress.yaml", "have:\n  - Steady Aim\n  - name: Rank\n    amount: 8\n    date: soon\nentries:\n  - list: builds\n    title: Boss\n    done: true\n");
+        Write("playthroughs/main/progress.yaml", "have:\n  - Steady Aim\n  - name: Rank\n    amount: 8\n    date: soon\nentries:\n  - list: builds\n    title: Boss\n    place: finished\n");
         Assert.Equal((1, 8, null), (Track().Have("Steady Aim"), Track().Have("Rank"), Had("Rank")));
         Assert.Single(Track().State.Problems);
         On(5).SetHave("Rank", 9);
