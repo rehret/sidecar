@@ -18,7 +18,6 @@ public sealed class ListsViewModelTests : IDisposable
 
     private const string Builds = """
         name: Builds
-        stages: [Want, Farming, Done]
         entries:
           - title: Long
             links:
@@ -201,6 +200,18 @@ public sealed class ListsViewModelTests : IDisposable
     }
 
     [Fact]
+    public void A_leftover_can_go_to_a_goal_that_is_only_worked_on()
+    {
+        Write("one", "playthroughs/main/progress.yaml", "entries:\n  - list: builds\n    title: Bos\n    place: finished\n");
+        Open();
+        new ListEditor(Game, "main").PutInLater(Lists.Track.Lists[0], "Long");
+        new ListEditor(Game, "main").Start([(Lists.Track.Lists[0], "Long")]);   // leaves place: working
+        Lists.Reload();
+        Lists.ShowList("builds");
+        Assert.Equal(["Long", "Boss"], Assert.Single(Lists.OpenList!.Leftovers).Candidates());
+    }
+
+    [Fact]
     public void A_list_made_separate_stays_marked_as_open()
     {
         Open();
@@ -246,7 +257,7 @@ public sealed class ListsViewModelTests : IDisposable
         Open();
         Lists.ShowList("builds");
         var screen = Lists.OpenList!;
-        screen.ReorderEntriesCommand.Execute(new Reorder(screen.Entries[0], 0, 1));
+        screen.ReorderWorkingCommand.Execute(new Reorder(screen.Working[0], 0, 1));
         Assert.Equal(["Boss", "Long"], screen.Entries.Select(e => e.Title));
         var boss = screen.Entries[0];
         boss.ReorderNeedsCommand.Execute(new Reorder(boss.Needs[1], 1, 0));
@@ -461,13 +472,6 @@ public sealed class ListsViewModelTests : IDisposable
         await boss.Needs[0].EditCommand.ExecuteAsync(null);
         Assert.Equal(["Quick", "Steady"], screen.Entries.Take(2).Select(e => e.Needs[0].Name));
 
-        boss.SetStage("Farming");
-        dialogs.Answers.Enqueue("Want\nCollecting\nDone");
-        await screen.EditStagesCommand.ExecuteAsync(null);
-        Assert.Equal("Collecting", boss.Stage);
-        dialogs.Answers.Enqueue("");
-        await screen.EditStagesCommand.ExecuteAsync(null);
-        Assert.False(boss.HasStages);
         dialogs.Answers.Enqueue("Final boss");
         await boss.EditCommand.ExecuteAsync(null);
         Assert.True(screen.Entries[0].IsOpen);
@@ -495,7 +499,7 @@ public sealed class ListsViewModelTests : IDisposable
         Lists.ShowList("builds");
         Lists.OpenList!.MakeOwnCommand.Execute(null);
         Assert.False(Lists.OpenList.List.Shared);
-        Lists.OpenList.Entries[0].SetStage("Done");
+        Lists.OpenList.Entries[0].ToggleDoneCommand.Execute(null);
         Assert.Equal("second-run", Lists.Chosen["one"]);
         main.SelectedGame = main.Games[1];
         main.SelectedGame = main.Games[0];

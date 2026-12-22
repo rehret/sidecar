@@ -69,20 +69,20 @@ public sealed class GoalTests : IDisposable
     [Fact]
     public void A_goal_moves_to_another_list_as_written_with_where_it_stands()
     {
-        Write("lists/a.yaml", "name: A\nstages: [Plan, Build, Use]\nentries:\n  # why\n  - title: Bow\n    needs:\n      - name: Grip\n        part: true\n  - title: Other\n");
+        Write("lists/a.yaml", "name: A\nentries:\n  # why\n  - title: Bow\n    needs:\n      - name: Grip\n        part: true\n  - title: Other\n");
         Write("lists/b.yaml", "name: B\nentries:\n  - title: There\n");
         GameList A() => ListFiles.Lists(dir.Path, "main").Single(l => l.File == "a");
         GameList B() => ListFiles.Lists(dir.Path, "main").Single(l => l.File == "b");
-        Editor().Start([(A(), "Bow")]);
+        Editor().PutInLater(A(), "Bow");
         Editor().SetHave(new NeedRef("Grip", "a", "Bow"), 1);
         Editor().MoveEntryTo(A(), "Bow", B());
         Assert.Equal("name: B\nentries:\n  - title: There\n  # why\n  - title: Bow\n    needs:\n      - name: Grip\n        part: true\n", Read("lists/b.yaml"));
         var track = Track();
         Assert.Equal(1, track.Have(new NeedRef("Grip", "b", "Bow")));
         Assert.Equal(0, track.Have(new NeedRef("Grip", "a", "Bow")));
-        Assert.False(track.HasSections(B()));                                  // or "There" would be in Later
-        Assert.Equal(GoalPlace.Later, track.PlaceOf(A(), A().Entries[0]));     // and "Other" stays there
-        // Finished stays finished, whatever the stages.
+        Assert.Equal(GoalPlace.Later, track.PlaceOf(B(), B().Entries[1]));     // its place goes along
+        Assert.Equal(GoalPlace.Working, track.PlaceOf(B(), B().Entries[0]));
+        // Finished stays finished.
         Editor().Finish(B(), "Bow");
         Editor().MoveEntryTo(B(), "Bow", A());
         Assert.True(Track().IsFinished(A(), A().Entries[1]));
@@ -139,7 +139,7 @@ public sealed class GoalTests : IDisposable
         Assert.Equal((0, 1, 1), (Track().Have(Part("Hauler")), Track().Have("Steel"), Track().Have("Paint")));
         var track = Track();
         Assert.True(track.IsMet(track.Lists[0], Entry(track, "Hauler"), track.Required(Entry(track, "Hauler"))[0]));
-        Editor().SetState(List, "Hauler", null, false);
+        Editor().SetState(List, "Hauler", false);
         Assert.Equal(0, Track().Have(Part("Hauler")));
         Editor().Finish(List, "Hauler");
         Editor().Undo(finished with { Spent = [(Part("Hauler"), 1, Day1)] });
@@ -160,7 +160,7 @@ public sealed class GoalTests : IDisposable
         Assert.Empty(Track().NiceToHave());
         Assert.Equal(0, Track().Have("Paint"));
         Assert.Contains("spent:", Read("playthroughs/main/progress.yaml"));
-        Editor().SetState(List, "Hauler", null, false);
+        Editor().SetState(List, "Hauler", false);
         Assert.DoesNotContain("spent:", Read("playthroughs/main/progress.yaml"));
         Assert.Equal("Paint 0/1", Show(Track().NiceToHave()));
     }
@@ -227,61 +227,48 @@ public sealed class GoalTests : IDisposable
     }
 
     [Fact]
-    public void Sections_begin_with_the_first_start_and_only_working_ones_count()
+    public void Every_goal_is_worked_on_until_it_is_put_in_later()
     {
-        Write("lists/ships.yaml", Ships.Replace("name: Ships\n", "name: Ships\nstages: [Want, Build, Own]\n").Replace("name: Ships\r\n", "name: Ships\nstages: [Want, Build, Own]\n"));
-        Editor().SetState(List, "Hauler", "Build", false);
-        Assert.Equal("Open Open Open", Places());
-        Assert.DoesNotContain("working", Read("playthroughs/main/progress.yaml"));
-        var before = Read("playthroughs/main/progress.yaml");
-        var started = Editor().Start([(List, "Scout")]);
-        Assert.Equal((1, 1), (started.Along, started.Later));
+        Assert.Equal("Working Working Working", Places());
+        Assert.False(File.Exists(Path.Combine(dir.Path, "playthroughs", "main", "progress.yaml")) && Read("playthroughs/main/progress.yaml").Contains("working"));
+        Editor().PutInLater(List, "Fleet");
         Assert.Equal("Working Working Later", Places());
         Assert.Equal("Scout: Blueprint 0/1, Pilot 0/1, Hauler: Blueprint 0/1, Steel 0/3", Show(Track().Needs()));
+        var before = Read("playthroughs/main/progress.yaml");
+        var started = Editor().Start([(List, "Fleet")]);
+        Assert.Equal("Working Working Working", Places());
+        Assert.Contains("title: Fleet\n    place: working\n", Read("playthroughs/main/progress.yaml"));   // always written out
         GameFiles.Undo(dir.Path, started.Changes);
         Assert.Equal(before, Read("playthroughs/main/progress.yaml"));
-
-        Editor().Start([(List, "Scout")]);
-        Editor().SetState(List, "Fleet", "Build", false);          // a stage doesn't start it
-        Assert.Equal("Working Working Later", Places());
-        Editor().PutInLater(List, "Scout");
-        Editor().PutInLater(List, "Hauler");
-        Assert.Equal("Later Later Later", Places());               // still sections
-        Assert.Empty(Track().Needs());
-        Editor().ShowEverything(List);
-        Assert.Equal("Open Open Open", Places());
-        var track = Track();
-        Assert.Equal(1, track.StageOf(track.Lists[0], Entry(track, "Hauler")));   // its stage is still there
     }
 
     [Fact]
-    public void A_finished_goal_that_is_unticked_goes_back_to_where_it_was()
+    public void A_finished_goal_that_is_unticked_is_worked_on()
     {
-        Editor().Start([(List, "Scout")]);
+        Editor().PutInLater(List, "Hauler");
+        Editor().PutInLater(List, "Fleet");
         Editor().Finish(List, "Scout");
         Editor().Finish(List, "Hauler");
         Assert.Equal("Finished Finished Later", Places());
-        Editor().SetState(List, "Scout", null, false);
-        Editor().SetState(List, "Hauler", null, false);
-        Assert.Equal("Working Later Later", Places());
+        Editor().SetState(List, "Scout", false);
+        Editor().SetState(List, "Hauler", false);
+        Assert.Equal("Working Working Later", Places());   // even one that was in Later before
     }
 
     [Fact]
     public void A_goal_for_later_is_left_out_of_a_total_unless_the_bigger_one_is_too()
     {
-        Editor().Start([(List, "Fleet"), (List, "Scout")]);
+        Editor().PutInLater(List, "Hauler");
         Assert.Equal("Steel 0/2, Pilot 0/1, Scout: Blueprint 0/1", Show(Track(), "Fleet"));
         Editor().PutInLater(List, "Fleet");
         Assert.Equal("Steel 0/5, Pilot 0/1, Scout: Blueprint 0/1, Hauler: Blueprint 0/1", Show(Track(), "Fleet"));
     }
 
     [Fact]
-    public void Deleting_the_only_started_goal_leaves_the_rest_for_later()
+    public void Deleting_a_goal_takes_it_out_of_what_includes_it_and_drops_its_parts()
     {
-        Editor().Start([(List, "Scout")]);
         Editor().SetHave(Part("Scout"), 1);
         Editor().RemoveEntry(List, "Scout");
-        Assert.Equal("Later Later", Places());
         Assert.Equal(["Hauler"], List.Entries[1].Includes);
         Assert.Empty(Track().UnneededHave());
     }
@@ -390,11 +377,11 @@ public sealed class GoalTests : IDisposable
     [Fact]
     public void Files_from_before_this_stay_as_they_are_until_something_changes()
     {
-        const string progress = "# mine\nhave:\n  - Steel\nentries:\n  - list: ships\n    title: Scout\n    done: true   # yay\n";
+        const string progress = "# mine\nhave:\n  - Steel\nentries:\n  - list: ships\n    title: Scout\n    place: finished   # yay\n";
         Write("playthroughs/main/progress.yaml", progress);
         Editor().SetHave("Pilot", 1);
         Assert.StartsWith(progress.Replace("  - Steel\n", "  - Steel\n  - name: Pilot\n    date: 2026-12-01\n"), Read("playthroughs/main/progress.yaml"));
-        Assert.Equal("Finished Open Open", Places());
+        Assert.Equal("Finished Working Working", Places());
     }
 
     [Fact]

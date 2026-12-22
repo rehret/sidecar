@@ -464,6 +464,9 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         return Attempt(change) is not { } failed || Told(failed);
     }
 
+    /// <summary>Several edits that stand or fall together.</summary>
+    public bool DoWhole(Action<ListEditor> change) => Do(e => GameFiles.Change(game!.FolderPath, () => change(e)));
+
     private bool Told(string failed)
     {
         report(failed);
@@ -500,23 +503,15 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public void Start(GameList list, string title)
     {
         Started? started = null;
-        DoWithCards(c => (started = c.Start(list.File, title)).Changes, () => Told(title, started!));
+        DoWithCards(c => (started = c.Start(list.File, title)).Changes, () => WorkingOn(title));
     }
 
-    /// <summary>What starting a goal did. The first time in a list, that's more than it seems.</summary>
-    public static string Told(string title, Started started) => $"Working on {title}" + (started.Along > 0 ? $", and on {started.Along} more you'd begun" : "")
-        + (started.Later == 0 ? "" : started.Later == 1 ? ". The other one is in Later" : $". The other {started.Later} are in Later");
+    public static string WorkingOn(string title) => $"Working on {title}";
 
     public void PutInLater(GameList list, string title)
     {
         IReadOnlyList<FileChange> done = [];
         if (Do(e => done = GameFiles.Change(game!.FolderPath, () => e.PutInLater(list, title)))) SayWithUndo($"{title} is for later now", done);
-    }
-
-    public void ShowEverything(GameList list)
-    {
-        IReadOnlyList<FileChange> done = [];
-        if (Do(e => done = GameFiles.Change(game!.FolderPath, () => e.ShowEverything(list)))) SayWithUndo($"Everything in {list.Name} is open again", done);
     }
 
     // ---- one including another ----
@@ -610,7 +605,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         Finished? finished = null;
         if (!Do(e => finished = e.Finish(list, title)) || finished is null) return;
         var used = finished.Spent.Count == 0 ? "" : $". Used {string.Join(", ", finished.Spent.Select(s => $"{s.Amount} {s.Need.Label}"))}";
-        Say($"{finished.Title}: {finished.List.Stages.LastOrDefault() ?? "Done"}{used}", e => e.Undo(finished));
+        Say($"{finished.Title}: Done{used}", e => e.Undo(finished));
     }
 
     public bool Group(GameList list, IReadOnlyList<string> titles, string goal)
@@ -619,20 +614,6 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         if (!Do(e => grouped = e.Group(list, titles, goal)) || grouped is null) return false;
         Say($"{grouped.Goal} now needs {(titles.Count == 1 ? titles[0] : $"{titles.Count} more things")}", e => e.Undo(grouped));
         return true;
-    }
-
-    public void SetStage(GameList list, string title, string stage)
-    {
-        if (list.Stages.Count > 0 && Names.Same(stage, list.Stages[^1])) Finish(list, title);
-        else Do(e => e.SetState(list, title, stage, false));
-    }
-
-    /// <summary>The stage worth showing: none while it's still the first, and one the list no longer has by its own name.</summary>
-    public string? StageLabel(GameList list, ListEntry entry)
-    {
-        if (list.Stages.Count == 0) return null;
-        var at = Track.StageOf(list, entry);
-        return at == 0 ? null : at > 0 ? list.Stages[at] : $"{Track.ProgressOf(list, entry)?.Stage} (not a stage anymore)";
     }
 
     public IReadOnlyList<string> NeedNames() => NamesIn(Everywhere);

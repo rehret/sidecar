@@ -5,7 +5,6 @@ public sealed class Tracker
 {
     private readonly Dictionary<EntryId, EntryProgress> progress = [];
     private readonly HashSet<string> usedUp = [];
-    private readonly HashSet<string> sectioned = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, IReadOnlyList<string>> cards;
     private readonly Dictionary<string, (GameList List, ListEntry Entry)> goalOf = new(StringComparer.OrdinalIgnoreCase);
 
@@ -15,11 +14,7 @@ public sealed class Tracker
         Lists = lists;
         State = state;
         this.cards = new(cards ?? new Dictionary<string, IReadOnlyList<string>>(), StringComparer.OrdinalIgnoreCase);
-        foreach (var p in state.Entries)
-        {
-            progress[new EntryId(p.List, p.Title)] = p;
-            if (p.Working is not null) sectioned.Add(p.List);
-        }
+        foreach (var p in state.Entries) progress[new EntryId(p.List, p.Title)] = p;
         foreach (var list in lists)
             foreach (var entry in list.Entries)
             {
@@ -53,29 +48,16 @@ public sealed class Tracker
 
     public EntryProgress? ProgressOf(GameList list, ListEntry entry) => progress.GetValueOrDefault(new EntryId(list.File, entry.Title));
 
-    /// <summary>The entry's place in its list's stages; -1 when its stage isn't one of them anymore. The first when nothing is recorded.</summary>
-    public int StageOf(GameList list, ListEntry entry)
-    {
-        if (ProgressOf(list, entry) is not { } p) return 0;
-        if (p.Stage is null) return p.Done ? list.Stages.Count - 1 : 0;
-        return list.Stages.ToList().FindIndex(s => Names.Same(s, p.Stage));
-    }
-
-    /// <summary>In the last stage, or ticked in a list without stages.</summary>
-    public bool IsFinished(GameList list, ListEntry entry) =>
-        ProgressOf(list, entry) is { } p && (list.Stages.Count == 0 ? p.Done : StageOf(list, entry) == list.Stages.Count - 1);
+    public bool IsFinished(GameList list, ListEntry entry) => ProgressOf(list, entry)?.Place == GoalPlace.Finished;
 
     public IEnumerable<(GameList List, ListEntry Entry)> Unfinished() =>
         Lists.SelectMany(l => l.Entries.Where(e => !IsFinished(l, e)).Select(e => (l, e)));
 
     // ---- what's being worked on ----
 
-    /// <summary>Whether one of the list's goals was ever started. Until then everything in it is open.</summary>
-    public bool HasSections(GameList list) => sectioned.Contains(list.File);
-
+    /// <summary>Goals are worked on unless they were put in Later or finished.</summary>
     public GoalPlace PlaceOf(GameList list, ListEntry entry) =>
-        IsFinished(list, entry) ? GoalPlace.Finished : !HasSections(list) ? GoalPlace.Open
-        : ProgressOf(list, entry)?.Working == true ? GoalPlace.Working : GoalPlace.Later;
+        ProgressOf(list, entry)?.Place ?? GoalPlace.Working;
 
     /// <summary>What counts now: every unfinished goal, less the ones for later.</summary>
     public IEnumerable<(GameList List, ListEntry Entry)> Active() => Unfinished().Where(u => PlaceOf(u.List, u.Entry) != GoalPlace.Later);
@@ -248,12 +230,12 @@ public sealed class Tracker
         return State.Held.Where(n => !needed.Contains(n)).ToList();
     }
 
-    /// <summary>Progress for lists that aren't there anymore.</summary>
+    /// <summary>Progress for lists that aren't there anymore. A plain record says nothing worth keeping.</summary>
     public IReadOnlyList<EntryProgress> Orphans() =>
-        State.Entries.Where(p => !Lists.Any(l => string.Equals(l.File, p.List, StringComparison.OrdinalIgnoreCase))).ToList();
+        State.Entries.Where(p => !p.IsPlain && !Lists.Any(l => string.Equals(l.File, p.List, StringComparison.OrdinalIgnoreCase))).ToList();
 
     /// <summary>Progress recorded for a list's entries that aren't in it anymore, perhaps renamed outside Sidecar.</summary>
     public IReadOnlyList<EntryProgress> Leftovers(GameList list) => !list.Readable ? [] :
-        State.Entries.Where(p => string.Equals(p.List, list.File, StringComparison.OrdinalIgnoreCase)
+        State.Entries.Where(p => !p.IsPlain && string.Equals(p.List, list.File, StringComparison.OrdinalIgnoreCase)
             && !list.Entries.Any(e => Names.Same(e.Title, p.Title))).ToList();
 }

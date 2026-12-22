@@ -9,11 +9,6 @@ public partial class ListScreen : UserControl
 {
     public ListScreen() => InitializeComponent();
 
-    private void OnStage(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Control { DataContext: EntryRowViewModel row } button) Menus.Show(button, row.Stages.Select(s => Menus.Item(s, () => row.SetStage(s))));
-    }
-
     private void OnBelongsTo(object? sender, RoutedEventArgs e)
     {
         if (sender is not Control { DataContext: LeftoverViewModel row } button) return;

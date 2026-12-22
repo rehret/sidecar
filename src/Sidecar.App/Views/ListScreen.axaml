@@ -10,7 +10,7 @@
       <Border Classes="card" Padding="8,6" Margin="0,0,0,6">
         <StackPanel>
           <DockPanel Background="Transparent" c:RowMenu.Opens="True">
-            <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsFinished, Mode=OneWay}" Command="{Binding ToggleDoneCommand}" IsVisible="{Binding !HasStages}"
+            <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsFinished, Mode=OneWay}" Command="{Binding ToggleDoneCommand}"
                       MinWidth="0" MinHeight="0" Padding="0" Margin="6,0,4,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding Title}" />
             <Button DockPanel.Dock="Right" Classes="quiet" ToolTip.Tip="Change this entry" AutomationProperties.Name="Entry actions">
               <Path Classes="icon dots" Data="{StaticResource IconMore}" />
@@ -46,14 +46,9 @@
             <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding OpenCardCommand}" IsVisible="{Binding HasCard}" ToolTip.Tip="Open its card" AutomationProperties.Name="Open its card">
               <Path Classes="icon" Data="{StaticResource IconBook}" />
             </Button>
-            <Button DockPanel.Dock="Right" Padding="10,4" Margin="6,0,0,0" Content="Start" Command="{Binding StartCommand}" IsVisible="{Binding IsLater}" />
+            <Button DockPanel.Dock="Right" Padding="10,4" Margin="6,0,0,0" Content="Start" Command="{Binding StartCommand}" IsVisible="{Binding IsLater}" ToolTip.Tip="Work on it now" />
+            <Button DockPanel.Dock="Right" Classes="quiet" Padding="10,4" Margin="6,0,0,0" Content="Later" Command="{Binding PutInLaterCommand}" IsVisible="{Binding IsWorking}" ToolTip.Tip="Put it away for now" />
             <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding CountText}" VerticalAlignment="Center" Margin="8,0" />
-            <Button DockPanel.Dock="Right" Padding="10,4" MaxWidth="220" Click="OnStage" IsVisible="{Binding HasStages}" ToolTip.Tip="Change the stage" AutomationProperties.Name="Stage">
-              <StackPanel Orientation="Horizontal" Spacing="4">
-                <TextBlock Text="{Binding Stage}" TextTrimming="CharacterEllipsis" MaxWidth="170" />
-                <Path Classes="icon" Data="{StaticResource IconChevron}" />
-              </StackPanel>
-            </Button>
             <Button Classes="quiet row" Padding="6,4" Command="{Binding ToggleOpenCommand}" AutomationProperties.Name="{Binding Title}">
               <DockPanel>
                 <Path DockPanel.Dock="Left" Classes="icon turn" Classes.open="{Binding IsOpen}" Data="{StaticResource IconForward}" Margin="0,0,8,0" />
@@ -101,8 +96,8 @@
       <TextBlock Classes="hint" Text="{Binding UsedBy}" IsVisible="{Binding UsedBy, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
       <DockPanel IsVisible="{Binding Readable}">
-        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Add and start" Command="{Binding AddAndStartCommand}" IsVisible="{Binding HasSections}" />
-        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="{Binding AddText}" Command="{Binding AddEntryCommand}" AutomationProperties.Name="Add entry" />
+        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Add for later" Command="{Binding AddForLaterCommand}" />
+        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Add" Command="{Binding AddEntryCommand}" AutomationProperties.Name="Add entry" />
         <TextBox Text="{Binding NewTitle}" PlaceholderText="Add a goal or a task, such as Unlock the last area" AutomationProperties.Name="New entry">
           <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding AddEntryCommand}" /></TextBox.KeyBindings>
         </TextBox>
@@ -118,8 +113,7 @@
         </StackPanel>
         <TextBlock Classes="hint" Margin="2,0" VerticalAlignment="Center" Text="Drag an entry to move it. Right-click one, or use its dots, for more." />
       </DockPanel>
-      <ItemsControl ItemsSource="{Binding Entries}" ItemTemplate="{StaticResource Entry}" IsVisible="{Binding HasNoSections}" c:DragToReorder.Command="{Binding ReorderEntriesCommand}" />
-      <StackPanel IsVisible="{Binding HasSections}">
+      <StackPanel IsVisible="{Binding !IsEmpty}">
         <TextBlock Classes="heading" Text="{Binding WorkingHeading}" Margin="2,8,0,8" />
         <ItemsControl ItemsSource="{Binding Working}" ItemTemplate="{StaticResource Entry}" c:DragToReorder.Command="{Binding ReorderWorkingCommand}" />
         <TextBlock Classes="hint" Text="Nothing right now. Start something from Later." Margin="2,0" IsVisible="{Binding NothingWorking}" />

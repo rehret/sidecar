@@ -48,14 +48,24 @@ public sealed class GoalSafetyTests : IDisposable
     }
 
     [Fact]
-    public void Grouping_the_only_started_goal_keeps_the_rest_in_Later()
+    public void A_goal_made_of_entries_in_later_is_in_later_too()
     {
         Write("lists/a.yaml", "entries:\n  - title: One\n  - title: Two\n  - title: Three\n");
-        Cards.Start("a", "One");
+        Editor.PutInLater(List, "One");
+        Editor.PutInLater(List, "Two");
+        Editor.Group(List, ["One", "Two"], "Goal");
+        Assert.Equal("Goal:Later Three:Working", Places);
+        Editor.Group(List, ["Three"], "Goal");   // one that's worked on brings it back
+        Assert.Equal("Goal:Working", Places);
+    }
+
+    [Fact]
+    public void Grouping_entries_in_later_under_a_goal_finished_before_keeps_it_finished()
+    {
+        Write("lists/a.yaml", "entries:\n  - title: One\n  - title: Two\n");
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: a\n    title: Goal\n    place: finished\n  - list: a\n    title: One\n    place: later\n");
         Editor.Group(List, ["One"], "Goal");
-        Assert.Equal("Goal:Working Two:Later Three:Later", Places);
-        Editor.Group(List, ["Two"], "Other");
-        Assert.Equal("Goal:Working Other:Later Three:Later", Places);
+        Assert.Equal("Goal:Finished Two:Working", Places);
     }
 
     [Fact]
@@ -68,10 +78,10 @@ public sealed class GoalSafetyTests : IDisposable
         Assert.Equal((false, false), Of("Pair"));
         Assert.Equal((false, true), Of("Plain"));
         Assert.Equal("Small", Track.WaitsFor(List.Entries[0]).Single().Entry!.Title);
-        Editor.SetState(List, "Small", null, true);
+        Editor.SetState(List, "Small", true);
         Assert.Equal((true, true), Of("Big"));
         Assert.Equal((true, true), Of("Pair"));
-        Editor.SetState(List, "Small", null, false);
+        Editor.SetState(List, "Small", false);
         Cards.Start("a", "Big");
         Editor.PutInLater(List, "Small");
         Assert.Equal((true, true), Of("Big"));   // put off on purpose
@@ -116,16 +126,6 @@ public sealed class GoalSafetyTests : IDisposable
     }
 
     [Fact]
-    public void Forgetting_a_leftover_keeps_the_sections()
-    {
-        Write("lists/a.yaml", "entries:\n  - title: One\n  - title: Two\n");
-        Write("playthroughs/main/progress.yaml", "entries:\n  - list: a\n    title: Gone\n    working: true\n");
-        Editor.Forget(ListFiles.LoadProgress(Game, "main").Entries.Single());
-        Assert.Equal("One:Later Two:Later", Places);
-        Assert.DoesNotContain("Gone", Read("playthroughs/main/progress.yaml"));
-    }
-
-    [Fact]
     public void A_moved_need_is_written_as_it_was()
     {
         Write("lists/a.yaml", "entries:\n  - title: One\n    needs:\n      # from the vendor\n      - name: Aim\n        source: Fortuna   # rotation C\n        about: |\n          two\n            lines\n      - Key\n  - title: Two\n  - title: Three\n    needs:\n    - Rank\n");
@@ -140,7 +140,7 @@ public sealed class GoalSafetyTests : IDisposable
     public void A_change_to_a_need_happens_whole_or_not_at_all()
     {
         Write("lists/a.yaml", "entries:\n  - title: One\n    needs:\n      - Aim\n      - name: Own\n        part: true\n  - title: Two\n");
-        Write("playthroughs/main/progress.yaml", "have:\n  - Aim\n  - name: Own\n    list: a\n    goal: One\nentries:\n  - list: a\n    title: One\n    working: true\n");
+        Write("playthroughs/main/progress.yaml", "have:\n  - Aim\n  - name: Own\n    list: a\n    goal: One\nentries:\n  - list: a\n    title: One\n    place: working\n");
         var before = Read("lists/a.yaml");
         using (new FileStream(PathOf("playthroughs/main/progress.yaml"), FileMode.Open, FileAccess.Read, FileShare.Read))   // another program has it open
             foreach (var change in new Action[]

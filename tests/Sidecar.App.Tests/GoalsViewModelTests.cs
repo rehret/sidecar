@@ -87,48 +87,46 @@ public sealed partial class GoalsViewModelTests : IDisposable
     private string Panel => string.Join(", ", Lists.Ready.Select(r => $"[{r.Title}]").Concat(Lists.Needs.Select(n => n.Name)).Concat(Lists.Plain.Select(p => p.Title)).Concat(Lists.Nice.Select(n => $"({n.Name})")));
 
     [Fact]
-    public void Starting_a_goal_gives_the_list_sections_and_leaves_the_rest_out_of_the_panel()
+    public void Goals_in_later_stay_out_of_the_panel_until_started()
     {
         var screen = Open();
-        Assert.False(screen.HasSections);
+        Assert.Equal(("Long Boss Quest Trial", ""), (Titles(screen.Working), Titles(screen.Later)));
         Assert.Equal("Aim, Boss: Frame, Key, Quest, (Core)", Panel);
-        Row("Boss").StartCommand.Execute(null);
+        foreach (var title in new[] { "Quest", "Trial" }) Row(title).PutInLaterCommand.Execute(null);
         Assert.Equal(("Long Boss", "Quest Trial", ""), (Titles(screen.Working), Titles(screen.Later), Titles(screen.Finished)));
         Assert.Equal("Aim, Boss: Frame, (Core)", Panel);
-        Assert.Equal("Working on Boss. The other 2 are in Later", Lists.Notice);
         Assert.Equal("2 working on", Lists.Lists[0].CountText);
+        Row("Quest").StartCommand.Execute(null);
+        Assert.Equal("Working on Quest", Lists.Notice);
+        Assert.Equal("Long Boss Quest", Titles(screen.Working));
         Lists.UndoCommand.Execute(null);
-        Assert.False(screen.HasSections);
-        Assert.Equal("4 open", Lists.Lists[0].CountText);
+        Assert.Equal("Quest Trial", Titles(screen.Later));
     }
 
     [Fact]
     public void A_list_with_everything_in_later_is_not_called_done()
     {
         Open();
-        Row("Boss").StartCommand.Execute(null);
-        foreach (var title in new[] { "Long", "Boss" }) Row(title).PutInLaterCommand.Execute(null);
+        foreach (var title in new[] { "Long", "Boss", "Quest", "Trial" }) Row(title).PutInLaterCommand.Execute(null);
         Assert.Equal("0 working on", Lists.Lists[0].CountText);
     }
 
     [Fact]
-    public void A_new_goal_goes_to_later_unless_it_is_started_too()
+    public void A_new_goal_is_worked_on_unless_it_is_added_for_later()
     {
         var screen = Open();
-        Row("Quest").StartCommand.Execute(null);
-        screen.NewTitle = "Someday";
-        screen.AddEntryCommand.Execute(null);
         screen.NewTitle = "Now";
-        screen.AddAndStartCommand.Execute(null);
-        Assert.Equal(("Quest Now", "Long Boss Trial Someday"), (Titles(screen.Working), Titles(screen.Later)));
+        screen.AddEntryCommand.Execute(null);
+        screen.NewTitle = "Someday";
+        screen.AddForLaterCommand.Execute(null);
+        Assert.Equal(("Long Boss Quest Trial Now", "Someday"), (Titles(screen.Working), Titles(screen.Later)));
     }
 
     [Fact]
     public void With_nothing_being_worked_on_the_panel_and_home_offer_goals_to_start()
     {
         Open();
-        Row("Quest").StartCommand.Execute(null);
-        Row("Quest").PutInLaterCommand.Execute(null);
+        foreach (var title in new[] { "Long", "Boss", "Quest", "Trial" }) Row(title).PutInLaterCommand.Execute(null);
         Assert.True(Lists.IsIdle);
         Assert.Equal(["Long", "Boss", "Quest", "Trial"], Lists.Startable.Select(s => s.Title));
         main.GoHome();
@@ -136,17 +134,14 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Assert.Equal("What do you want to work on?", main.Home.NoGoalsHeading);
         Lists.Startable[3].StartCommand.Execute(null);
         Assert.Equal("Trial", main.Home.Top!.Title);
-        Lists.ShowEverything(Lists.Track.Lists[0]);
-        Assert.Equal("Aim, Boss: Frame, Key, Quest, (Core)", Panel);
     }
 
     [Fact]
     public void Dragging_in_a_section_moves_past_what_the_section_leaves_out()
     {
         var screen = Open();
-        Row("Boss").StartCommand.Execute(null);
-        Row("Quest").StartCommand.Execute(null);
         Row("Long").PutInLaterCommand.Execute(null);
+        Row("Trial").PutInLaterCommand.Execute(null);
         Assert.Equal(("Boss Quest", "Long Trial"), (Titles(screen.Working), Titles(screen.Later)));
         screen.ReorderLaterCommand.Execute(new Reorder(screen.Later[1], 1, 0));
         Assert.Equal(("Boss Quest", "Trial Long"), (Titles(screen.Working), Titles(screen.Later)));
@@ -420,7 +415,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
     public async Task An_open_goal_stays_open_in_a_list_with_sections_and_what_was_left_there_does_not_count()
     {
         Write("lists/else.yaml", "name: Else\nentries:\n  - title: Other\n");
-        Write("playthroughs/main/progress.yaml", "entries:\n  - list: else\n    title: Other\n    working: true\n  - list: else\n    title: Long\n    done: true\n");
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: else\n    title: Other\n    place: working\n  - list: else\n    title: Long\n    place: finished\n");
         Open("entries:\n  - title: Long\n");
         dialogs.Answers.Enqueue("Else");
         await Row("Long").MoveToListCommand.ExecuteAsync(null);

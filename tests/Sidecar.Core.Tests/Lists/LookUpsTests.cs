@@ -8,7 +8,7 @@ public sealed class LookUpsTests
     private const string Wiki = "https://wiki.example/?search={name}&title=Special%3ASearch";
     private static ListLink Link(string url) => new(null, url);
 
-    private static GameList List(params (string Title, string? Need, string Url)[] entries) => new("a", "a.yaml", "A", true, [],
+    private static GameList List(params (string Title, string? Need, string Url)[] entries) => new("a", "a.yaml", "A", true,
         entries.Select(e => new ListEntry(e.Title, e.Need is null ? [Link(e.Url)] : [], "", e.Need is null ? [] : [new Need(e.Need, null, false, [Link(e.Url)])])).ToList(), []);
 
     [Fact]

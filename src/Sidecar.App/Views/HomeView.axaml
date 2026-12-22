@@ -131,7 +131,7 @@
                     <c:ProgressRing Thickness="5" Value="{Binding Share}" Track="{DynamicResource StrongLineBrush}" Fill="{DynamicResource AccentBrush}" />
                     <TextBlock Text="{Binding RingText}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                   </Panel>
-                  <Button DockPanel.Dock="Right" Classes="accent" Margin="14,0,0,0" Content="{Binding FinishText}" Command="{Binding FinishCommand}" IsVisible="{Binding CanFinish}" />
+                  <Button DockPanel.Dock="Right" Classes="accent" Margin="14,0,0,0" Content="Done" Command="{Binding FinishCommand}" IsVisible="{Binding CanFinish}" />
                   <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Chip}" VerticalAlignment="Center" MaxWidth="460">
                       <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel HorizontalAlignment="Right" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     </ItemsControl>

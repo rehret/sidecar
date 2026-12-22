@@ -36,7 +36,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     public bool HasFound => Found.Count > 0;
 
     public GoalPlace Place => Owner.Track.PlaceOf(screen.List, entry);
-    public bool CanStart => Place is GoalPlace.Open or GoalPlace.Later;
+    public bool CanStart => Place == GoalPlace.Later;
     public bool IsLater => Place == GoalPlace.Later;
     public bool IsWorking => Place == GoalPlace.Working;
     public bool HasCard => Owner.CardOf(entry) is not null;
@@ -51,9 +51,6 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     public ObservableCollection<LinkRowViewModel> Links { get; } = [];
     public ObservableCollection<EntryNeedViewModel> Needs { get; } = [];
 
-    public bool HasStages => screen.List.Stages.Count > 0;
-    public IReadOnlyList<string> Stages => screen.List.Stages;
-    public string Stage => Owner.StageLabel(screen.List, entry) ?? Stages.FirstOrDefault() ?? "";
     public bool IsFinished => Owner.Track.IsFinished(screen.List, entry);
 
     /// <summary>What's inside, while the entry is closed.</summary>
@@ -105,7 +102,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
 
     /// <summary>The goal's card is a web page, whose address is kept with the card.</summary>
     public bool HasCardPage => Owner.CardPage(entry) is not null;
-    public string DoneText => IsFinished ? "Not finished after all" : screen.List.Stages.LastOrDefault() ?? "Done";
+    public string DoneText => IsFinished ? "Not finished after all" : "Done";
 
     [RelayCommand] private void OpenCard() => Owner.OpenCard?.Invoke(entry.Card!);
     [RelayCommand] private void OpenCardPage() { if (Owner.CardPage(entry) is { } page) Owner.Open(page); }
@@ -119,11 +116,9 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     [RelayCommand]
     private void ToggleDone()
     {
-        if (IsFinished) Owner.Do(e => e.SetState(screen.List, Title, null, false));
+        if (IsFinished) Owner.Do(e => e.SetState(screen.List, Title, false));
         else Owner.Finish(screen.List, Title);
     }
-
-    public void SetStage(string stage) => Owner.SetStage(screen.List, Title, stage);
 
     /// <summary>Its title, and the name it's looked up by.</summary>
     [RelayCommand]

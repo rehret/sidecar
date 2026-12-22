@@ -10,11 +10,8 @@
       <Border Classes="line acts" Background="Transparent" ContextRequested="OnGoalMenu">
         <DockPanel>
           <c:MoreButton DockPanel.Dock="Right" VerticalAlignment="Center" Margin="2,0,-4,0" AutomationProperties.Name="Goal actions" />
-          <Button DockPanel.Dock="Right" Classes="quiet small" Click="OnStages" IsVisible="{Binding OffersStages}" ToolTip.Tip="Other stages" AutomationProperties.Name="Other stages">
-            <Path Classes="icon" Data="{StaticResource IconChevron}" />
-          </Button>
           <Button DockPanel.Dock="Right" Padding="8,3" MaxWidth="130" Command="{Binding FinishCommand}">
-            <TextBlock Text="{Binding FinishText}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="Done" />
           </Button>
           <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
             <Button Classes="link" Click="OnEntryTitle" Content="{Binding Title}" ToolTip.Tip="{Binding Title}" />

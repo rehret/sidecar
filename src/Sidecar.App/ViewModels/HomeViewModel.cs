@@ -248,7 +248,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     {
         var track = Lists.Track;
         var needs = track.Total(track.NodeOf(list, entry));
-        if (needs.Count == 0) return Lists.StageLabel(list, entry) ?? "Something to do";
+        if (needs.Count == 0) return "Something to do";
         var missing = needs.Select(n => (n.Need.Name, Count: n.Total, Left: n.Total - n.Have)).Where(n => n.Left > 0).ToList();
         if (missing.Count == 0) return "Has everything";
         return (needs.Count > 1 ? $"{needs.Count - missing.Count} of {needs.Count} · " : "") + "Needs " + Listed(missing.Select(n => n.Count > 1 ? $"{n.Left} {n.Name}" : n.Name).ToList());

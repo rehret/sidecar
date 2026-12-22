@@ -160,7 +160,7 @@ public sealed class CardEditorTests : IDisposable
     }
 
     [Fact]
-    public void Starting_takes_included_goals_along_but_leaves_other_lists_without_sections_alone()
+    public void Starting_takes_included_goals_out_of_later()
     {
         Write("lists/a.yaml", "entries:\n  - title: Big\n    includes: [Small, Done]\n  - title: Small\n  - title: Done\n  - title: Rest\n");
         Write("lists/b.yaml", "entries:\n  - title: Elsewhere\n  - title: Quest\n");
@@ -168,13 +168,11 @@ public sealed class CardEditorTests : IDisposable
         Cards.Connect(Card("Dock: day route"), List("b"), "Elsewhere");
         Cards.Include(new(Card("Night route")), new(Card("Dock: day route")));
         Lists.Finish(List("a"), "Done");
+        foreach (var (list, title) in new[] { ("a", "Big"), ("a", "Small"), ("a", "Rest"), ("b", "Elsewhere") }) Lists.PutInLater(List(list), title);
         Cards.Start("a", "Big");
-        Assert.Equal("Working Working Finished Later | Open Open", Places());
-        Lists.PutInLater(List("b"), "Elsewhere");
-        Cards.Start("a", "Big");
-        Assert.Equal("Working Working Finished Later | Working Later", Places());
+        Assert.Equal("Working Working Finished Later | Working Working", Places());
         Cards.Include(Goal(List("a"), "Big"), Goal(List("a"), "Rest"));   // worked on already, so this starts
-        Assert.Equal("Working Working Finished Working | Working Later", Places());
+        Assert.Equal("Working Working Finished Working | Working Working", Places());
     }
 
     private string Places()

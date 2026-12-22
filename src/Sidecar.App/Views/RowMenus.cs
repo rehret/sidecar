@@ -13,12 +13,7 @@ internal static class RowMenus
         yield return Menus.Item(entry.Card is null ? "Show it in its list" : "Show it", () => lists.OpenGoal(list, entry));
         foreach (var link in Links(lists, lists.GoalLinks(entry))) yield return link;
         yield return new Separator();
-        if (list.Stages.Count > 2)
-        {
-            var stages = Menus.Submenu("Stage");
-            foreach (var stage in list.Stages) stages.Items.Add(Menus.Item(stage, () => lists.SetStage(list, entry.Title, stage)));
-            yield return stages;
-        }
+        if (row.CanStart) yield return Menus.Item("Start", () => row.StartCommand.Execute(null));
         yield return Menus.Item(row.DoneText, () => row.ToggleDoneCommand.Execute(null));
         if (row.IsWorking) yield return Menus.Item("Put in Later", () => row.PutInLaterCommand.Execute(null));
         yield return Menus.Item("Add link...", () => row.AddLinkCommand.Execute(null));

@@ -99,7 +99,7 @@ public sealed class GoalCardTests : IDisposable
         Lists.Reload();
         Card("Ranks").DeleteCommand.Execute(null);
         Assert.Equal(("Deleted \"Ranks\"", true), (main.Notices.Text, main.Notices.OffersUndo));
-        Assert.True(Lists.Do(e => e.SetState(Lists.Track.Lists[0], "Boss", null, true)));   // says nothing
+        Assert.True(Lists.Do(e => e.SetState(Lists.Track.Lists[0], "Boss", true)));   // says nothing
         main.Notices.Undo();
         Assert.DoesNotContain("Ranks", Read("reference.yaml"));
         Card("Keys").DeleteCommand.Execute(null);
@@ -268,7 +268,7 @@ public sealed class GoalCardTests : IDisposable
         await Card("Boss").StartCommand.ExecuteAsync(null);
         Assert.Equal("Working on it · 0 of 1", Card("Boss").Detail);
         Lists.ShowList("farm");
-        var row = Lists.OpenList!.Working.Single();
+        var row = Lists.OpenList!.Working.Single(r => r.Title == "My boss");
         Assert.False(row.HasLinks);   // the link is the card already
         // It opens up in place like any other goal, and its card has a button.
         row.ToggleOpenCommand.Execute(null);

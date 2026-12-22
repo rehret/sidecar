@@ -69,11 +69,6 @@ public partial class TrackerPanel : UserControl
         if (DataContext is ListsViewModel lists && RowOf<NeedRowViewModel>(sender) is { } row) Menus.Show((Control)sender!, e, RowMenus.ForNeed(lists, row.Open));
     }
 
-    private void OnStages(object? sender, RoutedEventArgs e)
-    {
-        if (RowOf<OpenEntryViewModel>(sender) is { } row) Menus.Show((Control)sender!, row.List.Stages.Select(s => Menus.Item(s, () => row.SetStage(s))));
-    }
-
     // ---- the typed count: taken on Enter or when the box is left ----
 
     private void OnCountEntered(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() => (sender as TextBox)?.SelectAll());
