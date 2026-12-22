@@ -18,7 +18,7 @@ public sealed partial class LeftoverViewModel(ListScreenViewModel screen, string
 
     /// <summary>What it could belong to.</summary>
     public IReadOnlyList<string> Candidates() => entry is null ? Needs().Select(n => n.Label).ToList()
-        : screen.List.Entries.Where(e => Track.ProgressOf(screen.List, e) is null).Select(e => e.Title).ToList();
+        : screen.List.Entries.Where(e => Track.ProgressOf(screen.List, e) is null or { IsPlain: true }).Select(e => e.Title).ToList();
 
     public void GiveTo(string target) => screen.Owner.Do(e =>
     {

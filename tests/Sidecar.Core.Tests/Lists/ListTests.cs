@@ -204,15 +204,16 @@ public sealed class ListTests : IDisposable
     }
 
     [Fact]
-    public void A_new_entry_never_picks_up_progress_left_from_an_old_one()
+    public void A_goal_worked_on_and_nothing_more_is_never_a_leftover_and_can_take_one()
     {
         Write("lists/builds.yaml", Builds);
-        Write("playthroughs/main/progress.yaml", "have:\n  - name: Rank\n    list: builds\n    goal: Gone\nentries:\n  - list: builds\n    title: Gone\n    place: finished\n    spent:\n      - name: Alloy\n        amount: 2\nworking: []\n");
-        Assert.Equal("Sidecar doesn't read \"working\" in progress.", Assert.Single(Track().State.Problems));
-        Editor().AddEntry(List(), "Gone");
-        Assert.Equal(GoalPlace.Working, Track().PlaceOf(List(), List().Entries[2]));
-        Assert.DoesNotContain("Rank", Read("playthroughs/main/progress.yaml"));
-        Assert.DoesNotContain("finished", Read("playthroughs/main/progress.yaml"));
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: builds\n    title: Gone\n    place: finished\n  - list: old\n    title: X\n    place: working\n  - list: builds\n    title: Lost\n    place: working\n");
+        Editor().AddEntry(List(), "New");
+        Editor().Start([(List(), "Long")]);
+        Assert.Equal(["Gone"], Track().Leftovers(List()).Select(l => l.Title));
+        Assert.Empty(Track().Orphans());
+        Editor().Reattach(List(), Track().Leftovers(List())[0], "New");
+        Assert.Equal(GoalPlace.Finished, Track().PlaceOf(List(), List().Entries[2]));
     }
 
     [Fact]

@@ -11,4 +11,7 @@ public sealed record EntryProgress(string List, string Title, GoalPlace Place, D
 
     /// <summary>Nice to haves used up on it since it was finished.</summary>
     public IReadOnlyList<SpentNeed> Spent { get; init; } = [];
+
+    /// <summary>Worked on and nothing more: what a goal with no record would be too.</summary>
+    public bool IsPlain => Place == GoalPlace.Working && OddPlace is null && Spent.Count == 0;
 }

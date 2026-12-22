@@ -83,9 +83,9 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
             p.Append(["entries"], [new("title", unique), new("card", card), new("lookup", string.IsNullOrWhiteSpace(lookup) || Names.Same(lookup, unique) ? null : Names.Clean(lookup))]);
             if (link is not null) p.Append(["entries", Count(p, "entries") - 1, "links"], LinkItem(link));
         });
-        // What's left of an earlier entry with this title isn't about this one.
-        foreach (var user in UsersOf(list)) ForgetEntry(user, list.File, unique);
-        PutState(playthrough, new EntryProgress(list.File, unique, GoalPlace.Working, Today));
+        // A record left from an earlier entry with this title is taken over, as it always was.
+        if (!ListFiles.LoadProgress(game, playthrough).Entries.Any(e => Matches(e, list.File, unique)))
+            PutState(playthrough, new EntryProgress(list.File, unique, GoalPlace.Working, Today));
         return unique;
     });
 

@@ -230,12 +230,12 @@ public sealed class Tracker
         return State.Held.Where(n => !needed.Contains(n)).ToList();
     }
 
-    /// <summary>Progress for lists that aren't there anymore.</summary>
+    /// <summary>Progress for lists that aren't there anymore. A plain record says nothing worth keeping.</summary>
     public IReadOnlyList<EntryProgress> Orphans() =>
-        State.Entries.Where(p => !Lists.Any(l => string.Equals(l.File, p.List, StringComparison.OrdinalIgnoreCase))).ToList();
+        State.Entries.Where(p => !p.IsPlain && !Lists.Any(l => string.Equals(l.File, p.List, StringComparison.OrdinalIgnoreCase))).ToList();
 
     /// <summary>Progress recorded for a list's entries that aren't in it anymore, perhaps renamed outside Sidecar.</summary>
     public IReadOnlyList<EntryProgress> Leftovers(GameList list) => !list.Readable ? [] :
-        State.Entries.Where(p => string.Equals(p.List, list.File, StringComparison.OrdinalIgnoreCase)
+        State.Entries.Where(p => !p.IsPlain && string.Equals(p.List, list.File, StringComparison.OrdinalIgnoreCase)
             && !list.Entries.Any(e => Names.Same(e.Title, p.Title))).ToList();
 }

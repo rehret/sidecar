@@ -200,6 +200,18 @@ public sealed class ListsViewModelTests : IDisposable
     }
 
     [Fact]
+    public void A_leftover_can_go_to_a_goal_that_is_only_worked_on()
+    {
+        Write("one", "playthroughs/main/progress.yaml", "entries:\n  - list: builds\n    title: Bos\n    place: finished\n");
+        Open();
+        new ListEditor(Game, "main").PutInLater(Lists.Track.Lists[0], "Long");
+        new ListEditor(Game, "main").Start([(Lists.Track.Lists[0], "Long")]);   // leaves place: working
+        Lists.Reload();
+        Lists.ShowList("builds");
+        Assert.Equal(["Long", "Boss"], Assert.Single(Lists.OpenList!.Leftovers).Candidates());
+    }
+
+    [Fact]
     public void A_list_made_separate_stays_marked_as_open()
     {
         Open();
