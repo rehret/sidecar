@@ -4,12 +4,12 @@
              x:Class="Sidecar.App.Views.JournalBox"
              x:DataType="vm:JournalBoxViewModel">
   <UserControl.KeyBindings><KeyBinding Gesture="Ctrl+Enter" Command="{Binding SaveCommand}" /></UserControl.KeyBindings>
-    <StackPanel Spacing="10">
-      <TextBox Text="{Binding Happened}" PlaceholderText="What happened?" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" MaxHeight="200" AutomationProperties.Name="What happened" />
-      <TextBox Text="{Binding Next}" PlaceholderText="What's next?" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="120" AutomationProperties.Name="What's next" />
-      <DockPanel>
-        <Button DockPanel.Dock="Left" Classes="accent" Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="Save (Ctrl+Enter)" />
-        <TextBlock Classes="hint" Margin="12,0,0,0" VerticalAlignment="Center" Text="Write @ before a name, like @Mira, to collect who's who." />
-      </DockPanel>
-    </StackPanel>
+  <StackPanel Spacing="10">
+    <TextBox Text="{Binding Happened}" PlaceholderText="What happened?" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" MaxHeight="200" AutomationProperties.Name="What happened" />
+    <TextBox Text="{Binding Next}" PlaceholderText="What's next?" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="120" AutomationProperties.Name="What's next" />
+    <DockPanel>
+      <Button DockPanel.Dock="Left" Classes="accent" Content="Save" Command="{Binding SaveCommand}" ToolTip.Tip="Save (Ctrl+Enter)" />
+      <TextBlock Classes="hint" Margin="12,0,0,0" VerticalAlignment="Center" Text="Write @ before a name, like @Mira, to collect who's who." />
+    </DockPanel>
+  </StackPanel>
 </UserControl>

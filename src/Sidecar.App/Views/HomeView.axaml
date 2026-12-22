@@ -50,15 +50,15 @@
     </DataTemplate>
     <DataTemplate x:Key="Chip" x:DataType="vm:LinkChipViewModel">
       <Button Classes="chip" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}">
-                <Button.ContextFlyout>
-                  <MenuFlyout>
-                    <MenuItem Header="Open" Command="{Binding OpenCommand}" />
-                    <MenuItem Header="Open in your browser" Command="{Binding OpenInBrowserCommand}" />
-                    <MenuItem Header="Copy link" Command="{Binding CopyCommand}" />
-                    <MenuItem Header="Change the address..." Command="{Binding EditCommand}" IsVisible="{Binding CanEdit}" />
-                    <MenuItem Header="Wrong page? Pick another..." Command="{Binding FixCommand}" IsVisible="{Binding IsFound}" />
-                  </MenuFlyout>
-                </Button.ContextFlyout>
+        <Button.ContextFlyout>
+          <MenuFlyout>
+            <MenuItem Header="Open" Command="{Binding OpenCommand}" />
+            <MenuItem Header="Open in your browser" Command="{Binding OpenInBrowserCommand}" />
+            <MenuItem Header="Copy link" Command="{Binding CopyCommand}" />
+            <MenuItem Header="Change the address..." Command="{Binding EditCommand}" IsVisible="{Binding CanEdit}" />
+            <MenuItem Header="Wrong page? Pick another..." Command="{Binding FixCommand}" IsVisible="{Binding IsFound}" />
+          </MenuFlyout>
+        </Button.ContextFlyout>
         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
       </Button>
     </DataTemplate>
@@ -133,8 +133,8 @@
                   </Panel>
                   <Button DockPanel.Dock="Right" Classes="accent" Margin="14,0,0,0" Content="Done" Command="{Binding FinishCommand}" IsVisible="{Binding CanFinish}" />
                   <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Chip}" VerticalAlignment="Center" MaxWidth="460">
-                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel HorizontalAlignment="Right" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    </ItemsControl>
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel HorizontalAlignment="Right" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  </ItemsControl>
                   <StackPanel VerticalAlignment="Center" Spacing="2">
                     <Button Classes="link" FontSize="22" FontWeight="SemiBold" Command="{Binding OpenCommand}" Content="{Binding Title}" ToolTip.Tip="Show it in its list" AutomationProperties.Name="{Binding Title}" />
                     <TextBlock Classes="hint" FontSize="14" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
@@ -148,8 +148,8 @@
                           <c:MoreButton DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0" AutomationProperties.Name="Need actions" />
                           <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Met, Mode=OneWay}" Command="{Binding ToggleCommand}" MinWidth="0" MinHeight="0" Padding="0" Margin="2,0,14,0" VerticalAlignment="Center" ToolTip.Tip="Have it" AutomationProperties.Name="{Binding Name}" />
                           <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Chip}" VerticalAlignment="Center" MaxWidth="460">
-                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel HorizontalAlignment="Right" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                    </ItemsControl>
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel HorizontalAlignment="Right" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                          </ItemsControl>
                           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsVisible="{Binding Counted}" VerticalAlignment="Center" Margin="10,0,0,0">
                             <TextBlock Classes="hint" FontSize="14" Text="{Binding CountText}" VerticalAlignment="Center" />
                             <Button Classes="quiet small" Margin="4,0,0,0" Command="{Binding AddOneCommand}" IsVisible="{Binding CanAddOne}" ToolTip.Tip="One more" AutomationProperties.Name="One more">
@@ -211,21 +211,21 @@
             <StackPanel Spacing="14">
               <TextBlock Classes="section" Text="What Sidecar can do for this game" />
               <DockPanel IsVisible="{Binding Home.NoLists}">
-                  <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Content="New list" Command="{Binding Home.NewListCommand}" />
+                <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Content="New list" Command="{Binding Home.NewListCommand}" />
                 <StackPanel Spacing="2">
                   <TextBlock Text="Lists" FontSize="15" FontWeight="SemiBold" />
                   <TextBlock Classes="hint" FontSize="13" TextWrapping="Wrap" Text="What you're working toward and what each thing takes. The closest to done shows here, with what it still needs." />
                 </StackPanel>
               </DockPanel>
               <DockPanel IsVisible="{Binding Home.NoPages}">
-                  <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Content="Add a page" Command="{Binding AddPageCommand}" />
+                <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Content="Add a page" Command="{Binding AddPageCommand}" />
                 <StackPanel Spacing="2">
                   <TextBlock Text="Pages" FontSize="15" FontWeight="SemiBold" />
                   <TextBlock Classes="hint" FontSize="13" TextWrapping="Wrap" Text="Websites you keep for this game, such as a wiki or a map, open beside it. Links from your lists open here too." />
                 </StackPanel>
               </DockPanel>
               <DockPanel IsVisible="{Binding Home.NoReference}">
-                  <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Content="Open Reference" Command="{Binding GoReferenceCommand}" />
+                <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Content="Open Reference" Command="{Binding GoReferenceCommand}" />
                 <StackPanel Spacing="2">
                   <TextBlock Text="Reference" FontSize="15" FontWeight="SemiBold" />
                   <TextBlock Classes="hint" FontSize="13" TextWrapping="Wrap" Text="Maps, tables, pictures, text and web pages you keep looking up, found by name or by what's in them." />
@@ -238,14 +238,14 @@
                 </StackPanel>
               </DockPanel>
               <DockPanel IsVisible="{Binding Home.NoLookups}">
-                  <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Content="Add a site" Command="{Binding Lists.EditLookupCommand}" />
+                <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Content="Add a site" Command="{Binding Lists.EditLookupCommand}" />
                 <StackPanel Spacing="2">
                   <TextBlock Text="Look-up sites" FontSize="15" FontWeight="SemiBold" />
                   <TextBlock Classes="hint" FontSize="13" TextWrapping="Wrap" Text="Sites where you look things up. Every goal and need gets a link to its page there, found by its name." />
                 </StackPanel>
               </DockPanel>
               <DockPanel IsVisible="{Binding Home.NoApps}">
-                  <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Content="Add an app" Command="{Binding AddAppCommand}" />
+                <Button DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Content="Add an app" Command="{Binding AddAppCommand}" />
                 <StackPanel Spacing="2">
                   <TextBlock Text="Apps" FontSize="15" FontWeight="SemiBold" />
                   <TextBlock Classes="hint" FontSize="13" TextWrapping="Wrap" Text="Programs that go with the game, such as a mod manager or voice chat, started from the sidebar or along with the game." />
@@ -273,14 +273,14 @@
                 <StackPanel DataContext="{Binding Home.Latest}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" x:DataType="vm:JournalRowViewModel" Spacing="16">
                   <DockPanel>
                     <Button DockPanel.Dock="Right" Classes="quiet small" VerticalAlignment="Top" ToolTip.Tip="Change this entry" AutomationProperties.Name="Journal entry actions">
-            <Path Classes="icon dots" Data="{StaticResource IconMore}" />
-            <Button.Flyout>
-              <MenuFlyout Placement="BottomEdgeAlignedRight">
-                <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
-                <MenuItem Header="Delete" Command="{Binding DeleteCommand}" />
-              </MenuFlyout>
-            </Button.Flyout>
-          </Button>
+                      <Path Classes="icon dots" Data="{StaticResource IconMore}" />
+                      <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                          <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
+                          <MenuItem Header="Delete" Command="{Binding DeleteCommand}" />
+                        </MenuFlyout>
+                      </Button.Flyout>
+                    </Button>
                     <SelectableTextBlock Text="{Binding Happened}" FontSize="19" LineHeight="28" TextWrapping="Wrap" />
                   </DockPanel>
                   <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="3,0,0,0" Padding="14,0,0,0" IsVisible="{Binding HasNext}">
