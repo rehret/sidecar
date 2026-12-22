@@ -45,7 +45,7 @@ public partial class HomeView : UserControl
 
     private void OnTopMenu(object? sender, ContextRequestedEventArgs e)
     {
-        if (Lists is { } lists && sender is Control { DataContext: TopGoalViewModel goal } at) Menus.Show(at, e, RowMenus.ForGoal(lists, goal.List, goal.Entry));
+        if (Lists is { } lists && sender is Control { DataContext: TopGoalViewModel goal } at) Menus.Show(at, e, RowMenus.ForGoal(lists, goal.Goal));
     }
 
     private void OnNeedMenu(object? sender, ContextRequestedEventArgs e)
@@ -55,8 +55,9 @@ public partial class HomeView : UserControl
 
     private void OnGoalMenu(object? sender, ContextRequestedEventArgs e)
     {
-        if (Lists is { } lists && sender is Control { DataContext: GoalViewModel goal } at && lists.Track.Lists.FirstOrDefault(l => l.File == goal.File) is { } list
-            && list.Entries.FirstOrDefault(x => Names.Same(x.Title, goal.Title)) is { } entry) Menus.Show(at, e, RowMenus.ForGoal(lists, list, entry));
+        if (Lists is { } lists && sender is Control { DataContext: GoalViewModel row } at
+            && lists.Playthrough.Goals.FirstOrDefault(g => g.List.Definition.File == row.File && Names.Same(g.Definition.Title, row.Title)) is { } goal)
+            Menus.Show(at, e, RowMenus.ForGoal(lists, goal));
     }
 
     /// <summary>Raised when the page under the window's top bar moved.</summary>

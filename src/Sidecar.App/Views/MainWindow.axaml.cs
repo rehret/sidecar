@@ -297,11 +297,11 @@ public partial class MainWindow : Window
         if (ViewModel.SelectedPage != page) return;
         var lists = ViewModel.Lists;
         var items = new List<Control>();
-        foreach (var list in lists.Track.Lists.Where(l => l.Readable))
+        foreach (var list in lists.Playthrough.Lists.Select(l => l.Definition).Where(l => l.Readable))
         {
             var menu = Menus.Submenu(list.Name);
             menu.Items.Add(Menus.Item("New entry", () => lists.AddEntry(list, link)));
-            var open = lists.Track.Status.GetUnfinishedGoals().Where(u => ReferenceEquals(u.List, list)).Select(u => u.Entry).OrderBy(x => lists.Track.Status.GetPlace(list, x)).ThenBy(x => x.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+            var open = lists.Playthrough.UnfinishedGoals.Where(g => ReferenceEquals(g.List.Definition, list)).OrderBy(g => g.Place).ThenBy(g => g.Definition.Title, StringComparer.CurrentCultureIgnoreCase).Select(g => g.Definition).ToList();
             if (open.Count > 0) menu.Items.Add(new Separator());
             foreach (var entry in open)
             {

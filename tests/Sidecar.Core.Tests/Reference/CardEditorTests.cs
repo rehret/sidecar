@@ -155,7 +155,7 @@ public sealed class CardEditorTests : IDisposable
         Cards.Include(new(Card("Night route"), List("a"), "One"), new(Card("Dock: day route"), List("b"), "Three"));
         Assert.Throws<ArgumentException>(() => Cards.Include(new(Card("Dock: day route")), new(Card("Night route"))));
         Assert.Equal(["Three", "Two"], Track().Includes.GetAllIncludes(Track().Includes.GetNode(List("a"), List("a").Entries[0])).Select(n => n.Entry!.Title));
-        Cards.Exclude(Track().Includes.GetCardNode("night-route"), Track().Includes.GetCardNode("dock-day-route"));
+        Cards.Exclude(new(Card("Night route"), List("a"), "One"), new(Card("Dock: day route"), List("b"), "Three"));
         Assert.Empty(Card("Night route").Includes);
     }
 

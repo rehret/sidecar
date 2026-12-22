@@ -123,11 +123,11 @@ public sealed class HomeViewModelTests : IDisposable
     public void What_was_got_since_the_last_time_is_listed_without_what_the_recap_names()
     {
         main.SelectedPage = main.Pages[0];
-        Lists.SetHave(Lists.Track.Requirements.GetShortfalls().Single(n => n.Name == "Ore"), 3);
+        Lists.SetHave(Lists.Playthrough.GetShortfalls().Single(n => n.Name == "Ore"), 3);
         At(18, 19);
         Assert.Contains("got Ore", Home.Recap);
         Assert.False(Home.HasLately);
-        Lists.SetHave(Lists.Track.Requirements.GetShortfalls().Single(n => n.Name == "North key"), 1);
+        Lists.SetHave(Lists.Playthrough.GetShortfalls().Single(n => n.Name == "North key"), 1);
         main.GoHome();
         Assert.Equal("North key", Home.Lately.Single().Name);
     }
@@ -140,7 +140,7 @@ public sealed class HomeViewModelTests : IDisposable
         Write("one", "notes/first.md", "Plans");
         main.Reload(selectFolder: "one");
         Assert.False(Home.ShowsParts);
-        Lists.ShowList(Lists.Track.Lists[0].File);
+        Lists.ShowList(Lists.Playthrough.Lists[0].Definition.File);
         Assert.True(Lists.OpenList!.OffersLookups);   // until there's a site, a list says what one does
     }
 
@@ -150,9 +150,9 @@ public sealed class HomeViewModelTests : IDisposable
         Write("one", "lists/more.yaml", "name: More\nentries:\n  - title: Read up\n");
         main.Reload(selectFolder: "one");
         main.SelectedPage = main.Pages[0];
-        Lists.SetHave(Lists.Track.Requirements.GetShortfalls().Single(n => n.Name == "Ore"), 3);
+        Lists.SetHave(Lists.Playthrough.GetShortfalls().Single(n => n.Name == "Ore"), 3);
         At(18, 19);
-        foreach (var list in Lists.Track.Lists) Lists.Finish(list, "Read up");
+        foreach (var list in Lists.Playthrough.Lists) Lists.Finish(list.Definition, "Read up");
         main.GoHome();
         Assert.Equal(["Read up", "Read up"], Home.Lately.Select(r => r.Name));
     }
@@ -162,8 +162,8 @@ public sealed class HomeViewModelTests : IDisposable
     {
         main.SelectedPage = main.Pages[0];
         main.SelectedPage!.Current = new Uri("https://w.example/boss");
-        Lists.SetHave(Lists.Track.Requirements.GetShortfalls().Single(n => n.Name == "Ore"), 3);
-        Lists.Finish(Lists.Track.Lists[0], "Read up");
+        Lists.SetHave(Lists.Playthrough.GetShortfalls().Single(n => n.Name == "Ore"), 3);
+        Lists.Finish(Lists.Playthrough.Lists[0].Definition, "Read up");
 
         At(18, 19);
         Assert.Equal("Last played Monday, 4 days ago", Home.Played);
@@ -256,8 +256,8 @@ public sealed class HomeViewModelTests : IDisposable
     {
         Write("one", "notes/Routes.md", "x");
         main.Reload(selectFolder: "one", launchAutostart: false);
-        Lists.SetHave(Lists.Track.Requirements.GetShortfalls().Single(n => n.Name == "Ore"), 6);
-        Lists.SetHave(Lists.Track.Requirements.GetShortfalls().Single(n => n.Name == "North key"), 1);
+        Lists.SetHave(Lists.Playthrough.GetShortfalls().Single(n => n.Name == "Ore"), 6);
+        Lists.SetHave(Lists.Playthrough.GetShortfalls().Single(n => n.Name == "North key"), 1);
         main.GoHome();
         var top = Home.Top!;
         Assert.Equal(("Last area", "1 to go", "1/2", false), (top.Title, top.Detail, top.RingText, top.CanFinish));
@@ -294,7 +294,7 @@ public sealed class HomeViewModelTests : IDisposable
         var before = Rows();
         Lists.Reload();
         Assert.True(before.SequenceEqual(Rows(), ReferenceEqualityComparer.Instance));
-        Lists.SetHave(Lists.Track.Requirements.GetShortfalls().Single(n => n.Name == "Ore"), 1);
+        Lists.SetHave(Lists.Playthrough.GetShortfalls().Single(n => n.Name == "Ore"), 1);
         Assert.Equal("1 / 8", Home.Top!.Needs[0].CountText);
     }
 

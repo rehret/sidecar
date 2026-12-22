@@ -20,7 +20,7 @@ public sealed class ReferenceCard
 
     public ReferenceItem Item { get; }
     public string Id { get; }
-    public string Name => Item.Title;
+    public string Name => Item.Name;
 
     /// <summary>The goal connected to it: the first goal in the playthrough that names it.</summary>
     public Goal? Goal => goal.Value;
@@ -36,6 +36,9 @@ public sealed class ReferenceCard
     /// <summary>The cards that include this one directly.</summary>
     public IReadOnlyList<ReferenceCard> IncludedBy =>
         playthrough.Cards.Where(other => other.Includes.Contains(this)).ToList();
+
+    /// <summary>Every goal it includes, at any depth: its own goal's, or those reached through the cards it includes.</summary>
+    public IReadOnlyList<Goal> GetIncludedGoals() => IncludeWalk.From(this, _ => true).Goals;
 
     /// <summary>
     /// What the goals it reaches require, one row per item. With a goal, that's the goal's totals; without one, every

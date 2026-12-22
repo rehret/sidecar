@@ -16,7 +16,6 @@ public sealed class Tracker
         Status = new GoalStatus(lists, state);
         Includes = new IncludeGraph(lists, Status, cards);
         Requirements = new RequirementMath(lists, state, Status, Includes);
-        Audit = new ProgressAudit(lists, state, Requirements);
     }
 
     public IReadOnlyList<GoalListDefinition> Lists { get; }
@@ -32,5 +31,5 @@ public sealed class Tracker
     public RequirementMath Requirements { get; }
 
     /// <summary>What doesn't add up in the files.</summary>
-    public ProgressAudit Audit { get; }
+    public ProgressAudit Audit => new(new Playthrough(Lists, State));
 }

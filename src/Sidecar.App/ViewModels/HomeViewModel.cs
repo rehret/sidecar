@@ -127,7 +127,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
         }
 
         Title = game.DisplayName;
-        Played = string.Join(" · ", new[] { (last ?? now) is { } played ? $"Last played {When.Ago(played.Day, Today)}" : null, Lists.HasSeveral ? Lists.Playthrough?.Name : null }.Where(s => s is not null));
+        Played = string.Join(" · ", new[] { (last ?? now) is { } played ? $"Last played {When.Ago(played.Day, Today)}" : null, Lists.HasSeveral ? Lists.ChosenFolder?.Name : null }.Where(s => s is not null));
         var row = covered && latest is not null ? Row(latest) : null;
         if (row is null || Latest?.Shows.Equals(row.Shows) != true) Latest = row;
         Recap = covered || !journal.Readable ? null : Told(last!);
@@ -149,7 +149,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
         Rows.Keep(PersonLines, people.FirstOrDefault(p => Same(p.Name, person))?.Entries.Select(Row).ToList() ?? [], r => r.Shows);
         var named = Recap is null ? [] : Named(last!).ToHashSet();   // not Except, which also merges two rows that are alike
         Rows.Keep(Lately, (last?.Day ?? latest?.Date) is { } since ? Reached(since, DateOnly.MaxValue).Select(r => r.Row).Where(r => !named.Contains(r)).Take(MostLately).ToList() : [], r => r);
-        (NoLists, NoPages, NoReference, NoNotes) = (Lists.Track.Lists.Count == 0, !main.HasPages, !main.Reference.HasItems, !main.Notes.HasNotes);
+        (NoLists, NoPages, NoReference, NoNotes) = (Lists.Playthrough.Lists.Count == 0, !main.HasPages, !main.Reference.HasItems, !main.Notes.HasNotes);
         (NoApps, NoLookups) = (!main.HasApps, !Lists.HasLookups);
         ShowsParts = new[] { NoLists, NoPages, NoReference, NoNotes }.Count(none => !none) < 3;
         Problems = string.Join("\n", new[] { Lists.Problem }.Concat(journal.Problems).Where(p => p is not null)) is { Length: > 0 } text ? text : null;
@@ -165,7 +165,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     /// <summary>Without a record of when it was played, the dates in the files say something.</summary>
     private PlaySession? Guess(DateOnly before)
     {
-        var state = Lists.Track.State;
+        var state = Lists.Playthrough.Progress;
         var day = state.Dates.Values.Concat(state.Entries.Select(e => e.Date).Concat(journal.Entries.Select(e => e.Date)).OfType<DateOnly>())
             .Where(d => d < before).DefaultIfEmpty(DateOnly.MinValue).Max();
         return day == DateOnly.MinValue ? null : new PlaySession(day.ToDateTime(TimeOnly.MinValue), day.ToDateTime(TimeOnly.MaxValue), Written: journal.Entries.Any(e => e.Date == day));
@@ -174,9 +174,9 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     /// <summary>What was finished and got in some days, latest first.</summary>
     private IEnumerable<(LatelyRow Row, bool Finished)> Reached(DateOnly from, DateOnly to)
     {
-        var track = Lists.Track;
-        var finished = track.Lists.SelectMany(l => l.Entries.Where(e => track.Status.IsFinished(l, e)).Select(e => (Name: e.Title, track.Status.FindProgress(l, e)?.Date, Finished: true)));
-        var got = track.State.Held.Select(n => (Name: n.Label, Date: track.State.DateOf(n), Finished: false));
+        var playthrough = Lists.Playthrough;
+        var finished = playthrough.FinishedGoals.Select(goal => (Name: goal.Definition.Title, goal.Progress?.Date, Finished: true));
+        var got = playthrough.Progress.Held.Select(n => (Name: n.Label, Date: playthrough.Progress.DateOf(n), Finished: false));
         return finished.Concat(got).Where(x => x.Date >= from && x.Date <= to).OrderByDescending(x => x.Date)
             .Select(x => (new LatelyRow(x.Name, When.Day(x.Date!.Value, Today), x.Date.Value), x.Finished));
     }
@@ -204,20 +204,20 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
 
     private void ShowGoals(string game)
     {
-        var track = Lists.Track;
-        var goals = track.Status.GetActiveGoals().Select(u => (u.List, u.Entry, Share: track.Requirements.GetCompletion(u.Entry))).OrderByDescending(g => g.Share ?? -1).ToList();
+        var playthrough = Lists.Playthrough;
+        var goals = playthrough.ActiveGoals.Select(goal => (Goal: goal, Share: goal.GetCompletion())).OrderByDescending(g => g.Share ?? -1).ToList();
         // The one opened up stays while it's being ticked off, also when another gets closer.
-        var at = Top is null ? -1 : goals.FindIndex(g => new GoalId(g.List.File, g.Entry.Title) == Top.Id);
+        var at = Top is null ? -1 : goals.FindIndex(g => g.Goal.Id == Top.Id);
         if (goals.Count == 0) Top = null;
         else
         {
-            var (list, entry, _) = goals[Math.Max(0, at)];
-            if (at < 0) Top = new TopGoalViewModel(Lists, list, entry);
-            Top!.Update(list, entry, game);
+            var goal = goals[Math.Max(0, at)].Goal;
+            if (at < 0) Top = new TopGoalViewModel(Lists, goal);
+            Top!.Update(goal, game);
             goals.RemoveAt(Math.Max(0, at));
         }
-        Rows.Keep(Goals, goals.Take(MostGoals - 1).Select(g => new GoalViewModel(g.List.File, g.Entry.Title, Detail(g.List, g.Entry), g.Share ?? 0, () => Lists.OpenGoal(g.List, g.Entry))).ToList(), g => g.Shows);
-        (NoGoalsHeading, NoGoalsText) = Lists.IsIdle ? ("What do you want to work on?", "Everything on your lists is for later. Start one and it shows here, with what it still needs.") : track.Lists.Any(l => l.Entries.Count > 0) ? ("Nothing left to work toward", "Everything on your lists is done.")
+        Rows.Keep(Goals, goals.Take(MostGoals - 1).Select(g => new GoalViewModel(g.Goal.List.Definition.File, g.Goal.Definition.Title, Detail(g.Goal), g.Share ?? 0, () => Lists.OpenGoal(g.Goal))).ToList(), g => g.Shows);
+        (NoGoalsHeading, NoGoalsText) = Lists.IsIdle ? ("What do you want to work on?", "Everything on your lists is for later. Start one and it shows here, with what it still needs.") : playthrough.Goals.Count > 0 ? ("Nothing left to work toward", "Everything on your lists is done.")
             : ("What are you after?", "A list keeps track of it: a build, an unlock, a quest. " + (main.HasPages ? "" : "A page keeps a guide or a map one click away."));
     }
 
@@ -244,10 +244,9 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
 
     private static DateTime Edited(string path) => File.GetLastWriteTime(path);   // a file that's gone gives a date long ago
 
-    private string Detail(GoalListDefinition list, GoalDefinition entry)
+    private string Detail(Goal goal)
     {
-        var track = Lists.Track;
-        var needs = track.Requirements.GetTotals(track.Includes.GetNode(list, entry));
+        var needs = goal.GetTotals();
         if (needs.Count == 0) return "Something to do";
         var missing = needs.Select(n => (n.Item.Name, Count: n.Total, Left: n.Total - n.Have)).Where(n => n.Left > 0).ToList();
         if (missing.Count == 0) return "Has everything";

@@ -15,11 +15,18 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
 
     // ---- reading ----
 
-    /// <summary>The ids of the cards, with what each includes, as a Tracker takes them.</summary>
+    /// <summary>The ids of the cards, with what each includes, as a playthrough takes them.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Includes(IEnumerable<ReferenceItem> items) =>
         items.Where(i => i.Id is not null).DistinctBy(i => i.Id, StringComparer.OrdinalIgnoreCase).ToDictionary(i => i.Id!, i => i.Includes, StringComparer.OrdinalIgnoreCase);
 
-    private Tracker Read() => new(ListFiles.Lists(game, playthrough), ListFiles.LoadProgress(game, playthrough), Includes(files.Load().Items));
+    private Playthrough Read() => new(ListFiles.Lists(game, playthrough), ListFiles.LoadProgress(game, playthrough), files.Load().Items);
+
+    /// <summary>Refuses a card that has a goal already.</summary>
+    private void RefuseConnected(ReferenceItem card, string id)
+    {
+        if (Read().FindCard(id)?.Goal is { } there)
+            throw new ArgumentException($"\"{card.Name}\" has a goal already, \"{there.Definition.Title}\" in {there.List.Definition.Name}.");
+    }
 
     private ReferenceItem CardOf(string id) => files.Load().Items.FirstOrDefault(i => Same(i.Id, id)) ?? throw new GameChangedException();
 
@@ -51,7 +58,7 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
         {
             RequireReadable();
             var id = IdOf(card);
-            if (Read().Includes.FindGoalOfCard(id) is { } there) throw new ArgumentException($"\"{card.Name}\" has a goal already, \"{there.Entry.Title}\" in {there.List.Name}.");
+            RefuseConnected(card, id);
             listFile ??= lists.CreateList(newList ?? "", shared: true);
             title = lists.AddEntry(ListAt(listFile), title, card: id, lookup: lookup);
             started = StartIn(listFile, title);
@@ -71,14 +78,14 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
 
     private Started StartIn(string listFile, string title)
     {
-        var track = Read();
-        var list = track.Lists.FirstOrDefault(l => Same(l.File, listFile)) ?? throw new GameChangedException();
-        var entry = EntryIn(list, title);
-        return lists.Start([(list, entry.Title), .. ToStart(track, track.Includes.GetAllIncludes(track.Includes.GetNode(list, entry)))]);
+        var list = Read().Lists.FirstOrDefault(l => Same(l.Definition.File, listFile)) ?? throw new GameChangedException();
+        var goal = list.FindGoal(title) ?? throw new GameChangedException();
+        return lists.Start([(list.Definition, goal.Definition.Title), .. ToStart(goal.GetAllIncludes())]);
     }
 
-    private static IEnumerable<(GoalListDefinition List, string Title)> ToStart(Tracker track, IEnumerable<GoalNode> included) =>
-        included.Where(n => n.Entry is not null && track.Status.GetPlace(n.List!, n.Entry) == GoalPlace.Later).Select(n => (n.List!, n.Entry!.Title));
+    /// <summary>The goals among these that are in Later.</summary>
+    private static IEnumerable<(GoalListDefinition List, string Title)> ToStart(IEnumerable<Goal> goals) =>
+        goals.Where(goal => goal.Place == GoalPlace.Later).Select(goal => (goal.List.Definition, goal.Definition.Title));
 
     /// <summary>
     /// Connects a goal that's there to a card. What the goal includes moves to the card where the other has a card too;
@@ -88,7 +95,7 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     {
         RequireReadable();
         var id = IdOf(card);
-        if (Read().Includes.FindGoalOfCard(id) is { } there) throw new ArgumentException($"\"{card.Name}\" has a goal already, \"{there.Entry.Title}\" in {there.List.Name}.");
+        RefuseConnected(card, id);
         var now = ListAt(list.File);
         var entry = EntryIn(now, title);
         lists.SetCard(now, title, id);
@@ -101,8 +108,10 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
         void Move(string bigger, string smaller, string biggerId, string smallerId)
         {
             lists.Exclude(now, bigger, smaller);
-            var track = Read();
-            if (track.Includes.CanInclude(track.Includes.GetCardNode(biggerId), track.Includes.GetCardNode(smallerId))) AddInclude(biggerId, smallerId);
+            var current = Read();
+            var big = current.FindCard(biggerId) ?? throw new GameChangedException();
+            var small = current.FindCard(smallerId) ?? throw new GameChangedException();
+            if (big.CanInclude(small)) AddInclude(biggerId, smallerId);
         }
     });
 
@@ -125,46 +134,78 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     public IReadOnlyList<FileChange> Include(GoalOrCard bigger, GoalOrCard smaller) => GameFiles.Change(game, () =>
     {
         RequireReadable();
-        GoalNode Node(Tracker track, GoalOrCard of, string? id) => of.List is { } list && track.Lists.FirstOrDefault(l => Same(l.File, list.File)) is { } now ? track.Includes.GetNode(now, EntryIn(now, of.Title!)) : track.Includes.GetCardNode(id!);
         string? held = null, took = null;
         if (bigger.Card is not null && smaller.Card is not null)
         {
             var (big, small) = (IdOf(bigger.Card), IdOf(Again(smaller.Card)));
-            var track = Read();
-            Refuse(track, Node(track, bigger, big), Node(track, smaller, small));
+            Refuse(Read(), big, small);
             AddInclude(held = big, took = small);
         }
         else if (bigger.List is { } list && smaller.List is { } other && Same(list.File, other.File))
         {
-            var track = Read();
-            Refuse(track, Node(track, bigger, null), Node(track, smaller, null));
+            Refuse(Read(), null, null);
             lists.Include(list, bigger.Title!, smaller.Title!);
         }
         else throw new ArgumentException($"\"{bigger.Name}\" can't include \"{smaller.Name}\": goals in different lists need a card in Reference each, and a card can only include other cards.");
 
         // What's being worked on takes the new one along, with what that includes. Others that were put in Later stay there.
         var after = Read();
-        var node = held is not null ? after.Includes.GetCardNode(held) : Node(after, bigger, null);
-        var added = took is not null ? after.Includes.GetCardNode(took) : Node(after, smaller, null);
-        if (node.Entry is null || after.Status.GetPlace(node.List!, node.Entry) != GoalPlace.Working || added.Entry is not null && after.Status.GetPlace(added.List!, added.Entry) is GoalPlace.Working or GoalPlace.Finished) return;
-        if (ToStart(after, after.Includes.GetAllIncludes(added).Prepend(added)).ToList() is { Count: > 0 } goals) lists.Start(goals);
+        var biggerGoal = held is not null ? after.FindCard(held)?.Goal : GoalIn(after, bigger);
+        var addedCard = took is not null ? after.FindCard(took) : null;
+        var addedGoal = addedCard is not null ? addedCard.Goal : GoalIn(after, smaller);
+        if (biggerGoal is not { Place: GoalPlace.Working }) return;
+        if (addedGoal is { Place: GoalPlace.Working or GoalPlace.Finished }) return;
+        var reached = addedGoal is not null ? addedGoal.GetAllIncludes().Prepend(addedGoal) : addedCard?.GetIncludedGoals() ?? [];
+        if (ToStart(reached).ToList() is { Count: > 0 } goals) lists.Start(goals);
 
-        void Refuse(Tracker track, GoalNode big, GoalNode small)
+        void Refuse(Playthrough current, string? biggerId, string? smallerId)
         {
-            if (big == small) throw new ArgumentException($"\"{bigger.Name}\" can't include itself.");
-            if (!track.Includes.CanInclude(big, small)) throw new ArgumentException($"\"{smaller.Name}\" includes \"{bigger.Name}\" already, so it can't be the other way around too.");
+            var big = GoalOrCardIn(current, bigger, biggerId);
+            var small = GoalOrCardIn(current, smaller, smallerId);
+            if (KeyOf(big) == KeyOf(small)) throw new ArgumentException($"\"{bigger.Name}\" can't include itself.");
+            var fits = (big, small) switch
+            {
+                (Goal b, Goal s) => b.CanInclude(s),
+                (Goal b, ReferenceCard s) => b.CanInclude(s),
+                (ReferenceCard b, Goal s) => b.CanInclude(s),
+                (ReferenceCard b, ReferenceCard s) => b.CanInclude(s),
+                _ => true,
+            };
+            if (!fits) throw new ArgumentException($"\"{smaller.Name}\" includes \"{bigger.Name}\" already, so it can't be the other way around too.");
         }
     });
+
+    /// <summary>The goal one side stands for in the files as they are now, or null when it's a card.</summary>
+    private static Goal? GoalIn(Playthrough current, GoalOrCard of) =>
+        of.List is { } list && current.Lists.FirstOrDefault(l => Same(l.Definition.File, list.File)) is { } now
+            ? now.FindGoal(of.Title!) ?? throw new GameChangedException()
+            : null;
+
+    /// <summary>One side as a goal, or as a card when it has no list. Null for a card the files don't have.</summary>
+    private static object? GoalOrCardIn(Playthrough current, GoalOrCard of, string? id) =>
+        (object?)GoalIn(current, of) ?? current.FindCard(id);
+
+    /// <summary>What tells two sides apart: a card connected to a goal is that goal.</summary>
+    private static string? KeyOf(object? side) => side switch
+    {
+        Goal goal => $"goal {goal.Id.List}\n{goal.Id.Title}",
+        ReferenceCard { Goal: { } goal } => $"goal {goal.Id.List}\n{goal.Id.Title}",
+        ReferenceCard card => $"card {card.Id.ToLowerInvariant()}",
+        _ => null,
+    };
 
     /// <summary>A card as the index has it now: giving another one an id doesn't change it, but giving it one does.</summary>
     private ReferenceItem Again(ReferenceItem card) =>
         files.Load().Items.FirstOrDefault(i => i.IsSameEntry(card with { Id = i.Id, IsListed = i.IsListed })) ?? throw new GameChangedException();
 
-    public IReadOnlyList<FileChange> Exclude(GoalNode bigger, GoalNode smaller) => GameFiles.Change(game, () =>
+    /// <summary>Takes one out of another: from the bigger card's includes, and from the bigger goal's, wherever it's there.</summary>
+    public IReadOnlyList<FileChange> Exclude(GoalOrCard bigger, GoalOrCard smaller) => GameFiles.Change(game, () =>
     {
-        if (bigger.Card is { } id && smaller.Card is { } other && CardOf(id) is var card && card.Includes.Any(i => Same(i, other)))
+        if (bigger.Card?.Id is { } id && smaller.Card?.Id is { } other && CardOf(id) is var card && card.Includes.Any(i => Same(i, other)))
             files.Set(card, card with { Includes = card.Includes.Where(i => !Same(i, other)).ToList() });
-        if (bigger.Entry is { } entry && smaller.Entry is { } part && entry.Includes.Any(t => Names.Same(t, part.Title))) lists.Exclude(bigger.List!, entry.Title, part.Title);
+        if (bigger is { List: { } list, Title: { } title } && smaller.Title is { } part
+            && list.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) is { } entry && entry.Includes.Any(t => Names.Same(t, part)))
+            lists.Exclude(list, title, part);
     });
 
     // ---- changing, deleting, and the sidebar ----

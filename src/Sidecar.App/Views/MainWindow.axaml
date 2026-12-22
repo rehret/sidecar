@@ -30,7 +30,7 @@
           </ComboBox>
         </Border>
         <!-- Only once there's a second one -->
-        <ComboBox DockPanel.Dock="Top" Margin="8,0,8,4" HorizontalAlignment="Stretch" ItemsSource="{Binding Lists.Playthroughs}" SelectedItem="{Binding Lists.Playthrough}"
+        <ComboBox DockPanel.Dock="Top" Margin="8,0,8,4" HorizontalAlignment="Stretch" ItemsSource="{Binding Lists.Playthroughs}" SelectedItem="{Binding Lists.ChosenFolder}"
                   IsVisible="{Binding Lists.HasSeveral}" AutomationProperties.Name="Playthrough">
           <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="lists:PlaythroughFolder"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate>

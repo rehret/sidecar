@@ -402,7 +402,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     public bool CanOpenFile(ReferenceItem item) => item is { File: not null, IsMissing: false, Kind: not ReferenceKind.Other };
     public void OpenFile(ReferenceItem item) { if (CanOpenFile(item) && Files is { } files) Lists?.OpenOutside?.Invoke(new Uri(files.PathOf(item.File!))); }
 
-    public void ShowInList(ReferenceItem item) { if (Lists is { } lists && lists.Track.Includes.FindGoalOfCard(item.Id) is { } goal) lists.ShowList(goal.List.File, goal.Entry.Title); }
+    public void ShowInList(ReferenceItem item) { if (Lists is { } lists && lists.Playthrough.FindCard(item.Id)?.Goal is { } goal) lists.ShowList(goal.List.Definition.File, goal.Definition.Title); }
 
     public void OpenAddress(string url) { if (GameLibrary.IsWebUrl(url)) openLink(new ListLink(null, url)); }
 
@@ -443,28 +443,28 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     public async Task StartGoal(ReferenceItem item)
     {
         if (Dialogs is null || Lists is not { } lists || game is not { } of) return;
-        if (lists.Track.Includes.FindGoalOfCard(item.Id) is { } goal)
+        if (lists.Playthrough.FindCard(item.Id)?.Goal is { } goal)
         {
-            lists.Start(goal.List, goal.Entry.Title);
+            lists.Start(goal.List.Definition, goal.Definition.Title);
             return;
         }
-        var like = lists.Track.Lists.SelectMany(l => l.Entries.Select(e => (List: l, Entry: e)))
-            .FirstOrDefault(g => lists.CardOf(g.Entry) is null && (Names.Same(g.Entry.Title, item.Name) || item.Url is not null && g.Entry.Links.Any(l => l.Url == item.Url)));
-        if (like.Entry is { } there)
+        var like = lists.Playthrough.Goals
+            .FirstOrDefault(g => lists.CardOf(g.Definition) is null && (Names.Same(g.Definition.Title, item.Name) || item.Url is not null && g.Definition.Links.Any(l => l.Url == item.Url)));
+        if (like?.Definition is { } there)
         {
-            var choice = await Dialogs.Choose("Start working on this", $"\"{there.Title}\" in {like.List.Name} looks like the same thing. Connect it to this card, with what it needs?", "Connect it", "Make a new goal");
+            var choice = await Dialogs.Choose("Start working on this", $"\"{there.Title}\" in {like.List.Definition.Name} looks like the same thing. Connect it to this card, with what it needs?", "Connect it", "Make a new goal");
             if (choice < 0 || game?.FolderPath != of.FolderPath) return;
             if (choice == 0)
             {
                 DoCards(c => GameFiles.Change(of.FolderPath, () =>
                 {
-                    c.Connect(item, like.List, there.Title);
-                    if (!lists.Track.Status.IsFinished(like.List, there)) c.Start(like.List.File, there.Title);
+                    c.Connect(item, like.List.Definition, there.Title);
+                    if (!like.IsFinished) c.Start(like.List.Definition.File, there.Title);
                 }), () => $"{there.Title} is this card's goal now");
                 return;
             }
         }
-        var form = new StartForm(item.Name, LookUps.BeforeColon(item.Name), lists.Track.Lists.Where(l => l.Readable).ToList(), lists.Look.HasAddress);
+        var form = new StartForm(item.Name, LookUps.BeforeColon(item.Name), lists.Playthrough.Lists.Select(l => l.Definition).Where(l => l.Readable).ToList(), lists.Look.HasAddress);
         if (await Dialogs.StartGoal(form) is not { } answer || game?.FolderPath != of.FolderPath) return;
         CardStart? done = null;
         var lookup = string.IsNullOrWhiteSpace(answer.Lookup) || Names.Same(answer.Lookup, answer.Title) ? null : answer.Lookup.Trim();
@@ -480,8 +480,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     public void RemoveText(ReferenceItem item) => Do(f => f.Set(item, item with { Text = null }), $"Took the highlighted text off \"{item.Name}\"");
 
     public Task Include(ReferenceItem item) => Lists is not { } lists ? Task.CompletedTask
-        : lists.Track.Includes.FindGoalOfCard(item.Id) is { } goal ? lists.Include(lists.Track.Includes.GetNode(goal.List, goal.Entry))
-        : item.Id is { } id ? lists.Include(lists.Track.Includes.GetCardNode(id)) : lists.Include(null, item);
+        : lists.Playthrough.FindCard(item.Id) is { } card ? lists.Include(card) : lists.Include(item);
 
     public bool IsPinned(ReferenceItem item) => item.Id is not null && game?.Config?.Pages.Any(p => Same(p.Card, item.Id)) == true;
 

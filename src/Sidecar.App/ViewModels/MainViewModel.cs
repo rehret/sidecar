@@ -230,7 +230,7 @@ public sealed partial class MainViewModel : ObservableObject
                 if (item.At is { } line) Notes.GoToLine(line);
                 break;
             case SearchKind.List or SearchKind.Entry or SearchKind.Need:
-                if (Lists.Track.Lists.FirstOrDefault(l => l.File == item.File) is { } list && list.Entries.FirstOrDefault(e => e.Title == item.Entry) is { } entry) Lists.OpenGoal(list, entry);
+                if (Lists.Playthrough.Goals.FirstOrDefault(g => g.List.Definition.File == item.File && g.Definition.Title == item.Entry) is { } goal) Lists.OpenGoal(goal);
                 else Lists.ShowList(item.File!, item.Entry);
                 break;
             case SearchKind.Site:
@@ -300,7 +300,7 @@ public sealed partial class MainViewModel : ObservableObject
                     if (Lists.Cards.FirstOrDefault(c => NoteTargets.Of(c) == match.Target) is { } card) Reference.OpenOwnPage(card);
                     break;
                 case NoteTargetKind.Goal:
-                    if (Lists.Track.Lists.SelectMany(l => l.Entries.Select(e => (List: l, Entry: e))).FirstOrDefault(g => NoteTargets.Of(g.List, g.Entry) == match.Target) is { Entry: not null } goal) Lists.OpenGoal(goal.List, goal.Entry);
+                    if (Lists.Playthrough.Goals.FirstOrDefault(g => NoteTargets.Of(g.List.Definition, g.Definition) == match.Target) is { } goal) Lists.OpenGoal(goal);
                     break;
             }
             return;

@@ -7,11 +7,11 @@ namespace Sidecar.App.Views;
 /// <summary>What can be done with a goal or a need where only a line of it shows: in the panel and on home.</summary>
 internal static class RowMenus
 {
-    public static IEnumerable<Control> ForGoal(ListsViewModel lists, GoalListDefinition list, GoalDefinition entry)
+    public static IEnumerable<Control> ForGoal(ListsViewModel lists, Goal goal)
     {
-        var row = new EntryRowViewModel(new ListScreenViewModel(lists, list), entry);
-        yield return Menus.Item(entry.Card is null ? "Show it in its list" : "Show it", () => lists.OpenGoal(list, entry));
-        foreach (var link in Links(lists, lists.GoalLinks(entry))) yield return link;
+        var row = new EntryRowViewModel(new ListScreenViewModel(lists, goal.List), goal);
+        yield return Menus.Item(goal.Definition.Card is null ? "Show it in its list" : "Show it", () => lists.OpenGoal(goal));
+        foreach (var link in Links(lists, lists.GoalLinks(goal.Definition))) yield return link;
         yield return new Separator();
         if (row.CanStart) yield return Menus.Item("Start", () => row.StartCommand.Execute(null));
         yield return Menus.Item(row.DoneText, () => row.ToggleDoneCommand.Execute(null));
@@ -26,13 +26,13 @@ internal static class RowMenus
     {
         foreach (var link in Links(lists, lists.LinksOf(need.Item, need.Links))) yield return link;
         var goals = lists.GoalsOf(need);
-        foreach (var (list, entry) in goals) yield return Menus.Item($"Show {entry.Title}", () => lists.OpenGoal(list, entry));
+        foreach (var goal in goals) yield return Menus.Item($"Show {goal.Definition.Title}", () => lists.OpenGoal(goal));
         yield return new Separator();
         yield return Menus.Item(need.Met ? "I don't have it" : "I have it", () => lists.Tick(need));
         // Needed by several, these would have to say which one they're for.
-        if (goals is [var (only, goal)] && goal.Needs.FirstOrDefault(n => Names.Same(n.Name, need.Item.Name)) is { } own)
+        if (goals is [var only] && only.Definition.Needs.FirstOrDefault(n => Names.Same(n.Name, need.Item.Name)) is { } own)
         {
-            var row = new EntryNeedViewModel(new ListScreenViewModel(lists, only), goal, own);
+            var row = new EntryNeedViewModel(new ListScreenViewModel(lists, only.List), only, own);
             yield return Menus.Item("Add link...", () => row.AddLinkCommand.Execute(null));
             yield return Menus.Item("Edit...", () => row.EditCommand.Execute(null));
         }

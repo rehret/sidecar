@@ -1,57 +1,101 @@
 using System.Collections.ObjectModel;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+
 using Sidecar.Core.Lists;
+using Sidecar.Core.Reference;
 
 namespace Sidecar.App.ViewModels;
 
-/// <summary>Something that a goal or card includes, shown on the bigger one with its own links and needs.</summary>
-public sealed partial class IncludedViewModel(ListsViewModel owner, GoalNode bigger, GoalNode node) : ObservableObject
+/// <summary>
+/// Something that a goal or card includes, shown on the bigger one with its own links and needs: a goal, or a card
+/// without one.
+/// </summary>
+public abstract partial class IncludedViewModel(ListsViewModel owner, GoalOrCard bigger) : ObservableObject
 {
-    private GoalNode bigger = bigger, node = node;
+    protected ListsViewModel Owner => owner;
+    protected GoalOrCard Bigger { get; private set; } = bigger;
 
-    public bool IsFor(GoalNode other) => node == other;
-    public string Name => owner.NameOf(node);
-    private GoalPlace? Place => node.Entry is null ? null : owner.Track.Status.GetPlace(node.List!, node.Entry);
-    public string Detail
-    {
-        get
-        {
-            var place = Place switch { GoalPlace.Finished => "Finished", GoalPlace.Working => "Working on it", GoalPlace.Later => "Later", null => owner.CardWith(node.Card)?.File is null ? "Web page" : "Reference", _ => null };
-            var needs = owner.Track.Requirements.GetTotals(node);
-            return string.Join(" · ", new[] { place, needs.Count == 0 || Place == GoalPlace.Finished ? null : $"{needs.Count(n => n.Met)} of {needs.Count}" }.Where(t => t is not null));
-        }
-    }
+    /// <summary>What tells rows apart, so a row that stays is updated rather than replaced.</summary>
+    public abstract string Key { get; }
+
+    public abstract string Name { get; }
+    public abstract string Detail { get; }
     public bool HasDetail => Detail.Length > 0;
-    public bool CanStart => Place == GoalPlace.Later;
+    public virtual bool CanStart => false;
     public ObservableCollection<EntryNeedViewModel> Needs { get; } = [];
     public ObservableCollection<LinkChipViewModel> Links { get; } = [];
 
-    public void Update(GoalNode nowBigger, GoalNode nowNode)
+    /// <summary>This one as the smaller side of including, to take it out with.</summary>
+    protected abstract GoalOrCard Choice { get; }
+
+    /// <summary>
+    /// What a goal includes directly: the cards its card includes, each as its goal when it has one, then the goals it
+    /// names by title.
+    /// </summary>
+    public static IReadOnlyList<IncludedViewModel> For(ListsViewModel owner, Goal goal)
     {
-        (bigger, node) = (nowBigger, nowNode);
-        if (node.Entry is { } entry)
-        {
-            var screen = new ListScreenViewModel(owner, node.List!);
-            Rows.Sync(Needs, entry.Needs, (r, n) => Names.Same(r.Name, n.Name), n => new EntryNeedViewModel(screen, entry, n), (r, n) => r.Update(screen, entry, n));
-            Rows.Keep(Links, LinkChipViewModel.For(owner.GoalLinks(entry), "", owner), l => l.Shows);
-        }
-        else
-        {
-            Needs.Clear();
-            Rows.Keep(Links, owner.CardWith(node.Card) is { File: null } page ? LinkChipViewModel.For(owner.Look.Choose(LookUps.BeforeColon(page.Name), [new ListLink(page.Name, page.Url!)], []), "", owner) : [], l => l.Shows);
-        }
-        OnPropertyChanged(string.Empty);
+        var bigger = ListsViewModel.AsChoice(goal);
+        var byCard = goal.Card?.Includes.Select(card => Row(owner, bigger, card)) ?? [];
+        var byTitle = goal.Includes.Select(included => new IncludedGoalViewModel(owner, bigger, included));
+        return byCard.Concat(byTitle).Where(row => row.Key != KeyOf(goal)).DistinctBy(row => row.Key).ToList();
     }
+
+    /// <summary>What a card without a goal includes directly: other cards, each as its goal when it has one.</summary>
+    public static IReadOnlyList<IncludedViewModel> For(ListsViewModel owner, ReferenceCard card)
+    {
+        var bigger = ListsViewModel.AsChoice(card);
+        return card.Includes.Select(included => Row(owner, bigger, included)).DistinctBy(row => row.Key).ToList();
+    }
+
+    /// <summary>Brings rows in line with what's included now, keeping the rows that stay.</summary>
+    public static void Sync(ObservableCollection<IncludedViewModel> rows, IReadOnlyList<IncludedViewModel> now) =>
+        Rows.Sync(rows, now, (row, fresh) => row.Key == fresh.Key, fresh => fresh.Refreshed(),
+            (row, fresh) => row.TakeFrom(fresh));
+
+    protected static string KeyOf(Goal goal) => $"goal {goal.Id.List}\n{goal.Id.Title}";
+
+    private static IncludedViewModel Row(ListsViewModel owner, GoalOrCard bigger, ReferenceCard card) =>
+        card.Goal is { } goal
+            ? new IncludedGoalViewModel(owner, bigger, goal)
+            : new IncludedCardViewModel(owner, bigger, card);
+
+    /// <summary>Takes what a fresh row for the same thing knows, then shows it.</summary>
+    private void TakeFrom(IncludedViewModel fresh)
+    {
+        Bigger = fresh.Bigger;
+        Take(fresh);
+        Refresh();
+    }
+
+    private IncludedViewModel Refreshed()
+    {
+        Refresh();
+        return this;
+    }
+
+    /// <summary>Takes the thing a fresh row of the same kind is for.</summary>
+    protected abstract void Take(IncludedViewModel fresh);
+
+    /// <summary>Fills in its needs and links, and says everything changed.</summary>
+    protected abstract void Refresh();
 
     [RelayCommand]
-    private void Open()
-    {
-        if (node.Entry is not null) owner.OpenGoal(node.List!, node.Entry);
-        else if (node.Card is { } card) owner.OpenCard?.Invoke(card);
-    }
+    private void Open() => OpenIt();
 
-    [RelayCommand] private void Start() { if (node.Entry is not null) owner.Start(node.List!, node.Entry.Title); }
-    [RelayCommand] private void CopyName() => owner.CopyName(Name);
-    [RelayCommand] private void TakeOut() => owner.Exclude(bigger, node);
+    [RelayCommand]
+    private void Start() => StartIt();
+
+    [RelayCommand]
+    private void CopyName() => owner.CopyName(Name);
+
+    [RelayCommand]
+    private void TakeOut() => owner.Exclude(Bigger, Choice);
+
+    protected abstract void OpenIt();
+
+    protected virtual void StartIt()
+    {
+    }
 }

@@ -223,7 +223,7 @@ public sealed class GoalTests : IDisposable
         Assert.Equal(["small", "bare"], track.Includes.GetDirectIncludes(track.Includes.GetCardNode("big")).Select(n => n.Card));
         Assert.Equal(["One", "Two"], track.Requirements.GetTotals(track.Includes.GetCardNode("big")).Select(n => n.Item.Name));
         Assert.Equal(["big", "bare"], track.Includes.GetIncludedBy(track.Includes.GetCardNode("small")).Select(n => n.Card));
-        Assert.Equal(["Small", "Copy"], Assert.Single(track.Audit.FindSharedCards()).Goals.Select(g => g.Entry.Title));
+        Assert.Equal(["Small", "Copy"], Assert.Single(track.Audit.FindSharedCards()).Goals.Select(g => g.Definition.Title));
     }
 
     [Fact]

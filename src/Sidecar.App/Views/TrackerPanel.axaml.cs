@@ -31,17 +31,17 @@ public partial class TrackerPanel : UserControl
         if (row.Goals is [var only]) Open(only);
         else Menus.Show(at, row.Goals.Select(g =>
         {
-            var links = lists.GoalLinks(g.Entry);
+            var links = lists.GoalLinks(g.Definition);
             if (links.Count < 2) return Menus.Item(row.NameOf(g), () => Open(g));
             var menu = Menus.Submenu(row.NameOf(g));
             foreach (var link in links) menu.Items.Add(Menus.Item(link.Label, () => lists.Open(link)));
             return menu;
         }));
 
-        void Open((Core.Lists.GoalListDefinition List, Core.Lists.GoalDefinition Entry) goal)
+        void Open(Core.Lists.Goal goal)
         {
-            if (lists.GoalLinks(goal.Entry) is { Count: > 0 } links) OpenOneOf(at, links, lists.Open);
-            else lists.OpenGoal(goal.List, goal.Entry);
+            if (lists.GoalLinks(goal.Definition) is { Count: > 0 } links) OpenOneOf(at, links, lists.Open);
+            else lists.OpenGoal(goal);
         }
     }
 
@@ -61,7 +61,7 @@ public partial class TrackerPanel : UserControl
 
     private void OnGoalMenu(object? sender, ContextRequestedEventArgs e)
     {
-        if (DataContext is ListsViewModel lists && RowOf<OpenEntryViewModel>(sender) is { } row) Menus.Show((Control)sender!, e, RowMenus.ForGoal(lists, row.List, row.Entry));
+        if (DataContext is ListsViewModel lists && RowOf<OpenEntryViewModel>(sender) is { } row) Menus.Show((Control)sender!, e, RowMenus.ForGoal(lists, row.Goal));
     }
 
     private void OnNeedMenu(object? sender, ContextRequestedEventArgs e)

@@ -5,16 +5,16 @@ using Sidecar.Core.Lists;
 namespace Sidecar.App.ViewModels;
 
 /// <summary>A list in the sidebar.</summary>
-public sealed partial class ListItemViewModel(ListsViewModel owner, GoalListDefinition list) : ObservableObject
+public sealed partial class ListItemViewModel(ListsViewModel owner, GoalList list) : ObservableObject
 {
-    public GoalListDefinition List { get; private set; } = list;
-    public string Name => List.Name;
-    public bool HasProblems => List.Problems.Count > 0;
+    public GoalList List { get; private set; } = list;
+    public string Name => List.Definition.Name;
+    public bool HasProblems => List.Definition.Problems.Count > 0;
     [ObservableProperty] private int openCount;
-    public string CountText => List.Entries.Count == 0 ? "empty" : List.Entries.All(e => owner.Track.Status.IsFinished(List, e)) ? "all done" : $"{OpenCount} working on";
+    public string CountText => List.Goals.Count == 0 ? "empty" : List.Goals.All(goal => goal.IsFinished) ? "all done" : $"{OpenCount} working on";
     [ObservableProperty] private bool isOpen;
 
-    public void Update(GoalListDefinition list, int open)
+    public void Update(GoalList list, int open)
     {
         List = list;
         OpenCount = open;
@@ -23,5 +23,5 @@ public sealed partial class ListItemViewModel(ListsViewModel owner, GoalListDefi
         OnPropertyChanged(nameof(HasProblems));
     }
 
-    [RelayCommand] private void Open() => owner.ShowList(List.File);
+    [RelayCommand] private void Open() => owner.ShowList(List.Definition.File);
 }

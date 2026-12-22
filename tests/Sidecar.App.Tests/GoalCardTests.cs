@@ -77,7 +77,7 @@ public sealed class GoalCardTests : IDisposable
 
     private async Task Start(string card, string title)
     {
-        dialogs.Answers.Enqueue(new StartAnswer(title, "Long", Lists.Track.Lists.FirstOrDefault()?.File, Lists.Track.Lists.Count == 0 ? "Goals" : null));
+        dialogs.Answers.Enqueue(new StartAnswer(title, "Long", Lists.Playthrough.Lists.FirstOrDefault()?.Definition.File, Lists.Playthrough.Lists.Count == 0 ? "Goals" : null));
         await Card(card).StartCommand.ExecuteAsync(null);
     }
 
@@ -99,7 +99,7 @@ public sealed class GoalCardTests : IDisposable
         Lists.Reload();
         Card("Ranks").DeleteCommand.Execute(null);
         Assert.Equal(("Deleted \"Ranks\"", true), (main.Notices.Text, main.Notices.OffersUndo));
-        Assert.True(Lists.Do(e => e.SetState(Lists.Track.Lists[0], "Boss", true)));   // says nothing
+        Assert.True(Lists.Do(e => e.SetState(Lists.Playthrough.Lists[0].Definition, "Boss", true)));   // says nothing
         main.Notices.Undo();
         Assert.DoesNotContain("Ranks", Read("reference.yaml"));
         Card("Keys").DeleteCommand.Execute(null);
@@ -189,8 +189,8 @@ public sealed class GoalCardTests : IDisposable
         await row.EditCardPageCommand.ExecuteAsync(null);
         Assert.Equal("https://b.example/boss-3", Reference.Cards.Single(c => c.Name == "Boss").Address);
         Assert.Equal("Builds", Reference.Cards.Single(c => c.Name == "Boss").Item.Groups.Single());
-        Assert.Equal("https://b.example/boss-3", Lists.GoalLinks(Lists.Track.Lists.Single().Entries[0])[0].Url);
-        Assert.True(LinkChipViewModel.For(Lists.GoalLinks(Lists.Track.Lists.Single().Entries[0]), "", Lists)[0].CanEdit);
+        Assert.Equal("https://b.example/boss-3", Lists.GoalLinks(Lists.Playthrough.Lists.Single().Definition.Entries[0])[0].Url);
+        Assert.True(LinkChipViewModel.For(Lists.GoalLinks(Lists.Playthrough.Lists.Single().Definition.Entries[0]), "", Lists)[0].CanEdit);
     }
 
     [Fact]
@@ -214,7 +214,7 @@ public sealed class GoalCardTests : IDisposable
 
         await Start("Long: night route", "Long run");
         Assert.Equal("Long", dialogs.Starting!.Lookup);
-        Assert.Equal("Long run", Lists.Track.Status.GetActiveGoals().Single().Entry.Title);
+        Assert.Equal("Long run", Lists.Playthrough.ActiveGoals.Single().Definition.Title);
         Card("Long: night route").OpenOwnPageCommand.Execute(null);
         Assert.True(Reference.IsOpen);
         Assert.Equal("Long run", Reference.Opened!.Goal!.Title);
@@ -227,7 +227,7 @@ public sealed class GoalCardTests : IDisposable
     public async Task Ticking_a_need_on_the_card_shows_on_the_card_in_the_collection_and_survives_finishing()
     {
         await Start("Long: night route", "Long");
-        Lists.Do(e => e.AddNeed(Lists.Track.Lists[0], "Long", "Aim", null, false));
+        Lists.Do(e => e.AddNeed(Lists.Playthrough.Lists[0].Definition, "Long", "Aim", null, false));
         Card("Long: night route").OpenOwnPageCommand.Execute(null);
         var page = Reference.Opened!;
         Assert.False(page.CanFinish);
@@ -251,7 +251,7 @@ public sealed class GoalCardTests : IDisposable
         await Row("My boss").ConnectCommand.ExecuteAsync(null);
         Assert.Equal(["Boss", "Keys", "Long: night route", "Ranks"], dialogs.Pickable);   // the one that looks the same comes first
         Assert.Equal((false, true), (Row("My boss").CanConnect, Row("My boss").HasCardPage));
-        Assert.Equal("My boss", Lists.Track.Includes.FindGoalOfCard(Card("Boss").Item.Id)!.Value.Entry.Title);
+        Assert.Equal("My boss", Lists.Playthrough.FindCard(Card("Boss").Item.Id)!.Goal!.Definition.Title);
         dialogs.Answers.Enqueue(null);
         await Row("Ranks").ConnectCommand.ExecuteAsync(null);
         Assert.Equal(["Ranks", "Keys", "Long: night route"], dialogs.Pickable);   // one that has a goal isn't there

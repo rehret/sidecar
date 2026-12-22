@@ -78,7 +78,7 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     public bool HasGoal => Goal is not null;
     public bool HasNoGoal => Goal is null && owner.Lists is not null;
     public bool CanStart => HasNoGoal || Goal?.CanStart == true;
-    public bool CanFinish => Goal is { IsFinished: false } && owner.Lists!.Track is { } track && track.Requirements.CanFinish(track.Includes.FindGoalOfCard(Item.Id)!.Value.Entry);
+    public bool CanFinish => Goal is { IsFinished: false } && owner.Lists?.Playthrough.FindCard(Item.Id)?.Goal?.CanFinish() == true;
     public ObservableCollection<IncludedViewModel> Includes { get; } = [];
     public bool HasIncludes => Includes.Count > 0;
     /// <summary>The notes that link to it. With a goal, that shows them.</summary>
@@ -99,28 +99,25 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
 
     private void ReadGoal()
     {
-        var goal = owner.Lists?.Track.Includes.FindGoalOfCard(Item.Id);
-        if (goal is not { } found) (goalScreen, Goal) = (null, null);
+        var goal = owner.Lists?.Playthrough.FindCard(Item.Id)?.Goal;
+        if (goal is null) (goalScreen, Goal) = (null, null);
         else
         {
-            if (goalScreen?.File != found.List.File) goalScreen = new ListScreenViewModel(owner.Lists!, found.List);
-            goalScreen!.Update(found.List);
-            Goal = goalScreen.Entries.FirstOrDefault(e => Names.Same(e.Title, found.Entry.Title));
+            if (goalScreen?.File != goal.List.Definition.File) goalScreen = new ListScreenViewModel(owner.Lists!, goal.List);
+            goalScreen!.Update(goal.List);
+            Goal = goalScreen.Entries.FirstOrDefault(e => Names.Same(e.Title, goal.Definition.Title));
         }
         // With a goal, that shows what's included.
-        if (Goal is null && owner.Lists is { } lists && Item.Id is { } id)
-        {
-            var node = lists.Track.Includes.GetCardNode(id);
-            Rows.Sync(Includes, lists.Track.Includes.GetDirectIncludes(node), (r, n) => r.IsFor(n), n => new IncludedViewModel(lists, node, n), (r, n) => r.Update(node, n));
-        }
+        if (Goal is null && owner.Lists is { } lists && lists.Playthrough.FindCard(Item.Id) is { } card)
+            IncludedViewModel.Sync(Includes, IncludedViewModel.For(lists, card));
         else Includes.Clear();
         Rows.Keep(Mentions, Goal is null && owner.Lists is { } of ? of.MentionsOf(Item) : [], m => m.Shows);
-        var place = goal is not { } at ? null : owner.Lists!.Track.Status.GetPlace(at.List, at.Entry) switch
+        var place = goal is null ? null : goal.Place switch
         {
-            GoalPlace.Working => $"working on it in {at.List.Name}",
-            GoalPlace.Later => $"for later in {at.List.Name}",
-            GoalPlace.Finished => $"finished, in {at.List.Name}",
-            _ => $"in {at.List.Name}",
+            GoalPlace.Working => $"working on it in {goal.List.Definition.Name}",
+            GoalPlace.Later => $"for later in {goal.List.Definition.Name}",
+            GoalPlace.Finished => $"finished, in {goal.List.Definition.Name}",
+            _ => $"in {goal.List.Definition.Name}",
         };
         Standing = string.Join(" · ", new[] { string.Join(", ", Item.Groups), place, Goal?.CountText is { } count ? $"{count}{(Goal.HasIncludes ? " in all" : "")}" : null }.Where(t => !string.IsNullOrEmpty(t)));
         OnPropertyChanged(string.Empty);

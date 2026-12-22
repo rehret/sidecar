@@ -289,7 +289,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
     {
         Write("game.yaml", "name: One\nlookup:\n  - name: one.market\n    url: https://one.market/{name}\n  - name: One Wiki (new)\n    url: https://wiki.example/{name}\n");
         Open();
-        Lists.Start(Lists.OpenList!.List, "Trial");
+        Lists.Start(Lists.OpenList!.List.Definition, "Trial");
         string[] names = ["one.market", "One Wiki (new)"];
         Assert.Equal(names, main.Home.Top!.Links.Select(l => l.Name));
         Assert.Equal(names, main.Home.Top.Needs.Single().Links.Select(l => l.Name));
@@ -344,7 +344,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Row("Long").Found.Single().FixCommand.Execute(null);
         Assert.True(main.AsksPage);
         main.SelectedPage!.Check!.Keep("https://other.example/long");
-        Assert.Equal("https://other.example/long", Lists.GoalLinks(Lists.Track.Lists.Single().Entries[0]).Single().Url);
+        Assert.Equal("https://other.example/long", Lists.GoalLinks(Lists.Playthrough.Lists.Single().Definition.Entries[0]).Single().Url);
         Assert.Contains("site: Wiki", Read("terms.yaml"));
     }
 
@@ -513,7 +513,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Write("game.yaml", "name: One\nlookup:\n  - name: Wiki\n    url: https://w.example/?s={name}\n  - name: Builds\n    url: https://w.example/builds?q={name}\n");
         Write("terms.yaml", "terms:\n  - name: Dante\n    url: https://w.example/p/Frames\n  - name: Loki\n    url: https://w.example/p/Frames\n");
         Open("entries:\n  - title: Loki\n  - title: Dante\n");
-        string[] Of(int at) => Lists.GoalLinks(Lists.Track.Lists.Single().Entries[at]).Select(l => l.Url).ToArray();
+        string[] Of(int at) => Lists.GoalLinks(Lists.Playthrough.Lists.Single().Definition.Entries[at]).Select(l => l.Url).ToArray();
         void Fix(string name, string site, string url)
         {
             Lists.ShowList("goals");
@@ -749,13 +749,13 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Write("playthroughs/main/progress.yaml", "have:\n  - name: Core\n    amount: 5\n");
         Open("entries:\n  - title: Ship\n    needs:\n      - name: Core\n        nice: true\n        usedUp: true\n");
         Row("Ship").ToggleDoneCommand.Execute(null);
-        Assert.Equal((5, "(Core)"), (Lists.Track.Requirements.GetAmountHeld("Core"), Panel));   // in the panel until it's ticked
+        Assert.Equal((5, "(Core)"), (Lists.Playthrough.GetAmountHeld("Core"), Panel));   // in the panel until it's ticked
         Assert.False(Lists.Nice.Single().Met);
         Row("Ship").NiceNeeds.Single().ToggleCommand.Execute(null);
-        Assert.Equal((4, ""), (Lists.Track.Requirements.GetAmountHeld("Core"), Panel));
+        Assert.Equal((4, ""), (Lists.Playthrough.GetAmountHeld("Core"), Panel));
         Assert.True(Row("Ship").NiceNeeds.Single().IsMet);
         Lists.UndoCommand.Execute(null);
         Lists.Nice.Single().ToggleCommand.Execute(null);
-        Assert.Equal((4, ""), (Lists.Track.Requirements.GetAmountHeld("Core"), Panel));
+        Assert.Equal((4, ""), (Lists.Playthrough.GetAmountHeld("Core"), Panel));
     }
 }

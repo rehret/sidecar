@@ -170,8 +170,8 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         foreach (var user in users)
         {
             var progress = ListFiles.LoadProgress(game, user);
-            var from = new Tracker([list], progress);
-            if (from.Status.FindProgress(list, entry) is { } was) PutState(user, was with { List = to.File, Title = entry.Title });
+            var from = new Playthrough([list], progress).Lists[0].FindGoal(entry.Title);
+            if (from?.Progress is { } was) PutState(user, was with { List = to.File, Title = entry.Title });
             foreach (var part in PartsOf(progress, list.File, title)) SetHave(user, part with { List = to.File }, progress.Of(part), progress.DateOf(part));
             ForgetEntry(user, list.File, title);
         }
@@ -311,7 +311,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     private static KeyValuePair<string, object?>[] NeedItem(Requirement need) =>
         [new("name", need.Name.Trim()), new("amount", need.Amount), new("part", need.GoalSpecific ? true : null), new("nice", need.Optional ? true : null), new("usedUp", need.Consumed ? true : null)];
 
-    private bool? KindOf(string name) => new Tracker(ListFiles.AllLists(game), NoProgress).Requirements.IsConsumed(name);
+    private bool? KindOf(string name) => new Playthrough(ListFiles.AllLists(game), NoProgress).IsConsumed(name);
 
     public void SetAmount(GoalListDefinition list, string title, string need, int? amount)
     {
@@ -537,9 +537,13 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         // What's had goes in first and the entries' own progress comes out last, so a failure in between loses nothing.
         foreach (var user in users)
         {
-            var track = new Tracker([now], ListFiles.LoadProgress(game, user));
-            foreach (var entry in moving.Where(e => track.Status.IsFinished(now, e)))
-                SetHave(user, entry.Title, Math.Max(1, track.Requirements.GetAmountHeld(entry.Title)), Day.Later(track.State.DateOf(entry.Title), track.Status.FindProgress(now, entry)?.Date));
+            var was = new Playthrough([now], ListFiles.LoadProgress(game, user)).Lists[0];
+            foreach (var goal in moving.Select(e => was.FindGoal(e.Title)).OfType<Goal>().Where(g => g.IsFinished))
+            {
+                var title = goal.Definition.Title;
+                var held = Math.Max(1, was.Playthrough.GetAmountHeld(title));
+                SetHave(user, title, held, Day.Later(was.Playthrough.Progress.DateOf(title), goal.Progress?.Date));
+            }
         }
         Edit(now, p =>
         {
@@ -571,10 +575,10 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         });
         foreach (var user in users)
         {
-            var track = new Tracker([now], ListFiles.LoadProgress(game, user));
+            var was = new Playthrough([now], ListFiles.LoadProgress(game, user)).Lists[0];
             // The goal is worked on if any of them was; a new one made only of what's in Later goes there too. A finished one stays finished.
-            var state = track.State.Entries.LastOrDefault(e => Matches(e, now.File, goal));
-            var places = moving.Select(e => track.Status.GetPlace(now, e)).ToList();
+            var state = was.Playthrough.Progress.Entries.LastOrDefault(e => Matches(e, now.File, goal));
+            var places = moving.Select(e => was.FindGoal(e.Title)?.Place ?? GoalPlace.Working).ToList();
             var place = !existed && places.Contains(GoalPlace.Later) && !places.Contains(GoalPlace.Working) ? GoalPlace.Later : GoalPlace.Working;
             if (state is null) PutState(user, new GoalProgress(now.File, goal, place, Today));
             else if (places.Contains(GoalPlace.Working) && state.Place == GoalPlace.Later) PutState(user, state with { Place = GoalPlace.Working });
@@ -722,25 +726,25 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     /// <summary>Ticks an entry, and takes what it requires and uses up off what's had. One write, so it's all or nothing.</summary>
     public Finished Finish(GoalListDefinition list, string title)
     {
-        var track = Read();
-        var (current, entry) = EntryIn(track, list, title);
-        var before = track.Status.FindProgress(current, entry);
-        if (track.Status.IsFinished(current, entry)) return new Finished(current, entry.Title, [], before);
-        var spent = track.Requirements.GetRequired(entry).Where(n => n.Consumed)
-            .Select(n => (n.Item, Amount: Math.Min(n.Count, track.Requirements.GetAmountHeld(n.Item)), Date: track.State.DateOf(n.Item))).Where(n => n.Amount > 0).ToList();
+        var goal = FindGoal(Read(), list, title);
+        var (current, before, progress) = (goal.List.Definition, goal.Progress, goal.List.Playthrough.Progress);
+        if (goal.IsFinished) return new Finished(current, goal.Definition.Title, [], before);
+        var spent = goal.RequiredItems.Where(n => n.Consumed)
+            .Select(n => (n.Item, Amount: Math.Min(n.Count, progress.Of(n.Item)), Date: progress.DateOf(n.Item))).Where(n => n.Amount > 0).ToList();
         EditProgress(playthrough, p =>
         {
-            foreach (var (need, amount, got) in spent) PutHave(p, need, track.Requirements.GetAmountHeld(need) - amount, got);
-            PutState(p, (before ?? new GoalProgress(current.File, entry.Title, GoalPlace.Working)) with { Place = GoalPlace.Finished, OddPlace = null, Date = Today });
+            foreach (var (need, amount, got) in spent) PutHave(p, need, progress.Of(need) - amount, got);
+            PutState(p, (before ?? new GoalProgress(current.File, goal.Definition.Title, GoalPlace.Working)) with { Place = GoalPlace.Finished, OddPlace = null, Date = Today });
         });
-        return new Finished(current, entry.Title, spent, before);
+        return new Finished(current, goal.Definition.Title, spent, before);
     }
 
-    private Tracker Read() => new(ListFiles.Lists(game, playthrough), ListFiles.LoadProgress(game, playthrough));
+    private Playthrough Read() => new(ListFiles.Lists(game, playthrough), ListFiles.LoadProgress(game, playthrough));
 
-    private static (GoalListDefinition List, GoalDefinition Entry) EntryIn(Tracker track, GoalListDefinition list, string title) =>
-        track.Lists.FirstOrDefault(l => string.Equals(l.Path, list.Path, StringComparison.OrdinalIgnoreCase)) is { } current
-        && current.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) is { } entry ? (current, entry) : throw new GameChangedException();
+    /// <summary>The goal as the files have it now. Throws when its list or the goal is gone.</summary>
+    private static Goal FindGoal(Playthrough current, GoalListDefinition list, string title) =>
+        current.Lists.FirstOrDefault(l => string.Equals(l.Definition.Path, list.Path, StringComparison.OrdinalIgnoreCase))?.FindGoal(title)
+        ?? throw new GameChangedException();
 
     /// <summary>Gives back what finishing took. What was had or spent since still counts.</summary>
     public void Undo(Finished finished)
@@ -787,13 +791,12 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     /// <summary>Takes entries out of Later.</summary>
     public Started Start(IReadOnlyList<(GoalListDefinition List, string Title)> goals)
     {
-        var track = Read();
+        var current = Read();
         var changes = GameFiles.Change(game, () => EditProgress(playthrough, p =>
         {
             foreach (var (list, title) in goals)
             {
-                var (current, entry) = EntryIn(track, list, title);
-                if (track.Status.FindProgress(current, entry) is { Place: GoalPlace.Later } state) PutState(p, state with { Place = GoalPlace.Working, OddPlace = null });
+                if (FindGoal(current, list, title).Progress is { Place: GoalPlace.Later } state) PutState(p, state with { Place = GoalPlace.Working, OddPlace = null });
             }
         }));
         return new Started(changes);
@@ -802,10 +805,9 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     /// <summary>Puts an entry in Later.</summary>
     public void PutInLater(GoalListDefinition list, string title)
     {
-        var track = Read();
-        var (current, entry) = EntryIn(track, list, title);
-        if (track.Status.IsFinished(current, entry)) return;   // finished stays finished
-        PutState(playthrough, (track.Status.FindProgress(current, entry) ?? new GoalProgress(current.File, entry.Title, GoalPlace.Working)) with { Place = GoalPlace.Later, OddPlace = null });
+        var goal = FindGoal(Read(), list, title);
+        if (goal.IsFinished) return;   // finished stays finished
+        PutState(playthrough, (goal.Progress ?? new GoalProgress(goal.List.Definition.File, goal.Definition.Title, GoalPlace.Working)) with { Place = GoalPlace.Later, OddPlace = null });
     }
 
     /// <summary>Gives progress that matched no entry to one that's in the list, with the parts it had.</summary>

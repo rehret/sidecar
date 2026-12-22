@@ -93,8 +93,8 @@ public sealed class ListsViewModelTests : IDisposable
     {
         Open();
         var aim = Lists.Needs.Single(n => n.Name == "Aim");
-        Assert.Equal(["Long", "Boss"], aim.Goals.Select(g => g.Entry.Title));
-        Assert.Equal("https://g.example/long", Assert.Single(aim.Goals[0].Entry.Links).Url);
+        Assert.Equal(["Long", "Boss"], aim.Goals.Select(g => g.Definition.Title));
+        Assert.Equal("https://g.example/long", Assert.Single(aim.Goals[0].Definition.Links).Url);
         Assert.False(Lists.HasFocusLinks);
 
         Lists.Focus = Lists.FocusChoices.Single(c => c.Label.EndsWith("Long"));
@@ -157,18 +157,18 @@ public sealed class ListsViewModelTests : IDisposable
         dialogs.Answers.Enqueue("Two");
         await settings.AddPlaythroughCommand.ExecuteAsync(null);
         main.Reload();
-        Lists.Playthrough = Lists.Playthroughs[1];
+        Lists.ChosenFolder = Lists.Playthroughs[1];
         Lists.Needs[1].SetCount("3");
-        Lists.Finish(Lists.Track.Lists[0], "Long");
+        Lists.Finish(Lists.Playthrough.Lists[0].Definition, "Long");
         Assert.True(Lists.CanUndo);
         Directory.Delete(Path.Combine(Game, "playthroughs", "two"), true);
         Lists.Reload();
-        Assert.Equal("Main", Lists.Playthrough!.Name);
+        Assert.Equal("Main", Lists.ChosenFolder!.Name);
         Assert.False(Lists.CanUndo);
         Assert.Null(Lists.Notice);
 
-        Lists.Finish(Lists.Track.Lists[0], "Long");
-        Lists.Do(e => e.RenameEntry(Lists.Track.Lists[0], "Long", "Longer"));
+        Lists.Finish(Lists.Playthrough.Lists[0].Definition, "Long");
+        Lists.Do(e => e.RenameEntry(Lists.Playthrough.Lists[0].Definition, "Long", "Longer"));
         Assert.False(Lists.CanUndo);
     }
 
@@ -179,7 +179,7 @@ public sealed class ListsViewModelTests : IDisposable
         Lists.StartNeedCommand.Execute(null);
         var form = Lists.Form!;
         form.Name = "Core";
-        Lists.Do(e => e.RenameEntry(Lists.Track.Lists[0], "Long", "Longer"));
+        Lists.Do(e => e.RenameEntry(Lists.Playthrough.Lists[0].Definition, "Long", "Longer"));
         Assert.Equal(["Boss", "Longer"], form.Entries.Select(e => e.Title));
         form.AddCommand.Execute(null);
         Assert.Contains("Pick the entry", form.Error);
@@ -204,8 +204,8 @@ public sealed class ListsViewModelTests : IDisposable
     {
         Write("one", "playthroughs/main/progress.yaml", "entries:\n  - list: builds\n    title: Bos\n    place: finished\n");
         Open();
-        new ListEditor(Game, "main").PutInLater(Lists.Track.Lists[0], "Long");
-        new ListEditor(Game, "main").Start([(Lists.Track.Lists[0], "Long")]);   // leaves place: working
+        new ListEditor(Game, "main").PutInLater(Lists.Playthrough.Lists[0].Definition, "Long");
+        new ListEditor(Game, "main").Start([(Lists.Playthrough.Lists[0].Definition, "Long")]);   // leaves place: working
         Lists.Reload();
         Lists.ShowList("builds");
         Assert.Equal(["Long", "Boss"], Assert.Single(Lists.OpenList!.Leftovers).Candidates());
@@ -413,13 +413,13 @@ public sealed class ListsViewModelTests : IDisposable
         dialogs.Answers.Enqueue("Routes");
         await Lists.NewListWith(new ListLink("North", "https://n.example"));
         Assert.Equal("North", Shown);
-        var list = Lists.Track.Lists.Single();
+        var list = Lists.Playthrough.Lists.Single().Definition;
         Lists.Attach(list, "North", null, new ListLink("North", "https://n.example"));
         Assert.False(Lists.CanUndo);   // it was there already
         Lists.Attach(list, "North", null, new ListLink("Map", "https://m.example"));
-        Assert.Equal(2, Lists.Track.Lists.Single().Entries[0].Links.Count);
+        Assert.Equal(2, Lists.Playthrough.Lists.Single().Definition.Entries[0].Links.Count);
         Lists.UndoCommand.Execute(null);
-        Assert.Equal("North", Assert.Single(Lists.Track.Lists.Single().Entries[0].Links).Title);
+        Assert.Equal("North", Assert.Single(Lists.Playthrough.Lists.Single().Definition.Entries[0].Links).Title);
     }
 
     [Fact]
@@ -493,17 +493,17 @@ public sealed class ListsViewModelTests : IDisposable
         Assert.Equal(["Main", "Second run"], settings.Playthroughs.Select(p => p.Name));
         main.Reload();
         Assert.True(Lists.HasSeveral);
-        Assert.Equal("Main", Lists.Playthrough!.Name);
-        Lists.Playthrough = Lists.Playthroughs[1];
+        Assert.Equal("Main", Lists.ChosenFolder!.Name);
+        Lists.ChosenFolder = Lists.Playthroughs[1];
         Assert.Equal("Aim 0 1, Alloy 0 8", Shown);
         Lists.ShowList("builds");
         Lists.OpenList!.MakeOwnCommand.Execute(null);
-        Assert.False(Lists.OpenList.List.Shared);
+        Assert.False(Lists.OpenList.List.Definition.Shared);
         Lists.OpenList.Entries[0].ToggleDoneCommand.Execute(null);
         Assert.Equal("second-run", Lists.Chosen["one"]);
         main.SelectedGame = main.Games[1];
         main.SelectedGame = main.Games[0];
-        Assert.Equal("Second run", Lists.Playthrough!.Name);
+        Assert.Equal("Second run", Lists.ChosenFolder!.Name);
         Assert.Equal("Aim 0 1, Alloy 0 5", Shown);
     }
 }
