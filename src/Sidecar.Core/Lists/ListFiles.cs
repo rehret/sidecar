@@ -112,17 +112,13 @@ public static class ListFiles
             var (list, title) = (Text(item, "list"), Text(item, "title"));
             if (string.IsNullOrWhiteSpace(list) || string.IsNullOrWhiteSpace(title)) { problems.Add($"{label} needs a list and a title."); continue; }
             if (entries.FirstOrDefault(e => string.Equals(e.List, list, StringComparison.OrdinalIgnoreCase) && Names.Same(e.Title, title)) is { } twice)
-                problems.Add(twice.Place == place ? $"\"{title.Trim()}\" is under {Heading(place)} twice."
-                    : $"\"{title.Trim()}\" is under both {Heading(twice.Place)} and {Heading(place)}; Sidecar goes by {Heading(place)}.");
+                problems.Add($"\"{title.Trim()}\" is under both {Heading(twice.Place)} and {Heading(place)}; Sidecar goes by {Heading(place)}.");
             entries.Add(new EntryProgress(list, title, place, Date(item, title, problems))
             {
                 Spent = Items(item, "spent", $"\"{title}\", spent", problems).Select(s => (Name: s.Node.Kind == YamlNodeKind.Scalar ? s.Node.Value : Text(s.Node, "name"), s.Node))
                     .Where(s => !string.IsNullOrWhiteSpace(s.Name)).Select(s => new SpentNeed(s.Name!.Trim(), Amount(s.Node, s.Name, problems) ?? 1)).ToList(),
             });
         }
-        foreach (var (key, _) in root?.Entries ?? [])
-            if (key.Value is { } k && k is not ("name" or "have") && !Enum.GetValues<GoalPlace>().Any(g => Heading(g) == k))
-                problems.Add($"Sidecar doesn't read \"{k}\" in progress. Goals go under working, later or finished.");
         var name2 = Text(root, "name");
         return new Progress(string.IsNullOrWhiteSpace(name2) ? fallback : name2.Trim(), have, entries, problems, readable) { Held = held, Dates = dates };
     }
