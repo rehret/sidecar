@@ -29,9 +29,9 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     private bool Mentioned(string id) => ListFiles.AllLists(game).Any(l => !l.Readable || l.Entries.Any(e => Same(e.Card, id)))
         || GameLibrary.LoadGame(game).Config?.Pages.Any(p => Same(p.Card, id)) == true;
 
-    private GameList ListAt(string file) => ListFiles.Lists(game, playthrough).FirstOrDefault(l => Same(l.File, file)) ?? throw new GameChangedException();
+    private GoalList ListAt(string file) => ListFiles.Lists(game, playthrough).FirstOrDefault(l => Same(l.File, file)) ?? throw new GameChangedException();
 
-    private static ListEntry EntryIn(GameList list, string title) => list.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) ?? throw new GameChangedException();
+    private static Goal EntryIn(GoalList list, string title) => list.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) ?? throw new GameChangedException();
 
     private void RequireReadable()
     {
@@ -77,14 +77,14 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
         return lists.Start([(list, entry.Title), .. ToStart(track, track.GetAllIncludes(track.GetNode(list, entry)))]);
     }
 
-    private static IEnumerable<(GameList List, string Title)> ToStart(Tracker track, IEnumerable<GoalNode> included) =>
+    private static IEnumerable<(GoalList List, string Title)> ToStart(Tracker track, IEnumerable<GoalNode> included) =>
         included.Where(n => n.Entry is not null && track.GetPlace(n.List!, n.Entry) == GoalPlace.Later).Select(n => (n.List!, n.Entry!.Title));
 
     /// <summary>
     /// Connects a goal that's there to a card. What the goal includes moves to the card where the other has a card too;
     /// so does its place in what includes it.
     /// </summary>
-    public IReadOnlyList<FileChange> Connect(ReferenceItem card, GameList list, string title) => GameFiles.Change(game, () =>
+    public IReadOnlyList<FileChange> Connect(ReferenceItem card, GoalList list, string title) => GameFiles.Change(game, () =>
     {
         RequireReadable();
         var id = IdOf(card);
@@ -107,7 +107,7 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     });
 
     /// <summary>Takes the connection between a goal and its card away. What they include stays with the card, and goes to the goal too.</summary>
-    public IReadOnlyList<FileChange> Disconnect(GameList list, string title) => GameFiles.Change(game, () =>
+    public IReadOnlyList<FileChange> Disconnect(GoalList list, string title) => GameFiles.Change(game, () =>
     {
         RequireReadable();
         if (EntryIn(ListAt(list.File), title).Card is { } id) GiveBack(id, [ListAt(list.File)]);
@@ -201,7 +201,7 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     }
 
     /// <summary>Disconnects goals from a card. Between goals in one list, what the cards held goes to the goals.</summary>
-    private void GiveBack(string id, IReadOnlyList<GameList> among)
+    private void GiveBack(string id, IReadOnlyList<GoalList> among)
     {
         var cards = Includes(files.Load().Items);
         IReadOnlyList<string> Of(string? card) => card is not null && cards.TryGetValue(card, out var ids) ? ids : [];

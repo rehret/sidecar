@@ -59,27 +59,27 @@ public sealed class GoalTests : IDisposable
     private string Read(string path) => File.ReadAllText(dir.Combine(path.Split('/')));
     private ListEditor Editor(string playthrough = "main") => new(dir.Path, playthrough, new Bin(), Day1);
     private Tracker Track(string playthrough = "main") => new(ListFiles.Lists(dir.Path, playthrough), ListFiles.LoadProgress(dir.Path, playthrough));
-    private GameList List => ListFiles.Lists(dir.Path, "main").Single();
-    private static ListEntry Entry(Tracker track, string title) => track.Lists.SelectMany(l => l.Entries).Single(e => e.Title == title);
-    private static string Show(IEnumerable<OpenNeed> needs) => string.Join(", ", needs.Select(n => $"{n.Name} {n.Have}/{n.Total}"));
+    private GoalList List => ListFiles.Lists(dir.Path, "main").Single();
+    private static Goal Entry(Tracker track, string title) => track.Lists.SelectMany(l => l.Entries).Single(e => e.Title == title);
+    private static string Show(IEnumerable<ItemShortfall> needs) => string.Join(", ", needs.Select(n => $"{n.Name} {n.Have}/{n.Total}"));
     private static string Show(Tracker track, string title) => string.Join(", ", track.GetTotalNeeds(track.GetNode(track.Lists[0], Entry(track, title))).Select(n => $"{n.Need.Label} {n.Have}/{n.Total}"));
     private string Places() { var t = Track(); return string.Join(" ", t.Lists[0].Entries.Select(e => t.GetPlace(t.Lists[0], e))); }
-    private static NeedRef Part(string goal, string name = "Blueprint") => new(name, "ships", goal);
+    private static ItemKey Part(string goal, string name = "Blueprint") => new(name, "ships", goal);
 
     [Fact]
     public void A_goal_moves_to_another_list_as_written_with_where_it_stands()
     {
         Write("lists/a.yaml", "name: A\nentries:\n  # why\n  - title: Bow\n    needs:\n      - name: Grip\n        part: true\n  - title: Other\n");
         Write("lists/b.yaml", "name: B\nentries:\n  - title: There\n");
-        GameList A() => ListFiles.Lists(dir.Path, "main").Single(l => l.File == "a");
-        GameList B() => ListFiles.Lists(dir.Path, "main").Single(l => l.File == "b");
+        GoalList A() => ListFiles.Lists(dir.Path, "main").Single(l => l.File == "a");
+        GoalList B() => ListFiles.Lists(dir.Path, "main").Single(l => l.File == "b");
         Editor().PutInLater(A(), "Bow");
-        Editor().SetHave(new NeedRef("Grip", "a", "Bow"), 1);
+        Editor().SetHave(new ItemKey("Grip", "a", "Bow"), 1);
         Editor().MoveEntryTo(A(), "Bow", B());
         Assert.Equal("name: B\nentries:\n  - title: There\n  # why\n  - title: Bow\n    needs:\n      - name: Grip\n        part: true\n", Read("lists/b.yaml"));
         var track = Track();
-        Assert.Equal(1, track.GetAmountHeld(new NeedRef("Grip", "b", "Bow")));
-        Assert.Equal(0, track.GetAmountHeld(new NeedRef("Grip", "a", "Bow")));
+        Assert.Equal(1, track.GetAmountHeld(new ItemKey("Grip", "b", "Bow")));
+        Assert.Equal(0, track.GetAmountHeld(new ItemKey("Grip", "a", "Bow")));
         Assert.Equal(GoalPlace.Later, track.GetPlace(B(), B().Entries[1]));     // its place goes along
         Assert.Equal(GoalPlace.Working, track.GetPlace(B(), B().Entries[0]));
         // Finished stays finished.
@@ -100,7 +100,7 @@ public sealed class GoalTests : IDisposable
         Write("lists/a.yaml", "name: A\nentries:\n  - title: Bow\n");
         Write("playthroughs/second/progress.yaml", "name: Second\n");
         Write("playthroughs/main/lists/own.yaml", "name: Own\nentries:\n  - title: Mine\n");
-        GameList Of(string file) => ListFiles.Lists(dir.Path, "main").Single(l => l.File == file);
+        GoalList Of(string file) => ListFiles.Lists(dir.Path, "main").Single(l => l.File == file);
         Assert.Throws<ArgumentException>(() => Editor().MoveEntryTo(Of("a"), "Bow", Of("own")));
         Editor().MoveEntryTo(Of("own"), "Mine", Of("a"));
         Assert.Equal(["Bow", "Mine"], Of("a").Entries.Select(e => e.Title));
@@ -184,7 +184,7 @@ public sealed class GoalTests : IDisposable
         Editor().SetHave("Steel", 4);
         var track = Track();
         Assert.Equal("Steel 4/5, Pilot 0/1, Scout: Blueprint 0/1, Hauler: Blueprint 0/1", Show(track, "Fleet"));
-        Assert.Equal("Steel 4/5, Pilot 0/1, Scout: Blueprint 0/1, Hauler: Blueprint 0/1", Show(track.GetOpenNeeds(new EntryId("ships", "Fleet"))));
+        Assert.Equal("Steel 4/5, Pilot 0/1, Scout: Blueprint 0/1, Hauler: Blueprint 0/1", Show(track.GetOpenNeeds(new GoalId("ships", "Fleet"))));
         Assert.Equal(0.2, track.GetCompletion(Entry(track, "Fleet"))!.Value, 3);
         // What a finished one used up counts as had.
         Editor().Finish(List, "Hauler");
@@ -304,7 +304,7 @@ public sealed class GoalTests : IDisposable
         Editor().AddNeed(List, "Scout", "Engine", null, false);
         Editor().AddNeed(List, "Fleet", "Engine", null, false);
         foreach (var user in new[] { "main", second }) Editor(user).SetHave("Engine", 1);
-        Need Of(string goal, string name) => Entry(Track(), goal).Needs.Single(n => n.Name == name);
+        Requirement Of(string goal, string name) => Entry(Track(), goal).Needs.Single(n => n.Name == name);
         void Change(string goal, NeedChange was, NeedChange to) => Editor().ChangeNeed(List, goal, was, to, everywhere: true);
         NeedChange engine = new("Engine", null, false, false, false), motor = new("Motor", 3, true, true, true), drive = new("Drive", null, false, false, false);
 

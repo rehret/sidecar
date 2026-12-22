@@ -138,7 +138,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Where goals and needs get their links by name.</summary>
     public SitesViewModel Sites => sites ??= new SitesViewModel(() => SelectedGame?.Config?.Lookup ?? [], SetSites, () => ListsViewModel.SampleName(ListsOfGame()), () => LookUps.Detect(ListsOfGame()), () => Dialogs);
 
-    private IReadOnlyList<GameList> ListsOfGame()
+    private IReadOnlyList<GoalList> ListsOfGame()
     {
         try { return SelectedGame is { } game ? ListFiles.AllLists(game.FolderPath) : []; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }   // only for a suggestion

@@ -6,15 +6,15 @@ using Sidecar.Core.Lists;
 namespace Sidecar.App.ViewModels;
 
 /// <summary>The goal opened up on home: its needs to tick off, each with its links.</summary>
-public sealed partial class TopGoalViewModel(ListsViewModel owner, GameList list, ListEntry entry) : ObservableObject
+public sealed partial class TopGoalViewModel(ListsViewModel owner, GoalList list, Goal entry) : ObservableObject
 {
-    private GameList list = list;
-    private ListEntry entry = entry;
+    private GoalList list = list;
+    private Goal entry = entry;
 
-    public EntryId Id => new(list.File, entry.Title);
+    public GoalId Id => new(list.File, entry.Title);
     public string Title => entry.Title;
-    public GameList List => list;
-    public ListEntry Entry => entry;
+    public GoalList List => list;
+    public Goal Entry => entry;
     public string Detail { get; private set; } = "";
     public double Share { get; private set; }
     public string RingText { get; private set; } = "";
@@ -23,7 +23,7 @@ public sealed partial class TopGoalViewModel(ListsViewModel owner, GameList list
     public ObservableCollection<TopNeedViewModel> Needs { get; } = [];
     public ObservableCollection<LinkChipViewModel> Links { get; } = [];
 
-    public void Update(GameList nowList, ListEntry nowEntry, string game)
+    public void Update(GoalList nowList, Goal nowEntry, string game)
     {
         (list, entry) = (nowList, nowEntry);
         var needs = owner.Track.GetOpenNeeds(Id);

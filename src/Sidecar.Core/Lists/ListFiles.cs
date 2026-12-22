@@ -33,7 +33,7 @@ public static class ListFiles
             .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
-    public static IReadOnlyList<GameList> Lists(string game, string playthrough)
+    public static IReadOnlyList<GoalList> Lists(string game, string playthrough)
     {
         var own = Files(OwnLists(game, playthrough)).Select(p => LoadList(p, shared: false)).ToList();
         var shared = Files(SharedLists(game)).Select(p => LoadList(p, shared: true))
@@ -42,7 +42,7 @@ public static class ListFiles
     }
 
     /// <summary>Every list in the game: the shared ones, and each playthrough's own.</summary>
-    public static IReadOnlyList<GameList> AllLists(string game) =>
+    public static IReadOnlyList<GoalList> AllLists(string game) =>
         Files(SharedLists(game)).Select(p => LoadList(p, shared: true))
             .Concat(Playthroughs(game).SelectMany(t => Files(OwnLists(game, t.Folder))).Select(p => LoadList(p, shared: false))).ToList();
 
@@ -51,27 +51,27 @@ public static class ListFiles
             ? Directory.EnumerateFiles(folder, "*" + Extension).Where(p => string.Equals(Path.GetExtension(p), Extension, StringComparison.OrdinalIgnoreCase))
             : [];
 
-    public static GameList LoadList(string path, bool shared)
+    public static GoalList LoadList(string path, bool shared)
     {
         var file = Path.GetFileNameWithoutExtension(path);
         var problems = new List<string>();
         var root = Read(path, problems, out var readable);
-        var entries = new List<ListEntry>();
+        var entries = new List<Goal>();
         var seen = new HashSet<string>();
         foreach (var (item, label) in Items(root, "entries", "Entry", problems))
         {
             var title = Text(item, "title");
             if (string.IsNullOrWhiteSpace(title)) { problems.Add($"{label} has no title."); continue; }
             if (!seen.Add(Names.Key(title))) { problems.Add($"{label}: there's already an entry called \"{title}\"."); continue; }
-            var needs = new List<Need>();
+            var needs = new List<Requirement>();
             foreach (var (need, needLabel) in Items(item, "needs", $"\"{title}\", need", problems))
             {
                 // A plain name is enough for something that's kept and needed once.
                 var name = need.Kind == YamlNodeKind.Scalar ? need.Value : Text(need, "name");
                 if (string.IsNullOrWhiteSpace(name)) { problems.Add($"{needLabel} has no name."); continue; }
-                needs.Add(new Need(name.Trim(), Amount(need, name, problems), Flag(need, "usedUp"), Links(need, $"\"{name}\"", problems)) { Part = Flag(need, "part"), Nice = Flag(need, "nice") });
+                needs.Add(new Requirement(name.Trim(), Amount(need, name, problems), Flag(need, "usedUp"), Links(need, $"\"{name}\"", problems)) { Part = Flag(need, "part"), Nice = Flag(need, "nice") });
             }
-            entries.Add(new ListEntry(title.Trim(), Links(item, $"\"{title}\"", problems), Text(item, "notes") ?? "", needs)
+            entries.Add(new Goal(title.Trim(), Links(item, $"\"{title}\"", problems), Text(item, "notes") ?? "", needs)
             {
                 List = file,
                 Card = Filled(item, "card"),
@@ -80,7 +80,7 @@ public static class ListFiles
             });
         }
         var listName = Text(root, "name");
-        return new GameList(file, path, string.IsNullOrWhiteSpace(listName) ? file : listName.Trim(), shared, entries, problems, readable);
+        return new GoalList(file, path, string.IsNullOrWhiteSpace(listName) ? file : listName.Trim(), shared, entries, problems, readable);
     }
 
     public static Progress LoadProgress(string game, string playthrough)
@@ -91,7 +91,7 @@ public static class ListFiles
         var problems = new List<string>();
         var root = Read(path, problems, out var readable);
         var have = new Dictionary<string, int>();
-        var held = new List<NeedRef>();
+        var held = new List<ItemKey>();
         var dates = new Dictionary<string, DateOnly>();
         foreach (var (item, label) in Items(root, "have", "Have", problems))
         {
@@ -100,12 +100,12 @@ public static class ListFiles
             if (Amount(item, name, problems, out var broken) is var amount && broken) continue;
             if (amount == 0) continue;
             if ((Filled(item, "list"), Filled(item, "goal")) is var (list, goal) && list is null != goal is null) { problems.Add($"\"{name}\": a part needs both a list and a goal."); continue; }
-            var need = new NeedRef(name.Trim(), list, goal);
+            var need = new ItemKey(name.Trim(), list, goal);
             if (!have.ContainsKey(need.Key)) held.Add(need);
             have[need.Key] = amount ?? 1;
             if (Date(item, name, problems) is { } day) dates[need.Key] = day; else dates.Remove(need.Key);
         }
-        var entries = new List<EntryProgress>();
+        var entries = new List<GoalProgress>();
         foreach (var (item, label) in Items(root, "entries", "Entry", problems))
         {
             var (list, title) = (Text(item, "list"), Text(item, "title"));
@@ -121,7 +121,7 @@ public static class ListFiles
             // Counted as having no record, which is worked on, but left as written.
             if (place is null) problems.Add(string.IsNullOrEmpty(placeText) ? $"\"{title.Trim()}\" has no place. It can be working, later or finished."
                 : $"\"{title.Trim()}\": place can be working, later or finished, not \"{placeText}\".");
-            entries.Add(new EntryProgress(list, title, place ?? GoalPlace.Working, Date(item, title, problems))
+            entries.Add(new GoalProgress(list, title, place ?? GoalPlace.Working, Date(item, title, problems))
             {
                 OddPlace = place is null ? placeText ?? "" : null,
                 Spent = Items(item, "spent", $"\"{title}\", spent", problems).Select(s => (Name: s.Node.Kind == YamlNodeKind.Scalar ? s.Node.Value : Text(s.Node, "name"), s.Node))

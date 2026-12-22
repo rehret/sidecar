@@ -52,8 +52,8 @@ public sealed class ListTests : IDisposable
     private string Read(string path) => File.ReadAllText(dir.Combine(path.Split('/')));
     private ListEditor Editor(string playthrough = "main") => new(dir.Path, playthrough, new Bin());
     private Tracker Track(string playthrough = "main") => new(ListFiles.Lists(dir.Path, playthrough), ListFiles.LoadProgress(dir.Path, playthrough));
-    private GameList List(string playthrough = "main") => ListFiles.Lists(dir.Path, playthrough).Single();
-    private static string Show(IEnumerable<OpenNeed> needs) => string.Join(", ", needs.Select(n => $"{n.Name} {n.Have}/{n.Total}"));
+    private GoalList List(string playthrough = "main") => ListFiles.Lists(dir.Path, playthrough).Single();
+    private static string Show(IEnumerable<ItemShortfall> needs) => string.Join(", ", needs.Select(n => $"{n.Name} {n.Have}/{n.Total}"));
 
     [Fact]
     public void Kept_needs_take_the_highest_amount_and_used_up_ones_add_up()
@@ -61,7 +61,7 @@ public sealed class ListTests : IDisposable
         Write("lists/builds.yaml", Builds);
         Editor().SetHave("ALLOY", 3);
         Assert.Equal("Steady Aim 0/1, Alloy 3/8, Rank 0/12", Show(Track().GetOpenNeeds()));
-        Assert.Equal("Steady Aim 0/1, Alloy 3/3, Rank 0/8", Show(Track().GetOpenNeeds(new EntryId("builds", "long"))));
+        Assert.Equal("Steady Aim 0/1, Alloy 3/3, Rank 0/8", Show(Track().GetOpenNeeds(new GoalId("builds", "long"))));
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public sealed class ListTests : IDisposable
         editor.SetHave("Rank", 8);
         var track = Track();
         Assert.Equal([true, false], track.Lists[0].Entries.Select(track.IsReady));
-        Assert.Equal("steady  AIM 1/1, Alloy 3/5, Rank 8/12", Show(track.GetOpenNeeds(new EntryId("builds", "Boss"))));
+        Assert.Equal("steady  AIM 1/1, Alloy 3/5, Rank 8/12", Show(track.GetOpenNeeds(new GoalId("builds", "Boss"))));
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public sealed class ListTests : IDisposable
     {
         var second = TwoPlaythroughs();
         var own = Editor(second).CreateList("Own", shared: false);
-        GameList Own() => ListFiles.Lists(dir.Path, second).Single(l => l.File == own);
+        GoalList Own() => ListFiles.Lists(dir.Path, second).Single(l => l.File == own);
         Editor(second).AddEntry(Own(), "X");
         Editor(second).AddNeed(Own(), "X", "Level", 9, false);
         Editor(second).SetHave("Level", 7);

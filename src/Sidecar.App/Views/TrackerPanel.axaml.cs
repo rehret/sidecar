@@ -38,7 +38,7 @@ public partial class TrackerPanel : UserControl
             return menu;
         }));
 
-        void Open((Core.Lists.GameList List, Core.Lists.ListEntry Entry) goal)
+        void Open((Core.Lists.GoalList List, Core.Lists.Goal Entry) goal)
         {
             if (lists.GoalLinks(goal.Entry) is { Count: > 0 } links) OpenOneOf(at, links, lists.Open);
             else lists.OpenGoal(goal.List, goal.Entry);

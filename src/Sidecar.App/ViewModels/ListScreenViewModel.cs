@@ -8,11 +8,11 @@ using Sidecar.Core.Lists;
 namespace Sidecar.App.ViewModels;
 
 /// <summary>One whole list, shown in the center, where everything in it can be changed.</summary>
-public sealed partial class ListScreenViewModel(ListsViewModel owner, GameList list) : ObservableObject
+public sealed partial class ListScreenViewModel(ListsViewModel owner, GoalList list) : ObservableObject
 {
     public ListsViewModel Owner => owner;
     public IDialogs? Dialogs => owner.Dialogs;
-    public GameList List { get; private set; } = list;
+    public GoalList List { get; private set; } = list;
     public string File => List.File;
     public string Name => List.Name;
     public bool Readable => List.Readable;
@@ -55,7 +55,7 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GameList l
     private EntryRowViewModel? justAdded;
     [ObservableProperty] private string? newTitle = "";
 
-    public void Update(GameList list)
+    public void Update(GoalList list)
     {
         List = list;
         Rows.Sync(Entries, list.Entries, (r, e) => Names.Same(r.Title, e.Title), e => new EntryRowViewModel(this, e), (r, e) => r.Update(e));

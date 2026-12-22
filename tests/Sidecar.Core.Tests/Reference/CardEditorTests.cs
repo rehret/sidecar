@@ -53,8 +53,8 @@ public sealed class CardEditorTests : IDisposable
     private Dictionary<string, string> All() => Directory.EnumerateFiles(Game, "*", SearchOption.AllDirectories).ToDictionary(p => p, File.ReadAllText);
     private ReferenceItem Card(string name) => Files.Load().Items.Single(i => i.Name == name);
     private Tracker Track() => new(ListFiles.Lists(Game, "main"), ListFiles.LoadProgress(Game, "main"), CardEditor.Includes(Files.Load().Items));
-    private GameList List(string file = "goals") => ListFiles.Lists(Game, "main").Single(l => l.File == file);
-    private static GoalOrCard Goal(GameList list, string title) => new(null, list, title);
+    private GoalList List(string file = "goals") => ListFiles.Lists(Game, "main").Single(l => l.File == file);
+    private static GoalOrCard Goal(GoalList list, string title) => new(null, list, title);
 
     [Fact]
     public void Starting_a_card_makes_a_goal_that_is_being_worked_on_and_undo_takes_it_all_back()

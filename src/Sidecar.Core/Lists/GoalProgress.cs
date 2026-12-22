@@ -2,7 +2,7 @@ namespace Sidecar.Core.Lists;
 
 /// <summary>Where an entry stands. Its record always says its place.</summary>
 /// <param name="Date">The day it got there. Null in files from before dates were kept.</param>
-public sealed record EntryProgress(string List, string Title, GoalPlace Place, DateOnly? Date = null)
+public sealed record GoalProgress(string List, string Title, GoalPlace Place, DateOnly? Date = null)
 {
     public bool Done => Place == GoalPlace.Finished;
 

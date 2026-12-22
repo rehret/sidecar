@@ -6,5 +6,5 @@ namespace Sidecar.App.ViewModels;
 /// <param name="ListName">The entry's list, when the game has more than one.</param>
 public sealed record EntryChoice(string ListFile, string Title, string? ListName = null)
 {
-    public EntryId Id => new(ListFile, Title);
+    public GoalId Id => new(ListFile, Title);
 }

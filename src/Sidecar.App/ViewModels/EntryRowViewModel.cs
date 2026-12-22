@@ -8,9 +8,9 @@ using Sidecar.Core.Lists;
 namespace Sidecar.App.ViewModels;
 
 /// <summary>An entry on its list's own screen: a line that opens to its links, needs and notes.</summary>
-public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEntry entry) : ObservableObject
+public sealed partial class EntryRowViewModel(ListScreenViewModel screen, Goal entry) : ObservableObject
 {
-    private ListEntry entry = entry;
+    private Goal entry = entry;
     private ListsViewModel Owner => screen.Owner;
 
     public string Title => entry.Title;
@@ -80,7 +80,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     partial void OnIsOpenChanged(bool value) => screen.TellOpened();
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsBare), nameof(ShowsNeedHint), nameof(ShowsActions))] private NeedFormViewModel? form;
 
-    public void Update(ListEntry value)
+    public void Update(Goal value)
     {
         entry = value;
         // Rows that stay are kept, so a row being dragged survives the files being read again.

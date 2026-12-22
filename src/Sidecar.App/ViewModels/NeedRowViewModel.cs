@@ -6,12 +6,12 @@ using Sidecar.Core.Lists;
 namespace Sidecar.App.ViewModels;
 
 /// <summary>One need in the panel, with a tick and, where amounts matter, a count.</summary>
-public sealed partial class NeedRowViewModel(ListsViewModel owner, OpenNeed need) : ObservableObject
+public sealed partial class NeedRowViewModel(ListsViewModel owner, ItemShortfall need) : ObservableObject
 {
-    private OpenNeed need = need;
+    private ItemShortfall need = need;
 
-    public NeedRef Need => need.Need;
-    public OpenNeed Open => need;
+    public ItemKey Need => need.Need;
+    public ItemShortfall Open => need;
     public string Name => need.Name;
     public bool Met => need.Met;
     public bool Counted => need.Counted;
@@ -20,16 +20,16 @@ public sealed partial class NeedRowViewModel(ListsViewModel owner, OpenNeed need
     public string For => string.Join(", ", need.For);
     public string ForTip => $"{For}\n{(Goals.Count > 1 ? "Pick one to open" : Goals is [var only] && owner.GoalLinks(only.Entry).Count == 0 ? "Show it" : "Open its page")}";
     /// <summary>The entries that need it, whose own links are a click away too.</summary>
-    public IReadOnlyList<(GameList List, ListEntry Entry)> Goals => owner.GoalsOf(need);
+    public IReadOnlyList<(GoalList List, Goal Entry)> Goals => owner.GoalsOf(need);
     /// <summary>An entry's title, with its list when another entry here has the same one.</summary>
-    public string NameOf((GameList List, ListEntry Entry) goal) =>
+    public string NameOf((GoalList List, Goal Entry) goal) =>
         Goals.Count(g => Names.Same(g.Entry.Title, goal.Entry.Title)) > 1 ? $"{goal.Entry.Title} ({goal.List.Name})" : goal.Entry.Title;
     /// <summary>A part says whose it is already.</summary>
     public bool ShowFor => !need.Need.IsPart && (!owner.IsFocused || Goals.Count > 1 || owner.Focus?.Id?.Title != For);
     public IReadOnlyList<ListLink> Links => owner.LinksOf(need.Need, need.Links);
     public bool HasLinks => Links.Count > 0;
 
-    public void Update(OpenNeed value)
+    public void Update(ItemShortfall value)
     {
         var counted = need.Have != value.Have;
         need = value;

@@ -8,8 +8,8 @@ public sealed class LookUpsTests
     private const string Wiki = "https://wiki.example/?search={name}&title=Special%3ASearch";
     private static ListLink Link(string url) => new(null, url);
 
-    private static GameList List(params (string Title, string? Need, string Url)[] entries) => new("a", "a.yaml", "A", true,
-        entries.Select(e => new ListEntry(e.Title, e.Need is null ? [Link(e.Url)] : [], "", e.Need is null ? [] : [new Need(e.Need, null, false, [Link(e.Url)])])).ToList(), []);
+    private static GoalList List(params (string Title, string? Need, string Url)[] entries) => new("a", "a.yaml", "A", true,
+        entries.Select(e => new Goal(e.Title, e.Need is null ? [Link(e.Url)] : [], "", e.Need is null ? [] : [new Requirement(e.Need, null, false, [Link(e.Url)])])).ToList(), []);
 
     [Fact]
     public void Three_links_that_differ_only_in_the_name_show_the_form()

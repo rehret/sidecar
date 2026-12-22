@@ -6,12 +6,12 @@ using Sidecar.Core.Lists;
 namespace Sidecar.App.ViewModels;
 
 /// <summary>A need of the goal opened up on home.</summary>
-public sealed partial class TopNeedViewModel(ListsViewModel owner, OpenNeed need) : ObservableObject
+public sealed partial class TopNeedViewModel(ListsViewModel owner, ItemShortfall need) : ObservableObject
 {
-    private OpenNeed need = need;
+    private ItemShortfall need = need;
 
-    public NeedRef Need => need.Need;
-    public OpenNeed Open => need;
+    public ItemKey Need => need.Need;
+    public ItemShortfall Open => need;
     public string Name => need.Name;
     public bool Met => need.Met;
     public bool CanAddOne => need.Counted && !need.Met;
@@ -19,7 +19,7 @@ public sealed partial class TopNeedViewModel(ListsViewModel owner, OpenNeed need
     public string CountText => $"{need.Have} / {need.Total}";
     public ObservableCollection<LinkChipViewModel> Links { get; } = [];
 
-    public void Update(OpenNeed value, string game)
+    public void Update(ItemShortfall value, string game)
     {
         need = value;
         Rows.Keep(Links, LinkChipViewModel.For(owner.LinksOf(need.Need, need.Links), game, owner), l => l.Shows);

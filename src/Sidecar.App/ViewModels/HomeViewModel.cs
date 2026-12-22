@@ -207,7 +207,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
         var track = Lists.Track;
         var goals = track.GetActiveGoals().Select(u => (u.List, u.Entry, Share: track.GetCompletion(u.Entry))).OrderByDescending(g => g.Share ?? -1).ToList();
         // The one opened up stays while it's being ticked off, also when another gets closer.
-        var at = Top is null ? -1 : goals.FindIndex(g => new EntryId(g.List.File, g.Entry.Title) == Top.Id);
+        var at = Top is null ? -1 : goals.FindIndex(g => new GoalId(g.List.File, g.Entry.Title) == Top.Id);
         if (goals.Count == 0) Top = null;
         else
         {
@@ -244,7 +244,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
 
     private static DateTime Edited(string path) => File.GetLastWriteTime(path);   // a file that's gone gives a date long ago
 
-    private string Detail(GameList list, ListEntry entry)
+    private string Detail(GoalList list, Goal entry)
     {
         var track = Lists.Track;
         var needs = track.GetTotalNeeds(track.GetNode(list, entry));

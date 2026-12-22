@@ -5,10 +5,10 @@ using Sidecar.Core.Lists;
 namespace Sidecar.App.ViewModels;
 
 /// <summary>An unfinished entry in the panel: one that has everything, or one without needs.</summary>
-public sealed partial class OpenEntryViewModel(ListsViewModel owner, GameList list, ListEntry entry) : ObservableObject
+public sealed partial class OpenEntryViewModel(ListsViewModel owner, GoalList list, Goal entry) : ObservableObject
 {
-    public GameList List { get; private set; } = list;
-    public ListEntry Entry { get; private set; } = entry;
+    public GoalList List { get; private set; } = list;
+    public Goal Entry { get; private set; } = entry;
     public string Title => Entry.Title;
     public bool Ready => owner.Track.IsReady(Entry);
     /// <summary>Where its title leads.</summary>
@@ -16,9 +16,9 @@ public sealed partial class OpenEntryViewModel(ListsViewModel owner, GameList li
     public string Detail => string.Join(" · ", new[] { Ready ? "Has everything" : null, Entry.Notes.Split('\n')[0].Trim() }.Where(s => !string.IsNullOrEmpty(s)));
     public bool HasDetail => Detail.Length > 0;
 
-    public bool IsFor(GameList list, ListEntry entry) => new EntryId(List.File, Title) == new EntryId(list.File, entry.Title);
+    public bool IsFor(GoalList list, Goal entry) => new GoalId(List.File, Title) == new GoalId(list.File, entry.Title);
 
-    public void Update(GameList list, ListEntry entry)
+    public void Update(GoalList list, Goal entry)
     {
         (List, Entry) = (list, entry);
         OnPropertyChanged(string.Empty);

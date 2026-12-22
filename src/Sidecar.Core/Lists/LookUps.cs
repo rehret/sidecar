@@ -96,7 +96,7 @@ public sealed partial class LookUps(IReadOnlyList<LookupConfig> sites, IReadOnly
     private static partial Regex Number();
 
     /// <summary>The address that several links in the lists share but for the name, as one to look names up by. Null when there's none.</summary>
-    public static string? Detect(IEnumerable<GameList> lists)
+    public static string? Detect(IEnumerable<GoalList> lists)
     {
         var forms = new List<(string Form, string Name)>();
         foreach (var entry in lists.SelectMany(l => l.Entries))
