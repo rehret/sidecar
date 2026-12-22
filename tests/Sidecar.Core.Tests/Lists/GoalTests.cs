@@ -227,6 +227,15 @@ public sealed class GoalTests : IDisposable
     }
 
     [Fact]
+    public void A_card_without_a_goal_counts_what_it_includes_even_in_later()
+    {
+        Write("lists/b.yaml", "entries:\n  - title: Small\n    card: small\n    needs: [Two]\n");
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: b\n    title: Small\n    place: later\n");
+        var track = new Tracker(ListFiles.Lists(dir.Path, "main"), ListFiles.LoadProgress(dir.Path, "main"), new Dictionary<string, IReadOnlyList<string>> { ["bare"] = ["small"], ["small"] = [] });
+        Assert.Equal(["Two"], track.Requirements.GetTotals(track.Includes.GetCardNode("bare")).Select(n => n.Item.Name));
+    }
+
+    [Fact]
     public void Every_goal_is_worked_on_until_it_is_put_in_later()
     {
         Assert.Equal("Working Working Working", Places());
