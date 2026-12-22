@@ -105,7 +105,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public bool UsesNeeds => Track.Lists.Any(l => l.Entries.Any(e => e.Needs.Count > 0));
     public bool CanFocus => FocusChoices.Count > 2;
     public bool NothingOpen => Ready.Count + Needs.Count + Plain.Count + Nice.Count == 0 && !IsIdle && Problem is null;
-    public bool CanAddNeed => Form is null && UsesNeeds && Track.Active().Any() && Track.State.Readable;
+    public bool CanAddNeed => Form is null && UsesNeeds && Track.GetActiveGoals().Any() && Track.State.Readable;
 
     // ---- reading ----
 
@@ -187,7 +187,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
             ClearRows();
         }
         Problem = string.Join("\n", Track.State.Problems.Concat(Track.Lists.Where(l => !l.Readable).SelectMany(l => l.Problems))) is { Length: > 0 } text ? text : null;
-        var open = Track.Active().ToList();   // in the order of their lists
+        var open = Track.GetActiveGoals().ToList();   // in the order of their lists
         Rows.Sync(Lists, Track.Lists, (r, l) => r.List.Path == l.Path, l => new ListItemViewModel(this, l), (r, l) => r.Update(l, open.Count(o => ReferenceEquals(o.List, l))));
         MarkOpen();
         Form?.Offer(OpenChoices());
@@ -207,13 +207,13 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         }
         finally { loading = false; }
 
-        var focused = open.Where(o => new EntryId(o.List.File, o.Entry.Title) == Focus!.Id).Select(o => Track.NodeOf(o.List, o.Entry)).SelectMany(n => Track.AllSmaller(n).Prepend(n)).ToHashSet();
-        var shown = open.Where(o => !IsFocused || focused.Contains(Track.NodeOf(o.List, o.Entry))).ToList();
+        var focused = open.Where(o => new EntryId(o.List.File, o.Entry.Title) == Focus!.Id).Select(o => Track.GetNode(o.List, o.Entry)).SelectMany(n => Track.GetAllIncludes(n).Prepend(n)).ToHashSet();
+        var shown = open.Where(o => !IsFocused || focused.Contains(Track.GetNode(o.List, o.Entry))).ToList();
         SyncEntries(Ready, shown.Where(o => Track.IsReady(o.Entry)).ToList());
-        SyncEntries(Plain, shown.Where(o => Track.Required(o.Entry).Count == 0 && Track.CanFinish(o.Entry) && !Track.IsReady(o.Entry)).ToList());
-        Rows.Sync(Needs, Track.Needs(Focus?.Id).OrderBy(n => n.Met).ToList(), (r, n) => r.Need == n.Need, n => new NeedRowViewModel(this, n), (r, n) => r.Update(n));
-        Rows.Sync(Nice, Track.NiceToHave(Focus?.Id).OrderBy(n => n.Met).ToList(), (r, n) => r.Need == n.Need, n => new NeedRowViewModel(this, n), (r, n) => r.Update(n));
-        var later = open.Count > 0 ? [] : Track.Unfinished().ToList();
+        SyncEntries(Plain, shown.Where(o => Track.GetRequiredNeeds(o.Entry).Count == 0 && Track.CanFinish(o.Entry) && !Track.IsReady(o.Entry)).ToList());
+        Rows.Sync(Needs, Track.GetOpenNeeds(Focus?.Id).OrderBy(n => n.Met).ToList(), (r, n) => r.Need == n.Need, n => new NeedRowViewModel(this, n), (r, n) => r.Update(n));
+        Rows.Sync(Nice, Track.GetOpenNiceToHaves(Focus?.Id).OrderBy(n => n.Met).ToList(), (r, n) => r.Need == n.Need, n => new NeedRowViewModel(this, n), (r, n) => r.Update(n));
+        var later = open.Count > 0 ? [] : Track.GetUnfinishedGoals().ToList();
         Rows.Keep(Startable, later.Take(MostStartable).Select(l => new StartRowViewModel(this, l.List, l.Entry.Title, NameIfSeveral(l.List))).ToList(), r => r.Shows);
 
         var links = IsFocused && Ready.Count + Plain.Count == 0 ? shown.Take(1).SelectMany(o => GoalLinks(o.Entry)) : [];
@@ -228,7 +228,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     }
 
     public IReadOnlyList<(GameList List, ListEntry Entry)> GoalsOf(OpenNeed need) =>
-        Track.Lists.SelectMany(l => l.Entries.Select(e => (List: l, Entry: e))).Where(u => need.For.Contains(u.Entry.Title) && u.Entry.Needs.Any(n => Track.RefOf(u.Entry, n) == need.Need)).Select(u => (u.List, u.Entry)).ToList();
+        Track.Lists.SelectMany(l => l.Entries.Select(e => (List: l, Entry: e))).Where(u => need.For.Contains(u.Entry.Title) && u.Entry.Needs.Any(n => Track.GetNeedRef(u.Entry, n) == need.Need)).Select(u => (u.List, u.Entry)).ToList();
 
     private const int MostStartable = 4;
 
@@ -401,7 +401,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         Show(Map.Mentions([NoteTargets.Of(list, goal), .. CardOf(goal) is { } card ? new[] { NoteTargets.Of(card) } : []]));
 
     public IReadOnlyList<MentionViewModel> MentionsOf(ReferenceItem card) =>
-        Show(Map.Mentions([NoteTargets.Of(card), .. Track.GoalOf(card.Id) is { } goal ? new[] { NoteTargets.Of(goal.List, goal.Entry) } : []]));
+        Show(Map.Mentions([NoteTargets.Of(card), .. Track.FindGoalOfCard(card.Id) is { } goal ? new[] { NoteTargets.Of(goal.List, goal.Entry) } : []]));
 
     private IReadOnlyList<MentionViewModel> Show(IReadOnlyList<NoteMention> mentions) => MentionViewModel.For(mentions, m => OpenMention?.Invoke(m));
 
@@ -524,7 +524,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public async Task Connect(GameList list, ListEntry entry)
     {
         if (Dialogs is null) return;
-        var free = Cards.Where(c => c.Id is null || Track.GoalOf(c.Id) is null).ToList();
+        var free = Cards.Where(c => c.Id is null || Track.FindGoalOfCard(c.Id) is null).ToList();
         if (free.Count == 0) { await Dialogs.Inform("Connect to a card", "Every card in Reference has a goal already."); return; }
         var choices = free.Select(c => (Text: free.Count(o => Names.Same(o.Name, c.Name)) > 1 ? $"{c.Name} ({c.File ?? c.Url})" : c.Name, Card: c)).ToList();
         // What looks like the same thing comes first.
@@ -540,18 +540,18 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     {
         if (Dialogs is null) return;
         var bigger = node is null ? new GoalOrCard(card) : AsChoice(node);
-        var inside = node is null ? [] : Track.Smaller(node);
+        var inside = node is null ? [] : Track.GetDirectIncludes(node);
         bool Fits(GoalNode other) => node is null || Track.CanInclude(node, other) && !inside.Contains(other);
         var choices = new List<(string Text, GoalOrCard Choice)>();
         if (bigger.Card is not null)
             foreach (var other in Cards.Where(c => c != bigger.Card))
             {
-                var goal = Track.GoalOf(other.Id);
-                if (other.Id is null || Fits(Track.NodeOfCard(other.Id))) choices.Add((other.Name, new GoalOrCard(other, goal?.List, goal?.Entry.Title)));
+                var goal = Track.FindGoalOfCard(other.Id);
+                if (other.Id is null || Fits(Track.GetCardNode(other.Id))) choices.Add((other.Name, new GoalOrCard(other, goal?.List, goal?.Entry.Title)));
             }
         if (bigger.List is { } list)
             foreach (var entry in list.Entries.Where(e => !Names.Same(e.Title, bigger.Title!)))
-                if (Track.NodeOf(list, entry) is var other && (bigger.Card is null || other.Card is null) && Fits(other)) choices.Add((entry.Title, new GoalOrCard(null, list, entry.Title)));
+                if (Track.GetNode(list, entry) is var other && (bigger.Card is null || other.Card is null) && Fits(other)) choices.Add((entry.Title, new GoalOrCard(null, list, entry.Title)));
         if (choices.Count == 0)
         {
             await Dialogs.Inform("Include another", bigger.Card is null ? "A goal can include others in the same list, and there are none left. With a card in Reference each, they can be in different lists." : "There's nothing else in Reference to include.");
@@ -594,7 +594,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     public void SetHave(NeedRef need, int amount)
     {
-        var (got, had) = (Track.State.DateOf(need), Track.Have(need));
+        var (got, had) = (Track.State.DateOf(need), Track.GetAmountHeld(need));
         if (!Do(e => e.SetHave(need, amount))) return;
         // One stray click shouldn't cost a count.
         if (amount == 0 && had > 1) Say($"{need.Label}: {had} down to none", e => e.SetHave(need, had, got));
@@ -623,7 +623,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public string? AddNeed(EntryChoice entry, string name, int? amount, bool usedUp, bool part = false, bool nice = false) =>
         Attempt(e => e.AddNeed(Find(entry.ListFile) ?? throw new GameChangedException(), entry.Title, name, amount, usedUp, part, nice));
 
-    private List<EntryChoice> OpenChoices() => Names.InOrder(Track.Active(), u => u.Entry.Title).Select(u => new EntryChoice(u.List.File, u.Entry.Title, NameIfSeveral(u.List))).ToList();
+    private List<EntryChoice> OpenChoices() => Names.InOrder(Track.GetActiveGoals(), u => u.Entry.Title).Select(u => new EntryChoice(u.List.File, u.Entry.Title, NameIfSeveral(u.List))).ToList();
 
     private string? NameIfSeveral(GameList list) => Track.Lists.Count > 1 ? list.Name : null;
 
@@ -632,7 +632,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     {
         var entries = OpenChoices();
         // The one that's shown, else the first in the order of the lists, which is the player's own.
-        var first = Focus?.Id ?? Track.Active().Select(u => (EntryId?)new EntryId(u.List.File, u.Entry.Title)).FirstOrDefault();
+        var first = Focus?.Id ?? Track.GetActiveGoals().Select(u => (EntryId?)new EntryId(u.List.File, u.Entry.Title)).FirstOrDefault();
         Form = new NeedFormViewModel(this, entries, entries.FirstOrDefault(e => e.Id == first), () => Form = null);
     }
 

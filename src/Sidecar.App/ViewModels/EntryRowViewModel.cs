@@ -28,21 +28,21 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     /// <summary>The notes that link to it.</summary>
     public ObservableCollection<MentionViewModel> Mentions { get; } = [];
     public bool HasMentions => Mentions.Count > 0;
-    private GoalNode Node => Owner.Track.NodeOf(screen.List, entry);
-    private string? Within => Owner.Track.Bigger(Node) is { Count: > 0 } bigger ? "Part of " + string.Join(", ", bigger.Select(Owner.NameOf)) : null;
+    private GoalNode Node => Owner.Track.GetNode(screen.List, entry);
+    private string? Within => Owner.Track.GetIncludedBy(Node) is { Count: > 0 } bigger ? "Part of " + string.Join(", ", bigger.Select(Owner.NameOf)) : null;
 
     /// <summary>Where its name leads, besides its own links.</summary>
     public ObservableCollection<LinkChipViewModel> Found { get; } = [];
     public bool HasFound => Found.Count > 0;
 
-    public GoalPlace Place => Owner.Track.PlaceOf(screen.List, entry);
+    public GoalPlace Place => Owner.Track.GetPlace(screen.List, entry);
     public bool CanStart => Place == GoalPlace.Later;
     public bool IsLater => Place == GoalPlace.Later;
     public bool IsWorking => Place == GoalPlace.Working;
     public bool HasCard => Owner.CardOf(entry) is not null;
     public bool CanConnect => !HasCard && Owner.HasCards;
     /// <summary>How much of all it takes is there.</summary>
-    public string? CountText => IsFinished || Owner.Track.Total(Node) is not { Count: > 0 } needs ? null : $"{needs.Count(n => n.Met)} of {needs.Count}";
+    public string? CountText => IsFinished || Owner.Track.GetTotalNeeds(Node) is not { Count: > 0 } needs ? null : $"{needs.Count(n => n.Met)} of {needs.Count}";
     public bool ShowsNeedHint => !HasNeeds && !HasNiceNeeds && !HasIncludes && Form is null;
     public bool ShowsActions => Form is null;
     public string AddNeedText => HasNeeds || HasNiceNeeds ? "Add a need" : "Add what it needs";
@@ -58,16 +58,16 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
     {
         get
         {
-            var needs = Owner.Track.Total(Node);
+            var needs = Owner.Track.GetTotalNeeds(Node);
             var missing = needs.Where(n => !n.Met).Select(n => n.Need.Name).ToList();
-            var wanted = Owner.Track.OwnNeeds(entry).Where(n => n.Nice && !Owner.Track.IsMet(screen.List, entry, n)).Select(n => n.Name).ToList();
+            var wanted = Owner.Track.GetOwnNeeds(entry).Where(n => n.Nice && !Owner.Track.IsMet(screen.List, entry, n)).Select(n => n.Name).ToList();
             return string.Join(" · ", new[]
             {
                 Includes.Count == 0 ? null : "Includes " + Few(Includes.Select(i => i.Name)),
                 Within,
                 needs.Count == 0 || IsFinished ? null : missing.Count == 0 ? null : missing.Count == needs.Count ? "Needs " + Few(missing) : "Still needs " + Few(missing),
-                IsFinished || missing.Count > 0 ? null : Owner.Track.WaitsFor(entry) is { Count: > 0 } first ? "Waiting for " + Few(first.Select(Owner.NameOf)) : needs.Count > 0 ? "Has everything" : null,
-                !IsFinished ? null : wanted.Count > 0 ? "Still wants " + Few(wanted) : Owner.Track.ProgressOf(screen.List, entry)?.Date is { } day ? $"Finished {day:MMM d}" : null,
+                IsFinished || missing.Count > 0 ? null : Owner.Track.FindBlockingGoals(entry) is { Count: > 0 } first ? "Waiting for " + Few(first.Select(Owner.NameOf)) : needs.Count > 0 ? "Has everything" : null,
+                !IsFinished ? null : wanted.Count > 0 ? "Still wants " + Few(wanted) : Owner.Track.FindProgress(screen.List, entry)?.Date is { } day ? $"Finished {day:MMM d}" : null,
                 Links.Count == 0 ? null : Links.Count == 1 ? "1 link" : $"{Links.Count} links",
                 Notes.Split('\n')[0].Trim() is { Length: > 0 } line ? line : null,
             }.Where(s => s is not null));
@@ -89,7 +89,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, ListEn
         foreach (var (rows, nice) in new[] { (Needs, false), (NiceNeeds, true) })
             Rows.Sync(rows, entry.Needs.Where(n => n.Nice == nice).ToList(), (r, n) => Names.Same(r.Name, n.Name), n => new EntryNeedViewModel(screen, entry, n), (r, n) => r.Update(screen, entry, n));
         var node = Node;
-        Rows.Sync(Includes, Owner.Track.Smaller(node), (r, n) => r.IsFor(n), n => new IncludedViewModel(Owner, node, n), (r, n) => r.Update(node, n));
+        Rows.Sync(Includes, Owner.Track.GetDirectIncludes(node), (r, n) => r.IsFor(n), n => new IncludedViewModel(Owner, node, n), (r, n) => r.Update(node, n));
         Rows.Keep(Mentions, Owner.MentionsOf(screen.List, entry), m => m.Shows);
         OnPropertyChanged(string.Empty);
     }

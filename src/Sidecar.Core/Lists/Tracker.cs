@@ -1,241 +1,371 @@
 namespace Sidecar.Core.Lists;
 
-/// <summary>What the lists and the progress add up to. Works on what was read; changes go through ListEditor.</summary>
+/// <summary>
+/// Answers questions about a playthrough's lists and progress, as read from its files: what's needed, what's
+/// finished, what includes what. It never changes anything; changes go through ListEditor.
+/// </summary>
 public sealed class Tracker
 {
-    private readonly Dictionary<EntryId, EntryProgress> progress = [];
-    private readonly HashSet<string> usedUp = [];
+    private readonly Dictionary<EntryId, EntryProgress> progressById = [];
+    private readonly HashSet<string> usedUpNames = [];
     private readonly Dictionary<string, IReadOnlyList<string>> cards;
-    private readonly Dictionary<string, (GameList List, ListEntry Entry)> goalOf = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <param name="cards">The ids of the game's reference cards, each with the ids it includes.</param>
-    public Tracker(IReadOnlyList<GameList> lists, Progress state, IReadOnlyDictionary<string, IReadOnlyList<string>>? cards = null)
+    private readonly Dictionary<string, (GameList List, ListEntry Entry)> goalByCard =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <param name="cards">The ids of the game's reference cards, each with the ids of the cards it includes.</param>
+    public Tracker(IReadOnlyList<GameList> lists,
+        Progress state,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? cards = null)
     {
         Lists = lists;
         State = state;
         this.cards = new(cards ?? new Dictionary<string, IReadOnlyList<string>>(), StringComparer.OrdinalIgnoreCase);
-        foreach (var p in state.Entries) progress[new EntryId(p.List, p.Title)] = p;
+        foreach (var progress in state.Entries) progressById[new EntryId(progress.List, progress.Title)] = progress;
         foreach (var list in lists)
-            foreach (var entry in list.Entries)
-            {
-                if (entry.Card is { } card) goalOf.TryAdd(card, (list, entry));
-            }
-        // One name is one thing across the game; if entries disagree about its kind, it counts as used up.
-        foreach (var need in SharedNeeds().Where(n => n.UsedUp)) usedUp.Add(Names.Key(need.Name));
+        foreach (var entry in list.Entries)
+        {
+            if (entry.Card is { } card) goalByCard.TryAdd(card, (list, entry));
+        }
+
+        // A name means the same thing everywhere in the game. If any entry uses it up, it counts as used up for all of them.
+        foreach (var need in GetSharedNeeds().Where(n => n.UsedUp)) usedUpNames.Add(Names.Key(need.Name));
     }
 
     public IReadOnlyList<GameList> Lists { get; }
     public Progress State { get; }
 
-    /// <summary>Parts belong to their entry, so their names say nothing about others.</summary>
-    private IEnumerable<Need> SharedNeeds() => Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs).Where(n => !n.Part);
+    /// <summary>Every need that isn't a part. A part belongs to its own entry, so its name doesn't affect other entries.</summary>
+    private IEnumerable<Need> GetSharedNeeds() =>
+        Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs).Where(n => !n.Part);
 
-    /// <summary>The amounts together, stopping at the largest number there is.</summary>
-    private static int Sum(IEnumerable<int> amounts) => (int)Math.Min(int.MaxValue, amounts.Sum(n => (long)n));
+    /// <summary>Adds the amounts, capping the result at int.MaxValue instead of overflowing.</summary>
+    private static int SumCapped(IEnumerable<int> amounts) => (int)Math.Min(int.MaxValue, amounts.Sum(n => (long)n));
 
-    public int Have(NeedRef need) => State.Of(need);
+    public int GetAmountHeld(NeedRef need) => State.Of(need);
 
-    private GameList? ListOf(ListEntry entry) => Lists.FirstOrDefault(l => string.Equals(l.File, entry.List, StringComparison.OrdinalIgnoreCase));
+    private GameList? FindList(ListEntry entry) =>
+        Lists.FirstOrDefault(l => string.Equals(l.File, entry.List, StringComparison.OrdinalIgnoreCase));
 
-    public NeedRef RefOf(ListEntry entry, Need need) => need.Part ? new NeedRef(need.Name, entry.List, entry.Title) : need.Name;
+    public NeedRef GetNeedRef(ListEntry entry, Need need) =>
+        need.Part ? new NeedRef(need.Name, entry.List, entry.Title) : need.Name;
 
-    /// <summary>True or false for a name some entry already needs, null for a new one.</summary>
-    public bool? IsUsedUp(string name) =>
-        usedUp.Contains(Names.Key(name)) ? true : SharedNeeds().Any(n => Names.Same(n.Name, name)) ? false : null;
+    /// <summary>Whether a name is used up: true or false when some entry already needs it, null when none does.</summary>
+    public bool? IsUsedUp(string name)
+    {
+        if (usedUpNames.Contains(Names.Key(name))) return true;
+        if (GetSharedNeeds().Any(n => Names.Same(n.Name, name))) return false;
+        return null;
+    }
 
-    /// <summary>The same for one entry's need, which can be a part.</summary>
-    public bool IsUsedUp(Need need) => need.Part ? need.UsedUp : usedUp.Contains(Names.Key(need.Name));
+    /// <summary>Whether one entry's need is used up. A part decides that for itself.</summary>
+    public bool IsUsedUp(Need need) => need.Part ? need.UsedUp : usedUpNames.Contains(Names.Key(need.Name));
 
-    public EntryProgress? ProgressOf(GameList list, ListEntry entry) => progress.GetValueOrDefault(new EntryId(list.File, entry.Title));
+    public EntryProgress? FindProgress(GameList list, ListEntry entry) =>
+        progressById.GetValueOrDefault(new EntryId(list.File, entry.Title));
 
-    public bool IsFinished(GameList list, ListEntry entry) => ProgressOf(list, entry)?.Place == GoalPlace.Finished;
+    public bool IsFinished(GameList list, ListEntry entry) => FindProgress(list, entry)?.Place == GoalPlace.Finished;
 
-    public IEnumerable<(GameList List, ListEntry Entry)> Unfinished() =>
+    public IEnumerable<(GameList List, ListEntry Entry)> GetUnfinishedGoals() =>
         Lists.SelectMany(l => l.Entries.Where(e => !IsFinished(l, e)).Select(e => (l, e)));
 
     // ---- what's being worked on ----
 
-    /// <summary>Goals are worked on unless they were put in Later or finished.</summary>
-    public GoalPlace PlaceOf(GameList list, ListEntry entry) =>
-        ProgressOf(list, entry)?.Place ?? GoalPlace.Working;
+    /// <summary>A goal with no progress record counts as being worked on.</summary>
+    public GoalPlace GetPlace(GameList list, ListEntry entry) => FindProgress(list, entry)?.Place ?? GoalPlace.Working;
 
-    /// <summary>What counts now: every unfinished goal, less the ones for later.</summary>
-    public IEnumerable<(GameList List, ListEntry Entry)> Active() => Unfinished().Where(u => PlaceOf(u.List, u.Entry) != GoalPlace.Later);
+    /// <summary>Every goal that isn't finished or in Later.</summary>
+    public IEnumerable<(GameList List, ListEntry Entry)> GetActiveGoals() =>
+        GetUnfinishedGoals().Where(goal => GetPlace(goal.List, goal.Entry) != GoalPlace.Later);
 
     // ---- needs ----
 
-    /// <summary>What one entry needs. Something it requires and would also like more of counts as required.</summary>
-    public IReadOnlyList<OwnNeed> OwnNeeds(ListEntry entry) =>
-        entry.Needs.GroupBy(n => RefOf(entry, n)).Select(g =>
+    /// <summary>What one entry needs, one row per thing. If the entry both requires something and lists it as nice to have, it counts as required.</summary>
+    public IReadOnlyList<OwnNeed> GetOwnNeeds(ListEntry entry) =>
+        entry.Needs.GroupBy(n => GetNeedRef(entry, n)).Select(group =>
         {
-            var nice = g.All(n => n.Nice);
-            var counted = g.Where(n => n.Nice == nice).Select(n => n.Count);
-            var spent = g.Key.IsPart ? g.Any(n => n.UsedUp) : usedUp.Contains(g.Key.Key);
-            return new OwnNeed(g.Key, spent ? Sum(counted) : counted.Max(), spent, nice);
+            var nice = group.All(n => n.Nice);
+            var amounts = group.Where(n => n.Nice == nice).Select(n => n.Count);
+            var usedUp = group.Key.IsPart ? group.Any(n => n.UsedUp) : usedUpNames.Contains(group.Key.Key);
+            // Used-up amounts add up; for something kept, the highest amount is enough.
+            return new OwnNeed(group.Key, usedUp ? SumCapped(amounts) : amounts.Max(), usedUp, nice);
         }).ToList();
 
-    public IReadOnlyList<OwnNeed> Required(ListEntry entry) => OwnNeeds(entry).Where(n => !n.Nice).ToList();
-
-    /// <summary>The goals it includes that have to be finished first. One that was put in Later doesn't hold it up, nor does one that includes this one in turn.</summary>
-    public IReadOnlyList<GoalNode> WaitsFor(ListEntry entry) =>
-        ListOf(entry) is { } list ? Counted(NodeOf(list, entry)).Where(n => n.Entry is not null && !IsFinished(n.List!, n.Entry)
-            && !Counted(NodeOf(n.List!, n.Entry)).Any(m => m.List?.File == list.File && Names.Same(m.Entry!.Title, entry.Title))).ToList() : [];
-
-    /// <summary>Nothing it needs or includes is in the way of finishing it. So too when there's nothing of either.</summary>
-    public bool CanFinish(ListEntry entry) => Required(entry).All(n => Have(n.Need) >= n.Count) && WaitsFor(entry).Count == 0;
-
-    /// <summary>Takes something, and all of that is there.</summary>
-    public bool IsReady(ListEntry entry) => CanFinish(entry)
-        && (Required(entry).Count > 0 || ListOf(entry) is { } list && Counted(NodeOf(list, entry)).Any(n => n.Entry is not null));
-
-    /// <summary>Whether an entry has what it needs of something. A finished one has what it required, whatever is held since.</summary>
-    public bool IsMet(GameList list, ListEntry entry, OwnNeed need) =>
-        !IsFinished(list, entry) ? Have(need.Need) >= need.Count : !need.Nice || Unspent(list, entry, need) == 0;
-
-    /// <summary>What a finished entry still takes of a nice to have.</summary>
-    private int Unspent(GameList list, ListEntry entry, OwnNeed need) => !need.UsedUp ? Have(need.Need) >= need.Count ? 0 : need.Count
-        : Math.Max(0, need.Count - Sum(ProgressOf(list, entry)?.Spent.Where(s => Names.Same(s.Name, need.Name)).Select(s => s.Amount) ?? []));
-
-    /// <summary>How far along an entry's needs are, with those of what it includes, from 0 to 1: the average over them, so 7 of 8 counts as 7/8. None without needs.</summary>
-    public double? Share(ListEntry entry) =>
-        ListOf(entry) is { } list && Total(NodeOf(list, entry)) is { Count: > 0 } needs ? needs.Average(n => n.Total == 0 ? 1 : (double)n.Have / n.Total) : null;
+    public IReadOnlyList<OwnNeed> GetRequiredNeeds(ListEntry entry) => GetOwnNeeds(entry).Where(n => !n.Nice).ToList();
 
     /// <summary>
-    /// What's required for a goal and for everything it includes: kept things count once at the highest amount,
-    /// used-up amounts add up. One that's for later is left out, unless the goal itself is.
+    /// The goals this one includes that have to be finished first. A goal in Later doesn't block it, and neither
+    /// does a goal that includes this one in turn.
     /// </summary>
-    public IReadOnlyList<TotalNeed> Total(GoalNode node) =>
-        Counted(node).Prepend(node).Where(n => n.Entry is not null)
-            .SelectMany(n => Required(n.Entry!).Select(need => (need, Finished: IsFinished(n.List!, n.Entry!)))).GroupBy(n => n.need.Need).Select(g =>
+    public IReadOnlyList<GoalNode> FindBlockingGoals(ListEntry entry)
+    {
+        if (FindList(entry) is not { } list) return [];
+        var blocking = new List<GoalNode>();
+        foreach (var included in GetCountedIncludes(GetNode(list, entry)))
         {
-            var done = g.Where(n => n.Finished).Select(n => n.need.Count);
-            var held = Have(g.Key);
-            if (!g.First().need.UsedUp) return new TotalNeed(g.Key, Math.Min(Math.Max(held, done.DefaultIfEmpty(0).Max()), g.Max(n => n.need.Count)), g.Max(n => n.need.Count));
-            var total = Sum(g.Select(n => n.need.Count));
-            return new TotalNeed(g.Key, (int)Math.Min(total, (long)Sum(done) + held), total);
-        }).ToList();
+            if (included.Entry is null || IsFinished(included.List!, included.Entry)) continue;
+            var includesThisGoal = GetCountedIncludes(GetNode(included.List!, included.Entry))
+                .Any(m => m.List?.File == list.File && Names.Same(m.Entry!.Title, entry.Title));
+            if (!includesThisGoal) blocking.Add(included);
+        }
 
+        return blocking;
+    }
+
+    /// <summary>Whether everything it requires is held and nothing it includes blocks it. True when it requires and includes nothing.</summary>
+    public bool CanFinish(ListEntry entry) =>
+        GetRequiredNeeds(entry).All(n => GetAmountHeld(n.Need) >= n.Count) && FindBlockingGoals(entry).Count == 0;
+
+    /// <summary>Whether it can be finished and has something to finish: a requirement, or a goal it includes.</summary>
+    public bool IsReady(ListEntry entry)
+    {
+        if (!CanFinish(entry)) return false;
+        if (GetRequiredNeeds(entry).Count > 0) return true;
+        return FindList(entry) is { } list && GetCountedIncludes(GetNode(list, entry)).Any(n => n.Entry is not null);
+    }
+
+    /// <summary>Whether an entry has enough of a need. A finished entry keeps what it required, whatever is held now.</summary>
+    public bool IsMet(GameList list, ListEntry entry, OwnNeed need)
+    {
+        if (!IsFinished(list, entry)) return GetAmountHeld(need.Need) >= need.Count;
+        return !need.Nice || GetRemainingNiceAmount(list, entry, need) == 0;
+    }
+
+    /// <summary>How much more of a nice to have a finished entry still wants.</summary>
+    private int GetRemainingNiceAmount(GameList list, ListEntry entry, OwnNeed need)
+    {
+        if (!need.UsedUp) return GetAmountHeld(need.Need) >= need.Count ? 0 : need.Count;
+        var spent = FindProgress(list, entry)?.Spent.Where(s => Names.Same(s.Name, need.Name)).Select(s => s.Amount) ??
+                    [];
+        return Math.Max(0, need.Count - SumCapped(spent));
+    }
+
+    /// <summary>
+    /// How far along a goal is, from 0 to 1, counting the needs of the goals it includes too. It's the average over
+    /// the needs, so having 7 of 8 of something counts as 7/8. Null when there are no needs.
+    /// </summary>
+    public double? GetCompletion(ListEntry entry)
+    {
+        if (FindList(entry) is not { } list) return null;
+        var needs = GetTotalNeeds(GetNode(list, entry));
+        if (needs.Count == 0) return null;
+        return needs.Average(n => n.Total == 0 ? 1 : (double)n.Have / n.Total);
+    }
+
+    /// <summary>
+    /// What a goal and everything it includes require, one row per thing. Goals in Later are left out, unless the goal
+    /// itself is in Later.
+    /// </summary>
+    public IReadOnlyList<TotalNeed> GetTotalNeeds(GoalNode node)
+    {
+        var goals = GetCountedIncludes(node).Prepend(node).Where(n => n.Entry is not null);
+        var required = goals.SelectMany(goal =>
+            GetRequiredNeeds(goal.Entry!).Select(need => (Need: need, Finished: IsFinished(goal.List!, goal.Entry!))));
+        return required.GroupBy(r => r.Need.Need).Select(group =>
+        {
+            var finishedAmounts = group.Where(r => r.Finished).Select(r => r.Need.Count);
+            var held = GetAmountHeld(group.Key);
+            if (!group.First().Need.UsedUp)
+            {
+                // Something kept is needed once, at the highest amount any goal asks for.
+                var highest = group.Max(r => r.Need.Count);
+                var have = Math.Min(Math.Max(held, finishedAmounts.DefaultIfEmpty(0).Max()), highest);
+                return new TotalNeed(group.Key, have, highest);
+            }
+
+            // Something used up adds up across goals, and what finished goals spent counts as had.
+            var total = SumCapped(group.Select(r => r.Need.Count));
+            return new TotalNeed(group.Key, (int)Math.Min(total, (long)SumCapped(finishedAmounts) + held), total);
+        }).ToList();
+    }
+
+    /// <summary>One goal's want of one thing, before the wants are combined into a row per thing.</summary>
     private sealed record Wanted(GameList List, ListEntry Entry, OwnNeed Need, int Amount, bool Finished);
 
-    /// <summary>What every goal being worked on requires, or one with what it includes. Used-up amounts add up; for kept ones the highest counts.</summary>
-    public IReadOnlyList<OpenNeed> Needs(EntryId? only = null) =>
-        Gather(Among(only).Where(g => !IsFinished(g.List, g.Entry)).SelectMany(g => Required(g.Entry).Select(n => new Wanted(g.List, g.Entry, n, n.Count, false))), nice: false);
+    /// <summary>
+    /// What the active goals require, one row per thing; or, given a goal, what it and the goals it includes require.
+    /// Used-up amounts add up; for something kept, the highest amount counts.
+    /// </summary>
+    public IReadOnlyList<OpenNeed> GetOpenNeeds(EntryId? only = null)
+    {
+        var wanted = GetGoalsToCount(only)
+            .Where(goal => !IsFinished(goal.List, goal.Entry))
+            .SelectMany(goal =>
+                GetRequiredNeeds(goal.Entry).Select(n => new Wanted(goal.List, goal.Entry, n, n.Count, false)));
+        return CombineIntoOpenNeeds(wanted, nice: false);
+    }
 
     /// <summary>
-    /// What's nice to have for the same goals, also for finished ones until it's there. Something that a goal being
-    /// worked on requires is left to <see cref="Needs"/>.
+    /// What's nice to have for the same goals, and for finished goals until they have it. Anything an active goal
+    /// requires is left to <see cref="GetOpenNeeds"/>.
     /// </summary>
-    public IReadOnlyList<OpenNeed> NiceToHave(EntryId? only = null)
+    public IReadOnlyList<OpenNeed> GetOpenNiceToHaves(EntryId? only = null)
     {
-        var required = Active().SelectMany(g => Required(g.Entry)).Select(n => n.Need).ToHashSet();
-        var goals = only is null ? Active().Concat(Lists.SelectMany(l => l.Entries.Where(e => IsFinished(l, e)).Select(e => (List: l, Entry: e)))) : Among(only);
-        var wanted = goals.SelectMany(g => OwnNeeds(g.Entry).Where(n => n.Nice && !required.Contains(n.Need)).Select(n =>
-            IsFinished(g.List, g.Entry) ? new Wanted(g.List, g.Entry, n, Unspent(g.List, g.Entry, n), true) : new Wanted(g.List, g.Entry, n, n.Count, false))).Where(w => w.Amount > 0);
-        // For finished goals alone there's nothing left to say once it's there.
-        return Gather(wanted, nice: true).Where(n => !n.Met || n.For.Count > n.ForFinished.Count).ToList();
+        var required = GetActiveGoals().SelectMany(goal => GetRequiredNeeds(goal.Entry)).Select(n => n.Need)
+            .ToHashSet();
+        var finishedGoals =
+            Lists.SelectMany(l => l.Entries.Where(e => IsFinished(l, e)).Select(e => (List: l, Entry: e)));
+        var goals = only is null ? GetActiveGoals().Concat(finishedGoals) : GetGoalsToCount(only);
+        var wanted = goals
+            .SelectMany(goal =>
+                GetOwnNeeds(goal.Entry).Where(n => n.Nice && !required.Contains(n.Need))
+                    .Select(n => WantNiceToHave(goal.List, goal.Entry, n)))
+            .Where(w => w.Amount > 0);
+        // A row only for finished goals has nothing left to say once the thing is held.
+        return CombineIntoOpenNeeds(wanted, nice: true).Where(n => !n.Met || n.For.Count > n.ForFinished.Count)
+            .ToList();
     }
 
-    /// <summary>What a finished goal still takes of a nice to have, or null for nothing.</summary>
-    public OpenNeed? StillTakes(GameList list, ListEntry entry, NeedRef need) =>
-        IsFinished(list, entry) && OwnNeeds(entry).FirstOrDefault(n => n.Need == need && n.Nice) is { } own && Unspent(list, entry, own) is var amount and > 0
-            ? Gather([new Wanted(list, entry, own, amount, true)], nice: true)[0] : null;
+    private Wanted WantNiceToHave(GameList list, ListEntry entry, OwnNeed need) =>
+        IsFinished(list, entry)
+            ? new Wanted(list, entry, need, GetRemainingNiceAmount(list, entry, need), true)
+            : new Wanted(list, entry, need, need.Count, false);
 
-    private IReadOnlyList<(GameList List, ListEntry Entry)> Among(EntryId? only)
+    /// <summary>How much of a nice to have a finished goal still wants, or null when it wants no more.</summary>
+    public OpenNeed? FindRemainingNiceToHave(GameList list, ListEntry entry, NeedRef need)
     {
-        if (only is null) return Active().ToList();
-        var goal = Lists.SelectMany(l => l.Entries.Select(e => (List: l, Entry: e))).Where(g => new EntryId(g.List.File, g.Entry.Title) == only).Take(1).ToList();
-        return goal.Concat(goal.SelectMany(g => Counted(NodeOf(g.List, g.Entry))).Where(n => n.Entry is not null).Select(n => (n.List!, n.Entry!))).ToList();
+        if (!IsFinished(list, entry)) return null;
+        if (GetOwnNeeds(entry).FirstOrDefault(n => n.Need == need && n.Nice) is not { } own) return null;
+        var amount = GetRemainingNiceAmount(list, entry, own);
+        if (amount <= 0) return null;
+        return CombineIntoOpenNeeds([new Wanted(list, entry, own, amount, true)], nice: true)[0];
     }
 
-    private List<OpenNeed> Gather(IEnumerable<Wanted> wanted, bool nice) => wanted.GroupBy(w => w.Need.Need).Select(g =>
+    /// <summary>The active goals; or, given a goal, that goal and the goals it includes.</summary>
+    private IReadOnlyList<(GameList List, ListEntry Entry)> GetGoalsToCount(EntryId? only)
     {
-        var spent = g.Any(w => w.Need.UsedUp);
-        var total = spent ? Sum(g.Select(w => w.Amount)) : g.Max(w => w.Amount);
-        var written = g.SelectMany(w => w.Entry.Needs.Where(n => RefOf(w.Entry, n) == g.Key)).ToList();
-        return new OpenNeed(g.Key, Have(g.Key), total, total > 1 || written.Any(n => n.Amount is not null), spent,
-            written.SelectMany(n => n.Links).DistinctBy(l => l.Url).ToList(), g.Select(w => w.Entry.Title).Distinct().ToList())
+        if (only is null) return GetActiveGoals().ToList();
+        var goal = Lists.SelectMany(l => l.Entries.Select(e => (List: l, Entry: e)))
+            .Where(g => new EntryId(g.List.File, g.Entry.Title) == only).Take(1).ToList();
+        var included = goal.SelectMany(g => GetCountedIncludes(GetNode(g.List, g.Entry)))
+            .Where(n => n.Entry is not null).Select(n => (n.List!, n.Entry!));
+        return goal.Concat(included).ToList();
+    }
+
+    private List<OpenNeed> CombineIntoOpenNeeds(IEnumerable<Wanted> wanted, bool nice) => wanted
+        .GroupBy(w => w.Need.Need).Select(group =>
         {
-            Nice = nice,
-            ForFinished = g.Where(w => w.Finished).Select(w => (w.List, w.Entry.Title, w.Amount)).ToList(),
-        };
-    }).ToList();
+            var usedUp = group.Any(w => w.Need.UsedUp);
+            var total = usedUp ? SumCapped(group.Select(w => w.Amount)) : group.Max(w => w.Amount);
+            var written = group.SelectMany(w => w.Entry.Needs.Where(n => GetNeedRef(w.Entry, n) == group.Key)).ToList();
+            var counted = total > 1 || written.Any(n => n.Amount is not null);
+            var links = written.SelectMany(n => n.Links).DistinctBy(l => l.Url).ToList();
+            var goalTitles = group.Select(w => w.Entry.Title).Distinct().ToList();
+            return new OpenNeed(group.Key, GetAmountHeld(group.Key), total, counted, usedUp, links, goalTitles)
+            {
+                Nice = nice,
+                ForFinished = group.Where(w => w.Finished).Select(w => (w.List, w.Entry.Title, w.Amount)).ToList(),
+            };
+        }).ToList();
 
-    // ---- one including another ----
+    // ---- one goal including another ----
 
-    public GoalNode NodeOf(GameList list, ListEntry entry) => new(entry.Card is { } id && cards.ContainsKey(id) ? id : null, list, entry);
-
-    /// <summary>A card, with the goal it has in this playthrough.</summary>
-    public GoalNode NodeOfCard(string id) => goalOf.TryGetValue(id, out var goal) ? new GoalNode(id, goal.List, goal.Entry) : new GoalNode(id);
-
-    public (GameList List, ListEntry Entry)? GoalOf(string? card) => card is not null && goalOf.TryGetValue(card, out var goal) ? goal : null;
-
-    /// <summary>What it includes itself, not what those include.</summary>
-    public IReadOnlyList<GoalNode> Smaller(GoalNode node)
+    /// <summary>The node for a goal. A card id that isn't among the game's cards is left out.</summary>
+    public GoalNode GetNode(GameList list, ListEntry entry)
     {
-        var byCard = node.Card is { } id && cards.TryGetValue(id, out var ids) ? ids.Where(cards.ContainsKey).Select(NodeOfCard) : [];
-        var byTitle = node.Entry?.Includes.Select(t => node.List!.Entries.FirstOrDefault(e => Names.Same(e.Title, t))).OfType<ListEntry>().Select(e => NodeOf(node.List!, e)) ?? [];
+        var card = entry.Card is { } id && cards.ContainsKey(id) ? id : null;
+        return new GoalNode(card, list, entry);
+    }
+
+    /// <summary>The node for a card, with the goal connected to it in this playthrough if there is one.</summary>
+    public GoalNode GetCardNode(string id) =>
+        goalByCard.TryGetValue(id, out var goal) ? new GoalNode(id, goal.List, goal.Entry) : new GoalNode(id);
+
+    public (GameList List, ListEntry Entry)? FindGoalOfCard(string? card) =>
+        card is not null && goalByCard.TryGetValue(card, out var goal) ? goal : null;
+
+    /// <summary>What a node includes directly, not what those include in turn.</summary>
+    public IReadOnlyList<GoalNode> GetDirectIncludes(GoalNode node)
+    {
+        var byCard = node.Card is { } id && cards.TryGetValue(id, out var ids)
+            ? ids.Where(cards.ContainsKey).Select(GetCardNode)
+            : [];
+        var byTitle = node.Entry?.Includes
+            .Select(title => node.List!.Entries.FirstOrDefault(e => Names.Same(e.Title, title)))
+            .OfType<ListEntry>()
+            .Select(e => GetNode(node.List!, e)) ?? [];
         return byCard.Concat(byTitle).Where(n => n != node).Distinct().ToList();
     }
 
-    /// <summary>Everything it includes, at any depth. A loop written by hand ends where it started.</summary>
-    public IReadOnlyList<GoalNode> AllSmaller(GoalNode node) => Walk(node, _ => true);
+    /// <summary>Everything a node includes, at any depth. A loop written by hand stops where it started.</summary>
+    public IReadOnlyList<GoalNode> GetAllIncludes(GoalNode node) => CollectIncludes(node, _ => true);
 
-    /// <summary>What counts in its total.</summary>
-    private IReadOnlyList<GoalNode> Counted(GoalNode node)
+    /// <summary>What counts toward a node's totals. A goal in Later counts everything it includes; any other goal skips included goals in Later.</summary>
+    private IReadOnlyList<GoalNode> GetCountedIncludes(GoalNode node)
     {
-        var all = node.Entry is null || PlaceOf(node.List!, node.Entry) == GoalPlace.Later;
-        return Walk(node, n => all || n.Entry is null || PlaceOf(n.List!, n.Entry) != GoalPlace.Later);
+        var countAll = node.Entry is null || GetPlace(node.List!, node.Entry) == GoalPlace.Later;
+        return CollectIncludes(node, n => countAll || n.Entry is null || GetPlace(n.List!, n.Entry) != GoalPlace.Later);
     }
 
-    private List<GoalNode> Walk(GoalNode from, Func<GoalNode, bool> into)
+    /// <summary>Walks everything a node includes, at any depth, going only into nodes <paramref name="follow"/> accepts.</summary>
+    private List<GoalNode> CollectIncludes(GoalNode from, Func<GoalNode, bool> follow)
     {
         var seen = new HashSet<GoalNode> { from };
         var found = new List<GoalNode>();
+
         void Visit(GoalNode node)
         {
-            foreach (var smaller in Smaller(node))
+            foreach (var included in GetDirectIncludes(node))
             {
-                if (!into(smaller) || !seen.Add(smaller)) continue;
-                found.Add(smaller);
-                Visit(smaller);
+                if (!follow(included) || !seen.Add(included)) continue;
+                found.Add(included);
+                Visit(included);
             }
         }
+
         Visit(from);
         return found;
     }
 
-    /// <summary>What includes it.</summary>
-    public IReadOnlyList<GoalNode> Bigger(GoalNode node) =>
-        Lists.SelectMany(l => l.Entries.Select(e => NodeOf(l, e))).Concat(cards.Keys.Select(NodeOfCard)).Distinct().Where(n => Smaller(n).Contains(node)).ToList();
+    /// <summary>The nodes that include this one directly.</summary>
+    public IReadOnlyList<GoalNode> GetIncludedBy(GoalNode node)
+    {
+        var everyNode = Lists.SelectMany(l => l.Entries.Select(e => GetNode(l, e)))
+            .Concat(cards.Keys.Select(GetCardNode)).Distinct();
+        return everyNode.Where(n => GetDirectIncludes(n).Contains(node)).ToList();
+    }
 
-    /// <summary>False for itself, and for something that includes it.</summary>
-    public bool CanInclude(GoalNode bigger, GoalNode smaller) => bigger != smaller && !AllSmaller(smaller).Contains(bigger);
+    /// <summary>Whether one node can include another: not itself, and not something that already includes it.</summary>
+    public bool CanInclude(GoalNode bigger, GoalNode smaller) =>
+        bigger != smaller && !GetAllIncludes(smaller).Contains(bigger);
 
     // ---- what doesn't add up ----
 
-    /// <summary>Names that some entries keep and others use up. They count as used up until that's settled.</summary>
-    public IReadOnlyList<string> Disagreements() =>
-        SharedNeeds().Where(n => !n.UsedUp && usedUp.Contains(Names.Key(n.Name))).Select(n => n.Name).DistinctBy(Names.Key).ToList();
+    /// <summary>Names that some entries keep and others use up. They count as used up until the user settles it.</summary>
+    public IReadOnlyList<string> FindNeedKindConflicts() =>
+        GetSharedNeeds().Where(n => !n.UsedUp && usedUpNames.Contains(Names.Key(n.Name))).Select(n => n.Name)
+            .DistinctBy(Names.Key).ToList();
 
-    /// <summary>Cards that more than one goal here names. Only the first counts as the card's.</summary>
-    public IReadOnlyList<(string Card, IReadOnlyList<(GameList List, ListEntry Entry)> Goals)> SharedCards() =>
-        Lists.SelectMany(l => l.Entries.Select(e => (List: l, Entry: e))).Where(g => g.Entry.Card is not null)
-            .GroupBy(g => g.Entry.Card!, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => (g.Key, (IReadOnlyList<(GameList, ListEntry)>)g.ToList())).ToList();
+    /// <summary>Cards that more than one goal names. Only the first of those goals counts as connected to the card.</summary>
+    public IReadOnlyList<(string Card, IReadOnlyList<(GameList List, ListEntry Entry)> Goals)> FindSharedCards() =>
+        Lists.SelectMany(l => l.Entries.Select(e => (List: l, Entry: e)))
+            .Where(goal => goal.Entry.Card is not null)
+            .GroupBy(goal => goal.Entry.Card!, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1)
+            .Select(group => (group.Key, (IReadOnlyList<(GameList, ListEntry)>)group.ToList()))
+            .ToList();
 
-    /// <summary>Things had that nothing in this playthrough needs, perhaps renamed outside Sidecar.</summary>
-    public IReadOnlyList<NeedRef> UnneededHave()
+    /// <summary>Things held that nothing in this playthrough needs, perhaps because they were renamed outside Sidecar.</summary>
+    public IReadOnlyList<NeedRef> FindUnneededHeld()
     {
-        if (Lists.Any(l => !l.Readable)) return [];   // they may be needed there
-        var needed = Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs.Select(n => RefOf(e, n))).ToHashSet();
+        // A list that couldn't be read may need them.
+        if (Lists.Any(l => !l.Readable)) return [];
+        var needed = Lists.SelectMany(l => l.Entries).SelectMany(e => e.Needs.Select(n => GetNeedRef(e, n)))
+            .ToHashSet();
         return State.Held.Where(n => !needed.Contains(n)).ToList();
     }
 
-    /// <summary>Progress for lists that aren't there anymore. A plain record says nothing worth keeping.</summary>
-    public IReadOnlyList<EntryProgress> Orphans() =>
-        State.Entries.Where(p => !p.IsPlain && !Lists.Any(l => string.Equals(l.File, p.List, StringComparison.OrdinalIgnoreCase))).ToList();
+    /// <summary>Progress records for lists that are gone. A record that only says "working" holds nothing worth keeping, so it's left out.</summary>
+    public IReadOnlyList<EntryProgress> FindOrphanedProgress() =>
+        State.Entries.Where(p =>
+            !p.IsPlain && !Lists.Any(l => string.Equals(l.File, p.List, StringComparison.OrdinalIgnoreCase))).ToList();
 
-    /// <summary>Progress recorded for a list's entries that aren't in it anymore, perhaps renamed outside Sidecar.</summary>
-    public IReadOnlyList<EntryProgress> Leftovers(GameList list) => !list.Readable ? [] :
-        State.Entries.Where(p => !p.IsPlain && string.Equals(p.List, list.File, StringComparison.OrdinalIgnoreCase)
-            && !list.Entries.Any(e => Names.Same(e.Title, p.Title))).ToList();
+    /// <summary>Progress records for goals that are no longer in a list, perhaps because they were renamed outside Sidecar.</summary>
+    public IReadOnlyList<EntryProgress> FindLeftoverProgress(GameList list)
+    {
+        if (!list.Readable) return [];
+        return State.Entries.Where(p => !p.IsPlain
+                                        && string.Equals(p.List, list.File, StringComparison.OrdinalIgnoreCase)
+                                        && !list.Entries.Any(e => Names.Same(e.Title, p.Title))).ToList();
+    }
 }

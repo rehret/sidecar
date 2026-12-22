@@ -51,7 +51,7 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
         {
             RequireReadable();
             var id = IdOf(card);
-            if (Read().GoalOf(id) is { } there) throw new ArgumentException($"\"{card.Name}\" has a goal already, \"{there.Entry.Title}\" in {there.List.Name}.");
+            if (Read().FindGoalOfCard(id) is { } there) throw new ArgumentException($"\"{card.Name}\" has a goal already, \"{there.Entry.Title}\" in {there.List.Name}.");
             listFile ??= lists.CreateList(newList ?? "", shared: true);
             title = lists.AddEntry(ListAt(listFile), title, card: id, lookup: lookup);
             started = StartIn(listFile, title);
@@ -74,11 +74,11 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
         var track = Read();
         var list = track.Lists.FirstOrDefault(l => Same(l.File, listFile)) ?? throw new GameChangedException();
         var entry = EntryIn(list, title);
-        return lists.Start([(list, entry.Title), .. ToStart(track, track.AllSmaller(track.NodeOf(list, entry)))]);
+        return lists.Start([(list, entry.Title), .. ToStart(track, track.GetAllIncludes(track.GetNode(list, entry)))]);
     }
 
     private static IEnumerable<(GameList List, string Title)> ToStart(Tracker track, IEnumerable<GoalNode> included) =>
-        included.Where(n => n.Entry is not null && track.PlaceOf(n.List!, n.Entry) == GoalPlace.Later).Select(n => (n.List!, n.Entry!.Title));
+        included.Where(n => n.Entry is not null && track.GetPlace(n.List!, n.Entry) == GoalPlace.Later).Select(n => (n.List!, n.Entry!.Title));
 
     /// <summary>
     /// Connects a goal that's there to a card. What the goal includes moves to the card where the other has a card too;
@@ -88,7 +88,7 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     {
         RequireReadable();
         var id = IdOf(card);
-        if (Read().GoalOf(id) is { } there) throw new ArgumentException($"\"{card.Name}\" has a goal already, \"{there.Entry.Title}\" in {there.List.Name}.");
+        if (Read().FindGoalOfCard(id) is { } there) throw new ArgumentException($"\"{card.Name}\" has a goal already, \"{there.Entry.Title}\" in {there.List.Name}.");
         var now = ListAt(list.File);
         var entry = EntryIn(now, title);
         lists.SetCard(now, title, id);
@@ -102,7 +102,7 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
         {
             lists.Exclude(now, bigger, smaller);
             var track = Read();
-            if (track.CanInclude(track.NodeOfCard(biggerId), track.NodeOfCard(smallerId))) AddInclude(biggerId, smallerId);
+            if (track.CanInclude(track.GetCardNode(biggerId), track.GetCardNode(smallerId))) AddInclude(biggerId, smallerId);
         }
     });
 
@@ -125,7 +125,7 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     public IReadOnlyList<FileChange> Include(GoalOrCard bigger, GoalOrCard smaller) => GameFiles.Change(game, () =>
     {
         RequireReadable();
-        GoalNode Node(Tracker track, GoalOrCard of, string? id) => of.List is { } list && track.Lists.FirstOrDefault(l => Same(l.File, list.File)) is { } now ? track.NodeOf(now, EntryIn(now, of.Title!)) : track.NodeOfCard(id!);
+        GoalNode Node(Tracker track, GoalOrCard of, string? id) => of.List is { } list && track.Lists.FirstOrDefault(l => Same(l.File, list.File)) is { } now ? track.GetNode(now, EntryIn(now, of.Title!)) : track.GetCardNode(id!);
         string? held = null, took = null;
         if (bigger.Card is not null && smaller.Card is not null)
         {
@@ -144,10 +144,10 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
 
         // What's being worked on takes the new one along, with what that includes. Others that were put in Later stay there.
         var after = Read();
-        var node = held is not null ? after.NodeOfCard(held) : Node(after, bigger, null);
-        var added = took is not null ? after.NodeOfCard(took) : Node(after, smaller, null);
-        if (node.Entry is null || after.PlaceOf(node.List!, node.Entry) != GoalPlace.Working || added.Entry is not null && after.PlaceOf(added.List!, added.Entry) is GoalPlace.Working or GoalPlace.Finished) return;
-        if (ToStart(after, after.AllSmaller(added).Prepend(added)).ToList() is { Count: > 0 } goals) lists.Start(goals);
+        var node = held is not null ? after.GetCardNode(held) : Node(after, bigger, null);
+        var added = took is not null ? after.GetCardNode(took) : Node(after, smaller, null);
+        if (node.Entry is null || after.GetPlace(node.List!, node.Entry) != GoalPlace.Working || added.Entry is not null && after.GetPlace(added.List!, added.Entry) is GoalPlace.Working or GoalPlace.Finished) return;
+        if (ToStart(after, after.GetAllIncludes(added).Prepend(added)).ToList() is { Count: > 0 } goals) lists.Start(goals);
 
         void Refuse(Tracker track, GoalNode big, GoalNode small)
         {

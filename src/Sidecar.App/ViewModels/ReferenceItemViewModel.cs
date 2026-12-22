@@ -78,7 +78,7 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     public bool HasGoal => Goal is not null;
     public bool HasNoGoal => Goal is null && owner.Lists is not null;
     public bool CanStart => HasNoGoal || Goal?.CanStart == true;
-    public bool CanFinish => Goal is { IsFinished: false } && owner.Lists!.Track is { } track && track.CanFinish(track.GoalOf(Item.Id)!.Value.Entry);
+    public bool CanFinish => Goal is { IsFinished: false } && owner.Lists!.Track is { } track && track.CanFinish(track.FindGoalOfCard(Item.Id)!.Value.Entry);
     public ObservableCollection<IncludedViewModel> Includes { get; } = [];
     public bool HasIncludes => Includes.Count > 0;
     /// <summary>The notes that link to it. With a goal, that shows them.</summary>
@@ -99,7 +99,7 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
 
     private void ReadGoal()
     {
-        var goal = owner.Lists?.Track.GoalOf(Item.Id);
+        var goal = owner.Lists?.Track.FindGoalOfCard(Item.Id);
         if (goal is not { } found) (goalScreen, Goal) = (null, null);
         else
         {
@@ -110,12 +110,12 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
         // With a goal, that shows what's included.
         if (Goal is null && owner.Lists is { } lists && Item.Id is { } id)
         {
-            var node = lists.Track.NodeOfCard(id);
-            Rows.Sync(Includes, lists.Track.Smaller(node), (r, n) => r.IsFor(n), n => new IncludedViewModel(lists, node, n), (r, n) => r.Update(node, n));
+            var node = lists.Track.GetCardNode(id);
+            Rows.Sync(Includes, lists.Track.GetDirectIncludes(node), (r, n) => r.IsFor(n), n => new IncludedViewModel(lists, node, n), (r, n) => r.Update(node, n));
         }
         else Includes.Clear();
         Rows.Keep(Mentions, Goal is null && owner.Lists is { } of ? of.MentionsOf(Item) : [], m => m.Shows);
-        var place = goal is not { } at ? null : owner.Lists!.Track.PlaceOf(at.List, at.Entry) switch
+        var place = goal is not { } at ? null : owner.Lists!.Track.GetPlace(at.List, at.Entry) switch
         {
             GoalPlace.Working => $"working on it in {at.List.Name}",
             GoalPlace.Later => $"for later in {at.List.Name}",

@@ -23,7 +23,7 @@ public sealed class GoalSafetyTests : IDisposable
     private ReferenceFiles Files => new(Game, new Bin());
     private Tracker Track => new(ListFiles.Lists(Game, "main"), ListFiles.LoadProgress(Game, "main"), CardEditor.Includes(Files.Load().Items));
     private GameList List => ListFiles.Lists(Game, "main").Single(l => l.File == "a");
-    private string Places => string.Join(" ", List.Entries.Select(e => $"{e.Title}:{Track.PlaceOf(List, e)}"));
+    private string Places => string.Join(" ", List.Entries.Select(e => $"{e.Title}:{Track.GetPlace(List, e)}"));
 
     public GoalSafetyTests() => Write("game.yaml", "name: One\n");
     public void Dispose() => dir.Dispose();
@@ -77,7 +77,7 @@ public sealed class GoalSafetyTests : IDisposable
         Assert.Equal((false, false), Of("Big"));
         Assert.Equal((false, false), Of("Pair"));
         Assert.Equal((false, true), Of("Plain"));
-        Assert.Equal("Small", Track.WaitsFor(List.Entries[0]).Single().Entry!.Title);
+        Assert.Equal("Small", Track.FindBlockingGoals(List.Entries[0]).Single().Entry!.Title);
         Editor.SetState(List, "Small", true);
         Assert.Equal((true, true), Of("Big"));
         Assert.Equal((true, true), Of("Pair"));

@@ -749,13 +749,13 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Write("playthroughs/main/progress.yaml", "have:\n  - name: Core\n    amount: 5\n");
         Open("entries:\n  - title: Ship\n    needs:\n      - name: Core\n        nice: true\n        usedUp: true\n");
         Row("Ship").ToggleDoneCommand.Execute(null);
-        Assert.Equal((5, "(Core)"), (Lists.Track.Have("Core"), Panel));   // in the panel until it's ticked
+        Assert.Equal((5, "(Core)"), (Lists.Track.GetAmountHeld("Core"), Panel));   // in the panel until it's ticked
         Assert.False(Lists.Nice.Single().Met);
         Row("Ship").NiceNeeds.Single().ToggleCommand.Execute(null);
-        Assert.Equal((4, ""), (Lists.Track.Have("Core"), Panel));
+        Assert.Equal((4, ""), (Lists.Track.GetAmountHeld("Core"), Panel));
         Assert.True(Row("Ship").NiceNeeds.Single().IsMet);
         Lists.UndoCommand.Execute(null);
         Lists.Nice.Single().ToggleCommand.Execute(null);
-        Assert.Equal((4, ""), (Lists.Track.Have("Core"), Panel));
+        Assert.Equal((4, ""), (Lists.Track.GetAmountHeld("Core"), Panel));
     }
 }

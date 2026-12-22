@@ -214,7 +214,7 @@ public sealed class GoalCardTests : IDisposable
 
         await Start("Long: night route", "Long run");
         Assert.Equal("Long", dialogs.Starting!.Lookup);
-        Assert.Equal("Long run", Lists.Track.Active().Single().Entry.Title);
+        Assert.Equal("Long run", Lists.Track.GetActiveGoals().Single().Entry.Title);
         Card("Long: night route").OpenOwnPageCommand.Execute(null);
         Assert.True(Reference.IsOpen);
         Assert.Equal("Long run", Reference.Opened!.Goal!.Title);
@@ -251,7 +251,7 @@ public sealed class GoalCardTests : IDisposable
         await Row("My boss").ConnectCommand.ExecuteAsync(null);
         Assert.Equal(["Boss", "Keys", "Long: night route", "Ranks"], dialogs.Pickable);   // the one that looks the same comes first
         Assert.Equal((false, true), (Row("My boss").CanConnect, Row("My boss").HasCardPage));
-        Assert.Equal("My boss", Lists.Track.GoalOf(Card("Boss").Item.Id)!.Value.Entry.Title);
+        Assert.Equal("My boss", Lists.Track.FindGoalOfCard(Card("Boss").Item.Id)!.Value.Entry.Title);
         dialogs.Answers.Enqueue(null);
         await Row("Ranks").ConnectCommand.ExecuteAsync(null);
         Assert.Equal(["Ranks", "Keys", "Long: night route"], dialogs.Pickable);   // one that has a goal isn't there

@@ -402,7 +402,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     public bool CanOpenFile(ReferenceItem item) => item is { File: not null, IsMissing: false, Kind: not ReferenceKind.Other };
     public void OpenFile(ReferenceItem item) { if (CanOpenFile(item) && Files is { } files) Lists?.OpenOutside?.Invoke(new Uri(files.PathOf(item.File!))); }
 
-    public void ShowInList(ReferenceItem item) { if (Lists is { } lists && lists.Track.GoalOf(item.Id) is { } goal) lists.ShowList(goal.List.File, goal.Entry.Title); }
+    public void ShowInList(ReferenceItem item) { if (Lists is { } lists && lists.Track.FindGoalOfCard(item.Id) is { } goal) lists.ShowList(goal.List.File, goal.Entry.Title); }
 
     public void OpenAddress(string url) { if (GameLibrary.IsWebUrl(url)) openLink(new ListLink(null, url)); }
 
@@ -443,7 +443,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     public async Task StartGoal(ReferenceItem item)
     {
         if (Dialogs is null || Lists is not { } lists || game is not { } of) return;
-        if (lists.Track.GoalOf(item.Id) is { } goal)
+        if (lists.Track.FindGoalOfCard(item.Id) is { } goal)
         {
             lists.Start(goal.List, goal.Entry.Title);
             return;
@@ -480,8 +480,8 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     public void RemoveText(ReferenceItem item) => Do(f => f.Set(item, item with { Text = null }), $"Took the highlighted text off \"{item.Name}\"");
 
     public Task Include(ReferenceItem item) => Lists is not { } lists ? Task.CompletedTask
-        : lists.Track.GoalOf(item.Id) is { } goal ? lists.Include(lists.Track.NodeOf(goal.List, goal.Entry))
-        : item.Id is { } id ? lists.Include(lists.Track.NodeOfCard(id)) : lists.Include(null, item);
+        : lists.Track.FindGoalOfCard(item.Id) is { } goal ? lists.Include(lists.Track.GetNode(goal.List, goal.Entry))
+        : item.Id is { } id ? lists.Include(lists.Track.GetCardNode(id)) : lists.Include(null, item);
 
     public bool IsPinned(ReferenceItem item) => item.Id is not null && game?.Config?.Pages.Any(p => Same(p.Card, item.Id)) == true;
 

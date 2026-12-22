@@ -18,7 +18,7 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GameList l
     public bool Readable => List.Readable;
     public string? Problems => Shared().Concat(List.Problems).ToList() is { Count: > 0 } all ? string.Join("\n", all) : null;
 
-    private IEnumerable<string> Shared() => owner.Track.SharedCards().Where(s => s.Goals.Any(g => g.List.File == File)).Select(s =>
+    private IEnumerable<string> Shared() => owner.Track.FindSharedCards().Where(s => s.Goals.Any(g => g.List.File == File)).Select(s =>
         $"{string.Join(" and ", s.Goals.Select(g => $"\"{g.Entry.Title}\""))} belong to the same card, \"{owner.CardWith(s.Card)?.Name ?? s.Card}\". Only the first one counts as the card's goal.");
     public bool IsEmpty => List is { Readable: true, Entries.Count: 0 };
     /// <summary>While the game has no look-up site, a list with something in it says what one would do.</summary>
@@ -61,10 +61,10 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GameList l
         Rows.Sync(Entries, list.Entries, (r, e) => Names.Same(r.Title, e.Title), e => new EntryRowViewModel(this, e), (r, e) => r.Update(e));
         foreach (var (rows, place) in new[] { (Working, GoalPlace.Working), (Later, GoalPlace.Later), (Finished, GoalPlace.Finished) })
             Rows.Sync(rows, Entries.Where(e => e.Place == place).ToList(), ReferenceEquals, e => e, (_, _) => { });
-        var left = owner.Track.Leftovers(list).Concat(owner.Track.Orphans()).Select(p => new LeftoverViewModel(this, p.Title, p, null))
-            .Concat(owner.Track.UnneededHave().Select(n => new LeftoverViewModel(this, n.Label, null, n))).ToList();
+        var left = owner.Track.FindLeftoverProgress(list).Concat(owner.Track.FindOrphanedProgress()).Select(p => new LeftoverViewModel(this, p.Title, p, null))
+            .Concat(owner.Track.FindUnneededHeld().Select(n => new LeftoverViewModel(this, n.Label, null, n))).ToList();
         Rows.Sync(Leftovers, left, (r, l) => r.IsSame(l), l => l, (_, _) => { });
-        var disagreeing = owner.Track.Disagreements().Where(n => list.Entries.Any(e => e.Needs.Any(x => Names.Same(x.Name, n)))).ToList();
+        var disagreeing = owner.Track.FindNeedKindConflicts().Where(n => list.Entries.Any(e => e.Needs.Any(x => Names.Same(x.Name, n)))).ToList();
         Rows.Sync(Disagreements, disagreeing, (r, n) => r.Name == n, n => new DisagreementViewModel(owner, n), (_, _) => { });
         TellOpened();
         OnPropertyChanged(string.Empty);

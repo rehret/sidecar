@@ -14,7 +14,7 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, ListE
     private Need need = need;
     private string title => entry.Title;
     private Tracker Track => Owner.Track;
-    private NeedRef Ref => Track.RefOf(entry, need);
+    private NeedRef Ref => Track.GetNeedRef(entry, need);
     private ListsViewModel Owner => screen.Owner;
     private bool UsedUp => Track.IsUsedUp(need);
     public string Name => need.Name;
@@ -25,11 +25,11 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, ListE
 
     public bool IsNice => need.Nice;
     private bool IsFinished => Track.IsFinished(screen.List, entry);
-    public bool IsMet => Track.OwnNeeds(entry).FirstOrDefault(n => n.Need == Ref) is { } own && Track.IsMet(screen.List, entry, own);
+    public bool IsMet => Track.GetOwnNeeds(entry).FirstOrDefault(n => n.Need == Ref) is { } own && Track.IsMet(screen.List, entry, own);
     /// <summary>What a finished goal required was there when it was finished.</summary>
     public bool CanTick => !IsFinished || need.Nice;
     public bool ShowsCount => need.Count > 1 && !IsFinished;
-    public string CountText => $"{Track.Have(Ref)} of {need.Count}";
+    public string CountText => $"{Track.GetAmountHeld(Ref)} of {need.Count}";
     public bool CanAddOne => ShowsCount && !IsMet;
 
     /// <summary>Where its name leads, besides its own links.</summary>
@@ -41,13 +41,13 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, ListE
         if (IsFinished && need.Nice && UsedUp)
         {
             if (IsMet) Owner.Do(e => e.Unspend(screen.List, title, Name));
-            else if (Track.StillTakes(screen.List, entry, Ref) is { } open) Owner.Tick(open);
+            else if (Track.FindRemainingNiceToHave(screen.List, entry, Ref) is { } open) Owner.Tick(open);
         }
         else if (CanTick) Owner.SetHave(Ref, IsMet ? 0 : need.Count);
         OnPropertyChanged(nameof(IsMet));   // the tick shows what's so, also when it didn't take
     }
 
-    [RelayCommand] private void AddOne() => Owner.SetHave(Ref, Track.Have(Ref) + 1);
+    [RelayCommand] private void AddOne() => Owner.SetHave(Ref, Track.GetAmountHeld(Ref) + 1);
 
     [RelayCommand]
     private async Task MoveToGoal()

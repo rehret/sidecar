@@ -42,8 +42,8 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
         (Standing, Share, IsFinished, CanStart, HasGoal) = (null, 0, false, owner.Lists is not null, false);
         if (owner.Lists is not { } lists || Item.Id is not { } id) return;
         var track = lists.Track;
-        var node = track.NodeOfCard(id);
-        var inside = track.Smaller(node).Select(lists.NameOf).ToList();
+        var node = track.GetCardNode(id);
+        var inside = track.GetDirectIncludes(node).Select(lists.NameOf).ToList();
         var includes = inside.Count == 0 ? null : "Includes " + (inside.Count <= 2 ? string.Join(" and ", inside) : $"{inside[0]} and {inside.Count - 1} more");
         if (node.Entry is not { } goal)
         {
@@ -51,12 +51,12 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
             return;
         }
         HasGoal = true;
-        var place = track.PlaceOf(node.List!, goal);
-        var needs = track.Total(node);
-        var wanted = track.OwnNeeds(goal).Count(n => n.Nice && !track.IsMet(node.List!, goal, n));
+        var place = track.GetPlace(node.List!, goal);
+        var needs = track.GetTotalNeeds(node);
+        var wanted = track.GetOwnNeeds(goal).Count(n => n.Nice && !track.IsMet(node.List!, goal, n));
         IsFinished = place == GoalPlace.Finished;
         CanStart = place == GoalPlace.Later;
-        Share = IsFinished ? 1 : track.Share(goal) ?? 0;
+        Share = IsFinished ? 1 : track.GetCompletion(goal) ?? 0;
         string?[] parts = IsFinished ? ["Finished", wanted > 0 ? $"still wants {wanted}" : null]
             : [place == GoalPlace.Later ? "Later" : includes is null ? "Working on it" : null, includes, needs.Count > 0 ? $"{needs.Count(n => n.Met)} of {needs.Count}" : null];
         Standing = string.Join(" · ", parts.Where(t => t is not null));

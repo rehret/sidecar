@@ -12,13 +12,13 @@ public sealed partial class IncludedViewModel(ListsViewModel owner, GoalNode big
 
     public bool IsFor(GoalNode other) => node == other;
     public string Name => owner.NameOf(node);
-    private GoalPlace? Place => node.Entry is null ? null : owner.Track.PlaceOf(node.List!, node.Entry);
+    private GoalPlace? Place => node.Entry is null ? null : owner.Track.GetPlace(node.List!, node.Entry);
     public string Detail
     {
         get
         {
             var place = Place switch { GoalPlace.Finished => "Finished", GoalPlace.Working => "Working on it", GoalPlace.Later => "Later", null => owner.CardWith(node.Card)?.File is null ? "Web page" : "Reference", _ => null };
-            var needs = owner.Track.Total(node);
+            var needs = owner.Track.GetTotalNeeds(node);
             return string.Join(" · ", new[] { place, needs.Count == 0 || Place == GoalPlace.Finished ? null : $"{needs.Count(n => n.Met)} of {needs.Count}" }.Where(t => t is not null));
         }
     }

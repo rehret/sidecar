@@ -301,7 +301,7 @@ public partial class MainWindow : Window
         {
             var menu = Menus.Submenu(list.Name);
             menu.Items.Add(Menus.Item("New entry", () => lists.AddEntry(list, link)));
-            var open = lists.Track.Unfinished().Where(u => ReferenceEquals(u.List, list)).Select(u => u.Entry).OrderBy(x => lists.Track.PlaceOf(list, x)).ThenBy(x => x.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+            var open = lists.Track.GetUnfinishedGoals().Where(u => ReferenceEquals(u.List, list)).Select(u => u.Entry).OrderBy(x => lists.Track.GetPlace(list, x)).ThenBy(x => x.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
             if (open.Count > 0) menu.Items.Add(new Separator());
             foreach (var entry in open)
             {
