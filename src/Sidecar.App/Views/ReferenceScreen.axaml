@@ -140,17 +140,23 @@
               </Button.Flyout>
             </Button>
             <WrapPanel IsVisible="{Binding HasChips}">
-              <ItemsControl x:Name="GroupList" ItemsSource="{Binding GroupChips}" ItemTemplate="{StaticResource Chip}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
+              <ItemsControl x:Name="GroupList" ItemsSource="{Binding GroupChips}" ItemTemplate="{StaticResource Chip}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              </ItemsControl>
               <Button Classes="quiet small" Margin="-4,0,8,8" Command="{Binding RenameGroupCommand}" IsVisible="{Binding CanRenameGroup}" ToolTip.Tip="Rename this group" AutomationProperties.Name="Rename group">
                 <Path Classes="icon" Data="{StaticResource IconEdit}" />
               </Button>
               <Rectangle x:Name="ChipLine" Width="1" Height="20" Fill="{DynamicResource StrongLineBrush}" Margin="4,0,12,8" />
-              <ItemsControl x:Name="KindList" ItemsSource="{Binding KindChips}" ItemTemplate="{StaticResource Chip}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
+              <ItemsControl x:Name="KindList" ItemsSource="{Binding KindChips}" ItemTemplate="{StaticResource Chip}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              </ItemsControl>
             </WrapPanel>
           </DockPanel>
           <WrapPanel IsVisible="{Binding HasTagChips}" Margin="0,0,0,-8">
             <TextBlock Classes="hint" Text="Tags" VerticalAlignment="Center" Margin="2,0,12,8" />
-            <ItemsControl ItemsSource="{Binding TagChips}" ItemTemplate="{StaticResource Chip}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
+            <ItemsControl ItemsSource="{Binding TagChips}" ItemTemplate="{StaticResource Chip}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            </ItemsControl>
             <Button Classes="quiet small" Margin="-4,0,8,8" Command="{Binding RenameTagCommand}" IsVisible="{Binding CanRenameTag}" ToolTip.Tip="Rename this tag" AutomationProperties.Name="Rename tag">
               <Path Classes="icon" Data="{StaticResource IconEdit}" />
             </Button>

@@ -29,24 +29,26 @@
   </UserControl.Styles>
   <UserControl.Resources>
     <DataTemplate x:Key="Entry" x:DataType="vm:JournalRowViewModel">
-      <Border Classes="rule" Padding="0,10"><DockPanel Background="Transparent" c:RowMenu.Opens="True">
-        <TextBlock DockPanel.Dock="Left" Classes="hint" Width="104" Text="{Binding Day}" Margin="0,1,10,0" VerticalAlignment="Top" />
-        <DockPanel>
-          <Button DockPanel.Dock="Right" Classes="quiet small" VerticalAlignment="Top" ToolTip.Tip="Change this entry" AutomationProperties.Name="Journal entry actions">
-            <Path Classes="icon dots" Data="{StaticResource IconMore}" />
-            <Button.Flyout>
-              <MenuFlyout Placement="BottomEdgeAlignedRight">
-                <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
-                <MenuItem Header="Delete" Command="{Binding DeleteCommand}" />
-              </MenuFlyout>
-            </Button.Flyout>
-          </Button>
-          <StackPanel Spacing="2">
-            <SelectableTextBlock Text="{Binding Happened}" TextWrapping="Wrap" IsVisible="{Binding HasHappened}" />
-            <SelectableTextBlock Text="{Binding NextLine}" TextWrapping="Wrap" IsVisible="{Binding HasNext}" Foreground="{DynamicResource MutedBrush}" />
-          </StackPanel>
+      <Border Classes="rule" Padding="0,10">
+        <DockPanel Background="Transparent" c:RowMenu.Opens="True">
+          <TextBlock DockPanel.Dock="Left" Classes="hint" Width="104" Text="{Binding Day}" Margin="0,1,10,0" VerticalAlignment="Top" />
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Classes="quiet small" VerticalAlignment="Top" ToolTip.Tip="Change this entry" AutomationProperties.Name="Journal entry actions">
+              <Path Classes="icon dots" Data="{StaticResource IconMore}" />
+              <Button.Flyout>
+                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                  <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
+                  <MenuItem Header="Delete" Command="{Binding DeleteCommand}" />
+                </MenuFlyout>
+              </Button.Flyout>
+            </Button>
+            <StackPanel Spacing="2">
+              <SelectableTextBlock Text="{Binding Happened}" TextWrapping="Wrap" IsVisible="{Binding HasHappened}" />
+              <SelectableTextBlock Text="{Binding NextLine}" TextWrapping="Wrap" IsVisible="{Binding HasNext}" Foreground="{DynamicResource MutedBrush}" />
+            </StackPanel>
+          </DockPanel>
         </DockPanel>
-      </DockPanel></Border>
+      </Border>
     </DataTemplate>
     <DataTemplate x:Key="Chip" x:DataType="vm:LinkChipViewModel">
       <Button Classes="chip" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}">

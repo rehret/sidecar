@@ -73,7 +73,7 @@
             </DockPanel>
             <TextBlock Classes="hint" FontSize="12" Margin="10,0,10,6" TextWrapping="Wrap" IsVisible="{Binding !HasPages}" Text="Websites for this game, such as a wiki or a map, open right here." />
             <c:PageListBox x:Name="PageList" c:DragToReorder.Command="{Binding ReorderPagesCommand}" Classes.behind="{Binding !ShowsPage}" Tapped="OnPageTapped" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}"
-                     ContextRequested="OnPageMenu" AutomationProperties.Name="Pages">
+                           ContextRequested="OnPageMenu" AutomationProperties.Name="Pages">
               <c:PageListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:PageViewModel">
                   <DockPanel ToolTip.Tip="{Binding Tip}" Background="Transparent">
