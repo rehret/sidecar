@@ -280,7 +280,7 @@ public sealed class HomeViewModelTests : IDisposable
         Home.Top.FinishCommand.Execute(null);
         Assert.Equal("Last area", Home.Top!.Title);
         Home.Top.OpenCommand.Execute(null);
-        Assert.True(Lists.OpenList!.Entries.Single(e => e.Title == "Last area").IsOpen);
+        Assert.True(Lists.OpenList!.Goals.Single(e => e.Title == "Last area").IsOpen);
         Assert.False(main.ShowsHome);
     }
 

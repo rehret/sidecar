@@ -38,7 +38,7 @@ public sealed class IncludedGoalViewModel(ListsViewModel owner, GoalOrCard bigge
     {
         var screen = new ListScreenViewModel(Owner, goal.List);
         Rows.Sync(Needs, goal.Definition.Needs, (row, need) => Names.Same(row.Name, need.Name),
-            need => new EntryNeedViewModel(screen, goal, need), (row, need) => row.Update(screen, goal, need));
+            need => new GoalNeedViewModel(screen, goal, need), (row, need) => row.Update(screen, goal, need));
         Rows.Keep(Links, LinkChipViewModel.For(Owner.GoalLinks(goal.Definition), "", Owner), link => link.Shows);
         OnPropertyChanged(string.Empty);
     }

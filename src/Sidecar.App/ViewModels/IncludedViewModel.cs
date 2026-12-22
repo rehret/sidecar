@@ -24,7 +24,7 @@ public abstract partial class IncludedViewModel(ListsViewModel owner, GoalOrCard
     public abstract string Detail { get; }
     public bool HasDetail => Detail.Length > 0;
     public virtual bool CanStart => false;
-    public ObservableCollection<EntryNeedViewModel> Needs { get; } = [];
+    public ObservableCollection<GoalNeedViewModel> Needs { get; } = [];
     public ObservableCollection<LinkChipViewModel> Links { get; } = [];
 
     /// <summary>This one as the smaller side of including, to take it out with.</summary>

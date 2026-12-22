@@ -59,7 +59,7 @@
     </Button>
   </DataTemplate>
   <ItemsPanelTemplate x:Key="Across"><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-  <DataTemplate x:Key="Need" x:DataType="vm:EntryNeedViewModel">
+  <DataTemplate x:Key="Need" x:DataType="vm:GoalNeedViewModel">
     <StackPanel>
       <DockPanel Classes="acts" Background="Transparent" c:RowMenu.Opens="True">
         <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsMet, Mode=OneWay}" Command="{Binding ToggleCommand}" IsEnabled="{Binding CanTick}" MinWidth="0" MinHeight="0" Padding="0" Margin="0,0,10,0"

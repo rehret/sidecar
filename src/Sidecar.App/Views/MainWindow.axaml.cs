@@ -300,7 +300,7 @@ public partial class MainWindow : Window
         foreach (var list in lists.Playthrough.Lists.Select(l => l.Definition).Where(l => l.Readable))
         {
             var menu = Menus.Submenu(list.Name);
-            menu.Items.Add(Menus.Item("New entry", () => lists.AddEntry(list, link)));
+            menu.Items.Add(Menus.Item("New entry", () => lists.AddGoal(list, link)));
             var open = lists.Playthrough.UnfinishedGoals.Where(g => ReferenceEquals(g.List.Definition, list)).OrderBy(g => g.Place).ThenBy(g => g.Definition.Title, StringComparer.CurrentCultureIgnoreCase).Select(g => g.Definition).ToList();
             if (open.Count > 0) menu.Items.Add(new Separator());
             foreach (var entry in open)

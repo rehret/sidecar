@@ -81,7 +81,7 @@ public sealed class GoalCardTests : IDisposable
         await Card(card).StartCommand.ExecuteAsync(null);
     }
 
-    private EntryRowViewModel Row(string title) => Lists.OpenList!.Entries.Single(e => e.Title == title);
+    private GoalRowViewModel Row(string title) => Lists.OpenList!.Goals.Single(e => e.Title == title);
 
     private void Pinned()
     {
@@ -183,14 +183,14 @@ public sealed class GoalCardTests : IDisposable
         Write("reference.yaml", Index.Replace("title: Boss\n", "title: Boss\n    id: boss\n").Replace("title: Boss\r\n", "title: Boss\r\n    id: boss\r\n"));
         Lists.Reload();
         Lists.ShowList("goals");
-        var row = Lists.OpenList!.Entries.Single();
+        var row = Lists.OpenList!.Goals.Single();
         Assert.True(row.HasCardPage);
         dialogs.Answers.Enqueue("https://b.example/boss-3");
         await row.EditCardPageCommand.ExecuteAsync(null);
         Assert.Equal("https://b.example/boss-3", Reference.Cards.Single(c => c.Name == "Boss").Address);
         Assert.Equal("Builds", Reference.Cards.Single(c => c.Name == "Boss").Item.Groups.Single());
-        Assert.Equal("https://b.example/boss-3", Lists.GoalLinks(Lists.Playthrough.Lists.Single().Definition.Entries[0])[0].Url);
-        Assert.True(LinkChipViewModel.For(Lists.GoalLinks(Lists.Playthrough.Lists.Single().Definition.Entries[0]), "", Lists)[0].CanEdit);
+        Assert.Equal("https://b.example/boss-3", Lists.GoalLinks(Lists.Playthrough.Lists.Single().Definition.Goals[0])[0].Url);
+        Assert.True(LinkChipViewModel.For(Lists.GoalLinks(Lists.Playthrough.Lists.Single().Definition.Goals[0]), "", Lists)[0].CanEdit);
     }
 
     [Fact]
@@ -245,7 +245,7 @@ public sealed class GoalCardTests : IDisposable
         Write("lists/farm.yaml", "entries:\n  - title: My boss\n    links: [\"https://b.example/boss\"]\n  - title: Ranks\n  - title: Other\n");
         Lists.Reload();
         Lists.ShowList("farm");
-        EntryRowViewModel Row(string title) => Lists.OpenList!.Entries.Single(e => e.Title == title);
+        GoalRowViewModel Row(string title) => Lists.OpenList!.Goals.Single(e => e.Title == title);
         Assert.Equal((true, false), (Row("My boss").CanConnect, Row("My boss").HasCardPage));
         dialogs.Answers.Enqueue("Boss");
         await Row("My boss").ConnectCommand.ExecuteAsync(null);

@@ -99,7 +99,7 @@ public sealed partial class LookUps(IReadOnlyList<LookupConfig> sites, IReadOnly
     public static string? Detect(IEnumerable<GoalListDefinition> lists)
     {
         var forms = new List<(string Form, string Name)>();
-        foreach (var entry in lists.SelectMany(l => l.Entries))
+        foreach (var entry in lists.SelectMany(l => l.Goals))
         {
             var titles = new[] { entry.Title, entry.LookupName, BeforeColon(entry.Title) };
             foreach (var link in entry.Links) forms.AddRange(Forms(link.Url, titles));

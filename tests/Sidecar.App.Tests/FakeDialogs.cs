@@ -12,7 +12,7 @@ internal sealed class FakeDialogs : IDialogs
     public Task<string?> AskText(string title, string prompt, string initial = "") => Task.FromResult((string?)Answers.Dequeue());
     public Task<string?> EditText(string title, string prompt, string initial, int lines = 8) => Task.FromResult((string?)Answers.Dequeue());
     public Task<ListLink?> EditLink(string to, ListLink? link = null) => Task.FromResult((ListLink?)Answers.Dequeue());
-    public Task<GroupChoice?> GroupEntries(IReadOnlyList<string> entries, IReadOnlyList<string> goals, string goal) { Groupable = entries; return Task.FromResult((GroupChoice?)Answers.Dequeue()); }
+    public Task<GroupChoice?> GroupGoals(IReadOnlyList<string> entries, IReadOnlyList<string> goals, string goal) { Groupable = entries; return Task.FromResult((GroupChoice?)Answers.Dequeue()); }
     public IReadOnlyList<string> Groupable { get; private set; } = [];
     public Task<(string Happened, string Next)?> EditJournal(string happened, string next, string? problem = null)
     {

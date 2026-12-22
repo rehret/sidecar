@@ -63,7 +63,7 @@ public sealed class GoalTests : IDisposable
     private ProgressAudit Audit() => new(Load());
     private GoalListDefinition List => ListFiles.Lists(dir.Path, "main").Single();
     private static Goal FindGoal(Playthrough playthrough, string title) => playthrough.Goals.Single(goal => goal.Definition.Title == title);
-    private static Goal FindGoal(Playthrough playthrough, GoalListDefinition list, int index) => playthrough.FindGoal(new GoalId(list.File, list.Entries[index].Title))!;
+    private static Goal FindGoal(Playthrough playthrough, GoalListDefinition list, int index) => playthrough.FindGoal(new GoalId(list.File, list.Goals[index].Title))!;
     private static string Show(IEnumerable<ItemShortfall> needs) => string.Join(", ", needs.Select(n => $"{n.Name} {n.Have}/{n.Total}"));
     private static string Show(Playthrough playthrough, string title) => string.Join(", ", FindGoal(playthrough, title).GetTotals().Select(n => $"{n.Item.Label} {n.Have}/{n.Total}"));
     private string Places() => string.Join(" ", Load().Lists[0].Goals.Select(goal => goal.Place));
@@ -78,7 +78,7 @@ public sealed class GoalTests : IDisposable
         GoalListDefinition B() => ListFiles.Lists(dir.Path, "main").Single(l => l.File == "b");
         Editor().PutInLater(A(), "Bow");
         Editor().SetHave(new ItemKey("Grip", "a", "Bow"), 1);
-        Editor().MoveEntryTo(A(), "Bow", B());
+        Editor().MoveGoalTo(A(), "Bow", B());
         Assert.Equal("name: B\nentries:\n  - title: There\n  # why\n  - title: Bow\n    needs:\n      - name: Grip\n        part: true\n", Read("lists/b.yaml"));
         var track = Load();
         Assert.Equal(1, track.GetAmountHeld(new ItemKey("Grip", "b", "Bow")));
@@ -87,12 +87,12 @@ public sealed class GoalTests : IDisposable
         Assert.Equal(GoalPlace.Working, FindGoal(track, B(), 0).Place);
         // Finished stays finished.
         Editor().Finish(B(), "Bow");
-        Editor().MoveEntryTo(B(), "Bow", A());
+        Editor().MoveGoalTo(B(), "Bow", A());
         Assert.True(FindGoal(Load(), A(), 1).IsFinished);
         var before = (Read("lists/a.yaml"), Read("lists/b.yaml"), Read("playthroughs/main/progress.yaml"));
         Write("lists/b.yaml", "name: B\nentries:\n  - title: bow\n");
-        Assert.Throws<ArgumentException>(() => Editor().MoveEntryTo(A(), "Bow", B()));
-        Assert.Throws<ArgumentException>(() => Editor().MoveEntryTo(ListFiles.Lists(dir.Path, "main").Single(l => l.File == "ships"), "Scout", A()));   // Fleet includes it
+        Assert.Throws<ArgumentException>(() => Editor().MoveGoalTo(A(), "Bow", B()));
+        Assert.Throws<ArgumentException>(() => Editor().MoveGoalTo(ListFiles.Lists(dir.Path, "main").Single(l => l.File == "ships"), "Scout", A()));   // Fleet includes it
         Assert.Equal((before.Item1, before.Item3), (Read("lists/a.yaml"), Read("playthroughs/main/progress.yaml")));
         Assert.Equal(Ships.Replace("\r\n", "\n"), Read("lists/ships.yaml"));
     }
@@ -104,10 +104,10 @@ public sealed class GoalTests : IDisposable
         Write("playthroughs/second/progress.yaml", "name: Second\n");
         Write("playthroughs/main/lists/own.yaml", "name: Own\nentries:\n  - title: Mine\n");
         GoalListDefinition Of(string file) => ListFiles.Lists(dir.Path, "main").Single(l => l.File == file);
-        Assert.Throws<ArgumentException>(() => Editor().MoveEntryTo(Of("a"), "Bow", Of("own")));
-        Editor().MoveEntryTo(Of("own"), "Mine", Of("a"));
-        Assert.Equal(["Bow", "Mine"], Of("a").Entries.Select(e => e.Title));
-        Assert.Empty(Of("own").Entries);
+        Assert.Throws<ArgumentException>(() => Editor().MoveGoalTo(Of("a"), "Bow", Of("own")));
+        Editor().MoveGoalTo(Of("own"), "Mine", Of("a"));
+        Assert.Equal(["Bow", "Mine"], Of("a").Goals.Select(e => e.Title));
+        Assert.Empty(Of("own").Goals);
     }
 
     [Fact]
@@ -280,8 +280,8 @@ public sealed class GoalTests : IDisposable
     public void Deleting_a_goal_takes_it_out_of_what_includes_it_and_drops_its_parts()
     {
         Editor().SetHave(Part("Scout"), 1);
-        Editor().RemoveEntry(List, "Scout");
-        Assert.Equal(["Hauler"], List.Entries[1].Includes);
+        Editor().RemoveGoal(List, "Scout");
+        Assert.Equal(["Hauler"], List.Goals[1].Includes);
         Assert.Empty(Audit().FindUnneededHeld());
     }
 
@@ -290,8 +290,8 @@ public sealed class GoalTests : IDisposable
     {
         var second = Editor().CreatePlaythrough("Second", copyOwn: false);
         foreach (var user in new[] { "main", second }) Editor(user).SetHave(Part("Scout"), 1);
-        Editor().RenameEntry(List, "Scout", "Ranger");
-        Assert.Equal(["Ranger", "Hauler"], List.Entries[2].Includes);
+        Editor().RenameGoal(List, "Scout", "Ranger");
+        Assert.Equal(["Ranger", "Hauler"], List.Goals[2].Includes);
         Assert.Equal((1, 1, 0), (Load().GetAmountHeld(Part("Ranger")), Load(second).GetAmountHeld(Part("Ranger")), Load().GetAmountHeld(Part("Scout"))));
     }
 
@@ -304,7 +304,7 @@ public sealed class GoalTests : IDisposable
         Editor().SetPart(List, "Scout", "Engine", true);
         Editor().SetPart(List, "Scout", "Pilot", true);
         Assert.Equal((1, 0, 0, 1), (Load().GetAmountHeld(Part("Scout", "Engine")), Load().GetAmountHeld("Engine"), Load().GetAmountHeld(Part("Scout", "Pilot")), Load().GetAmountHeld("Pilot")));
-        Assert.True(List.Entries[0].Needs.Single(n => n.Name == "Engine") is { GoalSpecific: true, Consumed: true });
+        Assert.True(List.Goals[0].Needs.Single(n => n.Name == "Engine") is { GoalSpecific: true, Consumed: true });
         Editor().SetPart(List, "Scout", "Engine", false);
         Assert.Equal((0, 1), (Load().GetAmountHeld(Part("Scout", "Engine")), Load().GetAmountHeld("Engine")));
     }
@@ -346,7 +346,7 @@ public sealed class GoalTests : IDisposable
         Editor().SetHave(Part("Scout"), 1);
         Editor().RenameNeed("Blueprint", "Fleet plan");
         Editor().SetUsedUp("Fleet plan", true);
-        Assert.Equal(["Blueprint", "Blueprint", "Fleet plan"], List.Entries.Select(e => e.Needs.Single(n => n.Name.Contains("lan") || n.Name == "Blueprint").Name));
+        Assert.Equal(["Blueprint", "Blueprint", "Fleet plan"], List.Goals.Select(e => e.Needs.Single(n => n.Name.Contains("lan") || n.Name == "Blueprint").Name));
         Editor().RenameNeedHere(List, "Scout", "Blueprint", "Schematic");
         Assert.Equal(1, Load().GetAmountHeld(Part("Scout", "Schematic")));
         Editor().RemoveNeed(List, "Scout", "Schematic");
@@ -359,7 +359,7 @@ public sealed class GoalTests : IDisposable
         Editor().AddLink(List, "Scout", "Blueprint", new ListLink("Where", "https://x.example/b"));
         Editor().SetHave(Part("Scout"), 1);
         Editor().MoveNeedTo(List, "Scout", "Blueprint", "Fleet");
-        Assert.Equal("https://x.example/b", Assert.Single(List.Entries[2].Needs.Single(n => n.GoalSpecific).Links).Url);
+        Assert.Equal("https://x.example/b", Assert.Single(List.Goals[2].Needs.Single(n => n.GoalSpecific).Links).Url);
         Assert.Equal((0, 1), (Load().GetAmountHeld(Part("Scout")), Load().GetAmountHeld(Part("Fleet"))));
         Assert.Throws<ArgumentException>(() => Editor().MoveNeedTo(List, "Scout", "Pilot", "Fleet"));
     }
@@ -383,7 +383,7 @@ public sealed class GoalTests : IDisposable
         Assert.Throws<ArgumentException>(() => Editor().Group(List, ["A"], "D"));
         Assert.Throws<ArgumentException>(() => Editor().Group(List, ["B"], "D"));
         Editor().Group(List, ["C"], "D");
-        Assert.Empty(List.Entries[1].Includes);
+        Assert.Empty(List.Goals[1].Includes);
     }
 
     [Fact]

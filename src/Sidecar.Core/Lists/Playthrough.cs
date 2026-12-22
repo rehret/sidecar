@@ -25,7 +25,7 @@ public sealed class Playthrough
         }
 
         // A name means the same item everywhere in the game. If any goal consumes it, it counts as consumed for all of them.
-        var sharedRequirements = lists.SelectMany(list => list.Entries).SelectMany(goal => goal.Needs)
+        var sharedRequirements = lists.SelectMany(list => list.Goals).SelectMany(goal => goal.Needs)
             .Where(r => !r.GoalSpecific);
         foreach (var requirement in sharedRequirements.Where(r => r.Consumed))
             consumedNames.Add(Names.Key(requirement.Name));

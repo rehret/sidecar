@@ -10,18 +10,18 @@ public sealed partial class NeedFormViewModel : ObservableObject
     private readonly ListsViewModel owner;
     private readonly Action close;
 
-    public NeedFormViewModel(ListsViewModel owner, IReadOnlyList<EntryChoice> entries, EntryChoice? selected, Action close)
+    public NeedFormViewModel(ListsViewModel owner, IReadOnlyList<GoalChoice> goals, GoalChoice? selected, Action close)
     {
         this.owner = owner;
         this.close = close;
-        this.entries = entries;
-        this.selected = selected ?? entries.FirstOrDefault();
+        this.goals = goals;
+        this.selected = selected ?? goals.FirstOrDefault();
         knownNames = owner.NeedNames();
     }
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowEntries))] private IReadOnlyList<EntryChoice> entries;
-    public bool ShowEntries => Entries.Count > 1;
-    [ObservableProperty] private EntryChoice? selected;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowGoals))] private IReadOnlyList<GoalChoice> goals;
+    public bool ShowGoals => Goals.Count > 1;
+    [ObservableProperty] private GoalChoice? selected;
     [ObservableProperty] private IReadOnlyList<string> knownNames;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(KnownKind), nameof(AsksKind))] private string? name = "";
     [ObservableProperty] private string? amount = "";
@@ -36,14 +36,14 @@ public sealed partial class NeedFormViewModel : ObservableObject
     public string? KnownKind => Known switch { true => "Already in this game, as something that gets used up.", false => "Already in this game, as something you keep.", null => null };
 
     /// <summary>
-    /// Takes the entries as they are now. When the one that was picked is gone or renamed, nothing is
+    /// Takes the goals as they are now. When the one that was picked is gone or renamed, nothing is
     /// picked, rather than another one quietly, unless there's only one left.
     /// </summary>
-    public void Offer(IReadOnlyList<EntryChoice> now)
+    public void Offer(IReadOnlyList<GoalChoice> now)
     {
-        if (now.SequenceEqual(Entries)) return;
+        if (now.SequenceEqual(Goals)) return;
         var picked = Selected;
-        Entries = now;
+        Goals = now;
         Selected = null;
         Selected = now.FirstOrDefault(e => e.Id == picked?.Id) ?? (now.Count == 1 ? now[0] : null);
     }

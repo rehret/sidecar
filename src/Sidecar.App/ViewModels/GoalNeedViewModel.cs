@@ -7,7 +7,7 @@ using Sidecar.Core.Lists;
 namespace Sidecar.App.ViewModels;
 
 /// <summary>A need on a list's own screen.</summary>
-public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, Goal goal, Requirement need) : ObservableObject
+public sealed partial class GoalNeedViewModel(ListScreenViewModel screen, Goal goal, Requirement need) : ObservableObject
 {
     private ListScreenViewModel screen = screen;
     private Goal goal = goal;
@@ -55,7 +55,7 @@ public sealed partial class EntryNeedViewModel(ListScreenViewModel screen, Goal 
     private async Task MoveToGoal()
     {
         if (screen.Dialogs is not { } dialogs) return;
-        var others = Names.InOrder(list.Entries.Select(e => e.Title).Where(t => !Names.Same(t, title)), t => t);
+        var others = Names.InOrder(list.Goals.Select(e => e.Title).Where(t => !Names.Same(t, title)), t => t);
         if (others.Count == 0) await dialogs.Inform("Move to another goal", "This list has no other goal.");
         else if (await dialogs.Pick("Move to another goal", $"Which goal needs \"{Name}\"?", others) is { } at) Owner.Do(e => e.MoveNeedTo(list, title, Name, others[at]));
     }

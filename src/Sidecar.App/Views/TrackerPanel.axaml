@@ -6,7 +6,7 @@
              x:Class="Sidecar.App.Views.TrackerPanel"
              x:DataType="vm:ListsViewModel">
   <UserControl.Resources>
-    <DataTemplate x:Key="OpenEntry" x:DataType="vm:OpenEntryViewModel">
+    <DataTemplate x:Key="OpenGoal" x:DataType="vm:OpenGoalViewModel">
       <Border Classes="line acts" Background="Transparent" ContextRequested="OnGoalMenu">
         <DockPanel>
           <c:MoreButton DockPanel.Dock="Right" VerticalAlignment="Center" Margin="2,0,-4,0" AutomationProperties.Name="Goal actions" />
@@ -98,9 +98,9 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <ItemsControl ItemsSource="{Binding Ready}" ItemTemplate="{StaticResource OpenEntry}" />
+        <ItemsControl ItemsSource="{Binding Ready}" ItemTemplate="{StaticResource OpenGoal}" />
         <ItemsControl ItemsSource="{Binding Needs}" ItemTemplate="{StaticResource NeedRow}" />
-        <ItemsControl ItemsSource="{Binding Plain}" ItemTemplate="{StaticResource OpenEntry}" />
+        <ItemsControl ItemsSource="{Binding Plain}" ItemTemplate="{StaticResource OpenGoal}" />
         <StackPanel IsVisible="{Binding HasNice}" Margin="0,10,0,0">
           <TextBlock Classes="hint" FontWeight="SemiBold" Text="Nice to have" Margin="6,0,0,2" />
           <ItemsControl ItemsSource="{Binding Nice}" ItemTemplate="{StaticResource NeedRow}" />

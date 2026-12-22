@@ -9,7 +9,7 @@ internal static class RowMenus
 {
     public static IEnumerable<Control> ForGoal(ListsViewModel lists, Goal goal)
     {
-        var row = new EntryRowViewModel(new ListScreenViewModel(lists, goal.List), goal);
+        var row = new GoalRowViewModel(new ListScreenViewModel(lists, goal.List), goal);
         yield return Menus.Item(goal.Definition.Card is null ? "Show it in its list" : "Show it", () => lists.OpenGoal(goal));
         foreach (var link in Links(lists, lists.GoalLinks(goal.Definition))) yield return link;
         yield return new Separator();
@@ -32,7 +32,7 @@ internal static class RowMenus
         // Needed by several, these would have to say which one they're for.
         if (goals is [var only] && only.Definition.Needs.FirstOrDefault(n => Names.Same(n.Name, need.Item.Name)) is { } own)
         {
-            var row = new EntryNeedViewModel(new ListScreenViewModel(lists, only.List), only, own);
+            var row = new GoalNeedViewModel(new ListScreenViewModel(lists, only.List), only, own);
             yield return Menus.Item("Add link...", () => row.AddLinkCommand.Execute(null));
             yield return Menus.Item("Edit...", () => row.EditCommand.Execute(null));
         }

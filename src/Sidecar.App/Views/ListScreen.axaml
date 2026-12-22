@@ -6,7 +6,7 @@
              x:Class="Sidecar.App.Views.ListScreen"
              x:DataType="vm:ListScreenViewModel">
   <UserControl.Resources>
-    <DataTemplate x:Key="Entry" x:DataType="vm:EntryRowViewModel">
+    <DataTemplate x:Key="Entry" x:DataType="vm:GoalRowViewModel">
       <Border Classes="card" Padding="8,6" Margin="0,0,0,6">
         <StackPanel>
           <DockPanel Background="Transparent" c:RowMenu.Opens="True">
@@ -97,9 +97,9 @@
 
       <DockPanel IsVisible="{Binding Readable}">
         <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Add for later" Command="{Binding AddForLaterCommand}" />
-        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Add" Command="{Binding AddEntryCommand}" AutomationProperties.Name="Add entry" />
+        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Add" Command="{Binding AddGoalCommand}" AutomationProperties.Name="Add entry" />
         <TextBox Text="{Binding NewTitle}" PlaceholderText="Add a goal or a task, such as Unlock the last area" AutomationProperties.Name="New entry">
-          <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding AddEntryCommand}" /></TextBox.KeyBindings>
+          <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding AddGoalCommand}" /></TextBox.KeyBindings>
         </TextBox>
       </DockPanel>
       <TextBlock Classes="hint" IsVisible="{Binding IsEmpty}"

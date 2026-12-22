@@ -74,7 +74,7 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     private ListScreenViewModel? goalScreen;
 
     /// <summary>The card's goal in this playthrough, as its list shows it.</summary>
-    public EntryRowViewModel? Goal { get; private set; }
+    public GoalRowViewModel? Goal { get; private set; }
     public bool HasGoal => Goal is not null;
     public bool HasNoGoal => Goal is null && owner.Lists is not null;
     public bool CanStart => HasNoGoal || Goal?.CanStart == true;
@@ -105,7 +105,7 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
         {
             if (goalScreen?.File != goal.List.Definition.File) goalScreen = new ListScreenViewModel(owner.Lists!, goal.List);
             goalScreen!.Update(goal.List);
-            Goal = goalScreen.Entries.FirstOrDefault(e => Names.Same(e.Title, goal.Definition.Title));
+            Goal = goalScreen.Goals.FirstOrDefault(e => Names.Same(e.Title, goal.Definition.Title));
         }
         // With a goal, that shows what's included.
         if (Goal is null && owner.Lists is { } lists && lists.Playthrough.FindCard(Item.Id) is { } card)

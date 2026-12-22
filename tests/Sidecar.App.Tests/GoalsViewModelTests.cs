@@ -82,8 +82,8 @@ public sealed partial class GoalsViewModelTests : IDisposable
         return Lists.OpenList!;
     }
 
-    private EntryRowViewModel Row(string title) => Lists.OpenList!.Entries.Single(e => e.Title == title);
-    private static string Titles(IEnumerable<EntryRowViewModel> rows) => string.Join(" ", rows.Select(r => r.Title));
+    private GoalRowViewModel Row(string title) => Lists.OpenList!.Goals.Single(e => e.Title == title);
+    private static string Titles(IEnumerable<GoalRowViewModel> rows) => string.Join(" ", rows.Select(r => r.Title));
     private string Panel => string.Join(", ", Lists.Ready.Select(r => $"[{r.Title}]").Concat(Lists.Needs.Select(n => n.Name)).Concat(Lists.Plain.Select(p => p.Title)).Concat(Lists.Nice.Select(n => $"({n.Name})")));
 
     [Fact]
@@ -116,7 +116,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
     {
         var screen = Open();
         screen.NewTitle = "Now";
-        screen.AddEntryCommand.Execute(null);
+        screen.AddGoalCommand.Execute(null);
         screen.NewTitle = "Someday";
         screen.AddForLaterCommand.Execute(null);
         Assert.Equal(("Long Boss Quest Trial Now", "Someday"), (Titles(screen.Working), Titles(screen.Later)));
@@ -278,10 +278,10 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Row("Boss").IsOpen = true;
         Assert.Equal((true, true), (screen.ExpandAllCommand.CanExecute(null), screen.CollapseAllCommand.CanExecute(null)));
         screen.ExpandAllCommand.Execute(null);
-        Assert.All(screen.Entries, e => Assert.True(e.IsOpen));
+        Assert.All(screen.Goals, e => Assert.True(e.IsOpen));
         Assert.False(screen.ExpandAllCommand.CanExecute(null));
         screen.CollapseAllCommand.Execute(null);
-        Assert.All(screen.Entries, e => Assert.False(e.IsOpen));
+        Assert.All(screen.Goals, e => Assert.False(e.IsOpen));
     }
 
     [Fact]
@@ -344,7 +344,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Row("Long").Found.Single().FixCommand.Execute(null);
         Assert.True(main.AsksPage);
         main.SelectedPage!.Check!.Keep("https://other.example/long");
-        Assert.Equal("https://other.example/long", Lists.GoalLinks(Lists.Playthrough.Lists.Single().Definition.Entries[0]).Single().Url);
+        Assert.Equal("https://other.example/long", Lists.GoalLinks(Lists.Playthrough.Lists.Single().Definition.Goals[0]).Single().Url);
         Assert.Contains("site: Wiki", Read("terms.yaml"));
     }
 
@@ -452,10 +452,10 @@ public sealed partial class GoalsViewModelTests : IDisposable
         dialogs.Answers.Enqueue("Else");
         await Row("Long").MoveToListCommand.ExecuteAsync(null);
         Assert.Equal(["Else"], dialogs.Pickable);
-        Assert.Equal("Short", Titles(Lists.OpenList!.Entries));
+        Assert.Equal("Short", Titles(Lists.OpenList!.Goals));
         Assert.Contains("title: Long", Read("lists/else.yaml"));
         Lists.UndoCommand.Execute(null);
-        Assert.Equal("Long Short", Titles(Lists.OpenList!.Entries));
+        Assert.Equal("Long Short", Titles(Lists.OpenList!.Goals));
     }
 
     [Fact]
@@ -513,7 +513,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Write("game.yaml", "name: One\nlookup:\n  - name: Wiki\n    url: https://w.example/?s={name}\n  - name: Builds\n    url: https://w.example/builds?q={name}\n");
         Write("terms.yaml", "terms:\n  - name: Dante\n    url: https://w.example/p/Frames\n  - name: Loki\n    url: https://w.example/p/Frames\n");
         Open("entries:\n  - title: Loki\n  - title: Dante\n");
-        string[] Of(int at) => Lists.GoalLinks(Lists.Playthrough.Lists.Single().Definition.Entries[at]).Select(l => l.Url).ToArray();
+        string[] Of(int at) => Lists.GoalLinks(Lists.Playthrough.Lists.Single().Definition.Goals[at]).Select(l => l.Url).ToArray();
         void Fix(string name, string site, string url)
         {
             Lists.ShowList("goals");

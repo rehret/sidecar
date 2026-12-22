@@ -5,7 +5,7 @@ using Sidecar.Core.Lists;
 namespace Sidecar.App.ViewModels;
 
 /// <summary>An unfinished entry in the panel: one that has everything, or one without needs.</summary>
-public sealed partial class OpenEntryViewModel(ListsViewModel owner, Goal goal) : ObservableObject
+public sealed partial class OpenGoalViewModel(ListsViewModel owner, Goal goal) : ObservableObject
 {
     public Goal Goal { get; private set; } = goal;
     public string Title => Goal.Definition.Title;

@@ -22,16 +22,16 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GoalList l
 
     private IEnumerable<string> Shared() => Audit.FindSharedCards().Where(s => s.Goals.Any(g => g.List.Definition.File == File)).Select(s =>
         $"{string.Join(" and ", s.Goals.Select(g => $"\"{g.Definition.Title}\""))} belong to the same card, \"{owner.CardWith(s.Card)?.Name ?? s.Card}\". Only the first one counts as the card's goal.");
-    public bool IsEmpty => List.Definition is { Readable: true, Entries.Count: 0 };
+    public bool IsEmpty => List.Definition is { Readable: true, Goals.Count: 0 };
     /// <summary>While the game has no look-up site, a list with something in it says what one would do.</summary>
-    public bool OffersLookups => List.Definition is { Readable: true, Entries.Count: > 0 } && !owner.HasLookups;
+    public bool OffersLookups => List.Definition is { Readable: true, Goals.Count: > 0 } && !owner.HasLookups;
 
-    public ObservableCollection<EntryRowViewModel> Entries { get; } = [];
+    public ObservableCollection<GoalRowViewModel> Goals { get; } = [];
 
     // The same rows under their headings.
-    public ObservableCollection<EntryRowViewModel> Working { get; } = [];
-    public ObservableCollection<EntryRowViewModel> Later { get; } = [];
-    public ObservableCollection<EntryRowViewModel> Finished { get; } = [];
+    public ObservableCollection<GoalRowViewModel> Working { get; } = [];
+    public ObservableCollection<GoalRowViewModel> Later { get; } = [];
+    public ObservableCollection<GoalRowViewModel> Finished { get; } = [];
     public bool HasLater => Later.Count > 0;
     public bool HasFinished => Finished.Count > 0;
     public bool NothingWorking => Working.Count == 0 && Later.Count > 0;
@@ -40,7 +40,7 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GoalList l
     public string FinishedHeading => $"Finished  {Finished.Count}";
 
     /// <summary>An address to look names up at, offered once the links here show one.</summary>
-    public string? LookupOffer => owner.OfferedLookup is { } url && List.Definition.Entries.Count > 0
+    public string? LookupOffer => owner.OfferedLookup is { } url && List.Definition.Goals.Count > 0
         ? $"Several links here only differ in the name. Sidecar can look up every goal and need without a link the same way, at {new Uri(Core.Config.LookupConfig.Sample(url)).Host}." : null;
 
     public ObservableCollection<LeftoverViewModel> Leftovers { get; } = [];
@@ -54,34 +54,34 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GoalList l
     public bool CanMakeShared => owner.HasSeveral && !List.Definition.Shared;
     public string MakeOwnText => $"Make a separate version for {owner.ChosenFolder?.Name}";
 
-    private EntryRowViewModel? justAdded;
+    private GoalRowViewModel? justAdded;
     [ObservableProperty] private string? newTitle = "";
 
     public void Update(GoalList list)
     {
         List = list;
-        Rows.Sync(Entries, list.Goals, (r, goal) => Names.Same(r.Title, goal.Definition.Title), goal => new EntryRowViewModel(this, goal), (r, goal) => r.Update(goal));
+        Rows.Sync(Goals, list.Goals, (r, goal) => Names.Same(r.Title, goal.Definition.Title), goal => new GoalRowViewModel(this, goal), (r, goal) => r.Update(goal));
         foreach (var (rows, place) in new[] { (Working, GoalPlace.Working), (Later, GoalPlace.Later), (Finished, GoalPlace.Finished) })
-            Rows.Sync(rows, Entries.Where(e => e.Place == place).ToList(), ReferenceEquals, e => e, (_, _) => { });
+            Rows.Sync(rows, Goals.Where(e => e.Place == place).ToList(), ReferenceEquals, e => e, (_, _) => { });
         var audit = Audit;
         var left = audit.FindLeftoverProgress(list).Concat(audit.FindOrphanedProgress()).Select(p => new LeftoverViewModel(this, p.Title, p, null))
             .Concat(audit.FindUnneededHeld().Select(n => new LeftoverViewModel(this, n.Label, null, n))).ToList();
         Rows.Sync(Leftovers, left, (r, l) => r.IsSame(l), l => l, (_, _) => { });
-        var disagreeing = audit.FindConsumedConflicts().Where(n => list.Definition.Entries.Any(e => e.Needs.Any(x => Names.Same(x.Name, n)))).ToList();
+        var disagreeing = audit.FindConsumedConflicts().Where(n => list.Definition.Goals.Any(e => e.Needs.Any(x => Names.Same(x.Name, n)))).ToList();
         Rows.Sync(Disagreements, disagreeing, (r, n) => r.Name == n, n => new DisagreementViewModel(owner, n), (_, _) => { });
         TellOpened();
         OnPropertyChanged(string.Empty);
     }
 
-    public bool HasSeveral => Entries.Count > 1;
-    private bool CanExpand => Entries.Any(e => !e.IsOpen);
-    private bool CanCollapse => Entries.Any(e => e.IsOpen);
+    public bool HasSeveral => Goals.Count > 1;
+    private bool CanExpand => Goals.Any(e => !e.IsOpen);
+    private bool CanCollapse => Goals.Any(e => e.IsOpen);
     [RelayCommand(CanExecute = nameof(CanExpand))] private void ExpandAll() => OpenAll(true);
     [RelayCommand(CanExecute = nameof(CanCollapse))] private void CollapseAll() => OpenAll(false);
 
     private void OpenAll(bool open)
     {
-        foreach (var entry in Entries.ToList()) entry.IsOpen = open;
+        foreach (var entry in Goals.ToList()) entry.IsOpen = open;
     }
 
     /// <summary>A goal opened up or closed, or there are others.</summary>
@@ -92,7 +92,7 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GoalList l
     }
 
     [RelayCommand]
-    private void AddEntry() => Add(later: false);
+    private void AddGoal() => Add(later: false);
 
     [RelayCommand]
     private void AddForLater() => Add(later: true);
@@ -101,12 +101,12 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GoalList l
     {
         if (string.IsNullOrWhiteSpace(NewTitle)) return;
         string? title = null;
-        if (!owner.DoWhole(e => { title = e.AddEntry(List.Definition, NewTitle); if (later) e.PutInLater(List.Definition, title); })) return;
+        if (!owner.DoWhole(e => { title = e.AddGoal(List.Definition, NewTitle); if (later) e.PutInLater(List.Definition, title); })) return;
         NewTitle = "";
         if (later) return;
         // Open, so the way to add needs is in view; the one before it closes again if it was left bare.
         if (justAdded is { IsBare: true }) justAdded.IsOpen = false;
-        justAdded = Entries.FirstOrDefault(e => Names.Same(e.Title, title!));
+        justAdded = Goals.FirstOrDefault(e => Names.Same(e.Title, title!));
         if (justAdded is not null) justAdded.IsOpen = true;
     }
 
@@ -115,11 +115,11 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GoalList l
     private async Task Group()
     {
         if (Dialogs is null) return;
-        var plain = List.Definition.Entries.Where(e => e.Needs.Count == 0).Select(e => e.Title).ToList();
+        var plain = List.Definition.Goals.Where(e => e.Needs.Count == 0).Select(e => e.Title).ToList();
         if (plain.Count == 0) { await Dialogs.Inform("Group entries under a goal", "Only entries without needs of their own can be grouped, and this list has none."); return; }
         // A list made for one goal tends to be named after it.
-        if (await Dialogs.GroupEntries(plain, List.Definition.Entries.Select(e => e.Title).ToList(), Name) is not { } choice) return;
-        if (owner.Group(List.Definition, choice.Titles, choice.Goal) && Entries.FirstOrDefault(e => Names.Same(e.Title, Names.Clean(choice.Goal))) is { } goal) goal.IsOpen = true;
+        if (await Dialogs.GroupGoals(plain, List.Definition.Goals.Select(e => e.Title).ToList(), Name) is not { } choice) return;
+        if (owner.Group(List.Definition, choice.Titles, choice.Goal) && Goals.FirstOrDefault(e => Names.Same(e.Title, Names.Clean(choice.Goal))) is { } goal) goal.IsOpen = true;
     }
 
     [RelayCommand] private void ReorderWorking(Reorder move) => Drop(move, Working);
@@ -127,10 +127,10 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GoalList l
     [RelayCommand] private void ReorderFinished(Reorder move) => Drop(move, Finished);
 
     /// <summary>A section shows some of the list, so a place in it stands for the row that's there.</summary>
-    private void Drop(Reorder move, ObservableCollection<EntryRowViewModel> shown) =>
-        owner.Do(e => e.MoveEntry(List.Definition, ((EntryRowViewModel)move.Item).Title, Entries.IndexOf(shown[move.To]) - Entries.IndexOf(shown[move.From])));
+    private void Drop(Reorder move, ObservableCollection<GoalRowViewModel> shown) =>
+        owner.Do(e => e.MoveGoal(List.Definition, ((GoalRowViewModel)move.Item).Title, Goals.IndexOf(shown[move.To]) - Goals.IndexOf(shown[move.From])));
 
-    public void Move(EntryRowViewModel row, int by)
+    public void Move(GoalRowViewModel row, int by)
     {
         var shown = row.Place switch { GoalPlace.Working => Working, GoalPlace.Later => Later, _ => Finished };
         var from = shown.IndexOf(row);

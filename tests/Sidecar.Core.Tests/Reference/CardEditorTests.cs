@@ -53,7 +53,7 @@ public sealed class CardEditorTests : IDisposable
     private Dictionary<string, string> All() => Directory.EnumerateFiles(Game, "*", SearchOption.AllDirectories).ToDictionary(p => p, File.ReadAllText);
     private ReferenceItem Card(string name) => Files.Load().Items.Single(i => i.Name == name);
     private Playthrough Load() => new(ListFiles.Lists(Game, "main"), ListFiles.LoadProgress(Game, "main"), Files.Load().Items);
-    private Goal FindGoal(GoalListDefinition list, int index) => Load().FindGoal(new GoalId(list.File, list.Entries[index].Title))!;
+    private Goal FindGoal(GoalListDefinition list, int index) => Load().FindGoal(new GoalId(list.File, list.Goals[index].Title))!;
     private GoalListDefinition List(string file = "goals") => ListFiles.Lists(Game, "main").Single(l => l.File == file);
     private static GoalOrCard Goal(GoalListDefinition list, string title) => new(null, list, title);
 
@@ -62,7 +62,7 @@ public sealed class CardEditorTests : IDisposable
     {
         var before = All();
         var done = Cards.Start(Card("Dock: day route"), "Dock: day route", "Dock", null, "Goals");
-        var entry = Assert.Single(List().Entries);
+        var entry = Assert.Single(List().Goals);
         Assert.Equal(("dock-day-route", "Dock"), (entry.Card, entry.Lookup));
         Assert.Equal(GoalPlace.Working, FindGoal(List(), 0).Place);
         Assert.Equal("dock-day-route", Card("Dock: day route").Id);
@@ -83,7 +83,7 @@ public sealed class CardEditorTests : IDisposable
         var done = Cards.Update(Card("Night route"), "Night route", "Routes", null, " https://x.example/night-2 ");
         Assert.Equal(("https://x.example/night-2", "Routes"), (Card("Night route").Url, Card("Night route").Groups.Single()));
         Assert.Contains("url: https://x.example/night-2", Read("game.yaml"));
-        Assert.Equal([new ListLink("Mine", "https://x.example/night-2"), new ListLink("Else", "https://x.example/else")], List().Entries[0].Links);
+        Assert.Equal([new ListLink("Mine", "https://x.example/night-2"), new ListLink("Else", "https://x.example/else")], List().Goals[0].Links);
         Files.Undo(done);
         Assert.Equal(before.Values, All().Values);
         Assert.Throws<ArgumentException>(() => Cards.Update(Card("Night route"), "Night route", null, null, "nowhere"));
@@ -113,9 +113,9 @@ public sealed class CardEditorTests : IDisposable
     {
         Write("lists/goals.yaml", "entries:\n  - title: All\n    includes: [Night, Plain]\n  - title: Night\n  - title: Plain\n");
         Cards.Connect(Card("Night route"), List(), "Night");
-        Assert.Equal(["Night", "Plain"], List().Entries[0].Includes);
+        Assert.Equal(["Night", "Plain"], List().Goals[0].Includes);
         Cards.Connect(Card("Dock: day route"), List(), "All");
-        Assert.Equal(["Plain"], List().Entries[0].Includes);
+        Assert.Equal(["Plain"], List().Goals[0].Includes);
         Assert.Equal(["night-route"], Card("Dock: day route").Includes);
         Assert.Equal(["night-route", "Plain"], FindGoal(List(), 0).Includes.Select(goal => goal.Card?.Id ?? goal.Definition.Title));
     }
@@ -132,9 +132,9 @@ public sealed class CardEditorTests : IDisposable
         Cards.Pin(Card("Keys"));
         var before = All();
         var done = Cards.Delete(Card("Keys"));
-        Assert.Null(List().Entries[2].Card);
-        Assert.Equal(["Night"], List().Entries[2].Includes);
-        Assert.Equal(["Key"], List().Entries[0].Includes);
+        Assert.Null(List().Goals[2].Card);
+        Assert.Equal(["Night"], List().Goals[2].Includes);
+        Assert.Equal(["Key"], List().Goals[0].Includes);
         Assert.Empty(Card("Dock: day route").Includes);
         Assert.Single(GameLibrary.LoadGame(Game).Config!.Pages);
         Assert.False(File.Exists(Path.Combine(Game, "reference", "keys.csv")));

@@ -27,7 +27,7 @@ public interface IDialogs
     /// <summary>Asks for a link: a new one, or changes to the one given.</summary>
     Task<ListLink?> EditLink(string to, ListLink? link = null);
     /// <summary>Asks which entries become needs of one goal. Goals are the entries there are already.</summary>
-    Task<GroupChoice?> GroupEntries(IReadOnlyList<string> entries, IReadOnlyList<string> goals, string goal);
+    Task<GroupChoice?> GroupGoals(IReadOnlyList<string> entries, IReadOnlyList<string> goals, string goal);
     /// <summary>Asks for changes to a journal entry, saying why the last try failed, if it did.</summary>
     Task<(string Happened, string Next)?> EditJournal(string happened, string next, string? problem = null);
     Task<string?> PickFolder(string title);
@@ -89,7 +89,7 @@ public sealed class AvaloniaDialogs(Window owner) : IDialogs
         return result;
     }
 
-    public async Task<GroupChoice?> GroupEntries(IReadOnlyList<string> entries, IReadOnlyList<string> goals, string goal)
+    public async Task<GroupChoice?> GroupGoals(IReadOnlyList<string> entries, IReadOnlyList<string> goals, string goal)
     {
         var name = new AutoCompleteBox { Text = goal, ItemsSource = goals, FilterMode = AutoCompleteFilterMode.Contains, PlaceholderText = "Unlock the last area" };
         var ticks = entries.Select(e => new CheckBox { Content = new TextBlock { Text = e, TextWrapping = Avalonia.Media.TextWrapping.Wrap } }).ToList();

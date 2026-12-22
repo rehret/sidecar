@@ -22,7 +22,7 @@ public sealed class NoteTargets
     public IReadOnlyList<NoteTarget> All { get; }
 
     public static NoteTargets Of(IEnumerable<string> notes, IEnumerable<ReferenceItem> cards, IEnumerable<GoalListDefinition> lists) =>
-        new([.. notes.Select(Of), .. cards.Select(Of), .. lists.SelectMany(l => l.Entries.Select(e => Of(l, e)))]);
+        new([.. notes.Select(Of), .. cards.Select(Of), .. lists.SelectMany(l => l.Goals.Select(e => Of(l, e)))]);
 
     public static NoteTarget Of(string note) => new(NoteTargetKind.Note, NoteFiles.Title(note), note);
     public static NoteTarget Of(ReferenceItem card) => new(NoteTargetKind.Card, card.Name, card.File ?? card.Url ?? "");

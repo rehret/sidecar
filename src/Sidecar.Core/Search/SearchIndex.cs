@@ -121,7 +121,7 @@ public sealed class SearchIndex(IReadOnlyList<SearchItem> items)
         {
             var whole = new SearchItem(searched.Game.FolderName, SearchKind.List, list.Name, "", "") { File = list.File };
             yield return whole;
-            foreach (var entry in list.Entries)
+            foreach (var entry in list.Goals)
             {
                 var found = whole with { Kind = SearchKind.Entry, Text = entry.Title, Context = list.Name, Where = $"In {list.Name}", Entry = entry.Title };
                 yield return found;

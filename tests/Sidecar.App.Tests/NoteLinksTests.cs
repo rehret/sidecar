@@ -78,7 +78,7 @@ public sealed class NoteLinksTests : IDisposable
         Notes.OnLink("Map of it", 0);
         Assert.Equal("Map of it", main.Reference.Opened!.Name);
         Notes.OnLink("goals/Bow", 0);
-        Assert.True(main.Lists.OpenList!.Entries.Single(e => e.Title == "Bow").IsOpen);
+        Assert.True(main.Lists.OpenList!.Goals.Single(e => e.Title == "Bow").IsOpen);
         Notes.OnLink("Find Bow", 0);   // its card's own page
         Assert.Equal("Bow", main.Reference.Opened!.Name);
         Notes.OnLink("goals/Gone", 0);
@@ -105,9 +105,9 @@ public sealed class NoteLinksTests : IDisposable
         Show("Gate");
         Assert.Equal([("World", "See Gate#People")], Notes.Mentions.Select(m => (m.Title, m.Line)));
         main.Lists.ShowList("goals");
-        var goal = main.Lists.OpenList!.Entries.Single(e => e.Title == "Find Bow");
+        var goal = main.Lists.OpenList!.Goals.Single(e => e.Title == "Find Bow");
         Assert.Equal(["Gate"], goal.Mentions.Select(m => m.Title));
-        Assert.False(main.Lists.OpenList.Entries.Single(e => e.Title == "Bow").HasMentions);
+        Assert.False(main.Lists.OpenList.Goals.Single(e => e.Title == "Bow").HasMentions);
 
         var map = main.Reference.Cards.Single(c => c.Name == "Map of it");
         map.OpenOwnPageCommand.Execute(null);
@@ -129,7 +129,7 @@ public sealed class NoteLinksTests : IDisposable
         Notes.OnEditorChanged("Typed. [[Find Bow]] [[Map of it]]", load);
         main.Lists.ShowList("goals");
         dialogs.Answers.Enqueue("Get Bow");
-        await main.Lists.OpenList!.Entries.Single(e => e.Title == "Find Bow").EditCommand.ExecuteAsync(null);
+        await main.Lists.OpenList!.Goals.Single(e => e.Title == "Find Bow").EditCommand.ExecuteAsync(null);
         Assert.Equal("Typed. [[Get Bow]] [[Map of it]]", Read("notes/Gate.md"));
         Assert.Equal(Read("notes/Gate.md"), shown);
         main.Lists.UndoCommand.Execute(null);

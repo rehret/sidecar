@@ -72,7 +72,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     // ---- entries ----
 
     /// <summary>Adds an entry, with " 2", " 3"... when the title is taken. Returns the title it got.</summary>
-    public string AddEntry(GoalListDefinition list, string title, ListLink? link = null, string? card = null, string? lookup = null) => Whole(() =>
+    public string AddGoal(GoalListDefinition list, string title, ListLink? link = null, string? card = null, string? lookup = null) => Whole(() =>
     {
         Require(title, "An entry needs a title.");
         title = Names.Clean(title);
@@ -89,13 +89,13 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         return unique;
     });
 
-    public void RenameEntry(GoalListDefinition list, string title, string newTitle) => Whole(() =>
+    public void RenameGoal(GoalListDefinition list, string title, string newTitle) => Whole(() =>
     {
         Require(newTitle, "An entry needs a title.");
         newTitle = newTitle.Trim();
         var users = Names.Same(title, newTitle) ? [] : UsersOf(list);
         RequireReadable(users);
-        if (users.Count > 0 && list.Entries.Any(e => Names.Same(e.Title, newTitle))) throw new ArgumentException($"There's already an entry called \"{newTitle}\".");
+        if (users.Count > 0 && list.Goals.Any(e => Names.Same(e.Title, newTitle))) throw new ArgumentException($"There's already an entry called \"{newTitle}\".");
         foreach (var user in users)
         {
             var progress = ListFiles.LoadProgress(game, user);
@@ -136,7 +136,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     /// Takes the entry out, along with where it stood and its parts. What else the player holds stays. When it was the
     /// only one ever started, the rest stay in Later rather than all being open again.
     /// </summary>
-    public void RemoveEntry(GoalListDefinition list, string title) => Whole(() =>
+    public void RemoveGoal(GoalListDefinition list, string title) => Whole(() =>
     {
         var users = UsersOf(list);
         RequireReadable(users);
@@ -149,15 +149,15 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     });
 
     /// <summary>Moves an entry to the end of another list, as it's written, with where it stands in every playthrough.</summary>
-    public void MoveEntryTo(GoalListDefinition list, string title, GoalListDefinition to) => Whole(() =>
+    public void MoveGoalTo(GoalListDefinition list, string title, GoalListDefinition to) => Whole(() =>
     {
         if (string.Equals(list.Path, to.Path, StringComparison.OrdinalIgnoreCase)) return;
         if (!File.Exists(list.Path) || !File.Exists(to.Path)) throw new GameChangedException();
         (list, to) = (ListFiles.LoadList(list.Path, list.Shared), ListFiles.LoadList(to.Path, to.Shared));
         if (new[] { list, to }.FirstOrDefault(l => !l.Readable) is { } broken) throw new IOException($"{broken.Problems[0]} Fix that first; nothing was changed.");
-        var entry = list.Entries.FirstOrDefault(e => Names.Same(e.Title, title)) ?? throw new GameChangedException();
-        if (to.Entries.Any(e => Names.Same(e.Title, title))) throw new ArgumentException($"\"{to.Name}\" already has an entry called \"{entry.Title}\".");
-        if (entry.Includes.Count > 0 || list.Entries.Any(e => e.Includes.Any(t => Names.Same(t, title))))
+        var entry = list.Goals.FirstOrDefault(e => Names.Same(e.Title, title)) ?? throw new GameChangedException();
+        if (to.Goals.Any(e => Names.Same(e.Title, title))) throw new ArgumentException($"\"{to.Name}\" already has an entry called \"{entry.Title}\".");
+        if (entry.Includes.Count > 0 || list.Goals.Any(e => e.Includes.Any(t => Names.Same(t, title))))
             throw new ArgumentException($"\"{entry.Title}\" is together with another goal in \"{list.Name}\", and goals only include others in their own list. Take it out of what's included first, or give both a card in Reference.");
         var (users, there) = (UsersOf(list), UsersOf(to));
         if (users.Any(u => !there.Contains(u, StringComparer.OrdinalIgnoreCase))) throw new ArgumentException($"Not every playthrough that uses \"{list.Name}\" uses \"{to.Name}\" too, so the others would lose \"{entry.Title}\".");
@@ -204,7 +204,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         SetIncludes(p, at, IncludesOf(p, at).Where(t => !Names.Same(t, smaller)).ToList());
     });
 
-    public void MoveEntry(GoalListDefinition list, string title, int by) => Edit(list, p =>
+    public void MoveGoal(GoalListDefinition list, string title, int by) => Edit(list, p =>
     {
         var from = Entry(p, title);
         var to = Math.Clamp(from + by, 0, Count(p, "entries") - 1);
@@ -346,7 +346,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
     private static Requirement NeedOf(GoalListDefinition list, string title, string need)
     {
         if (!File.Exists(list.Path)) throw new GameChangedException();
-        return ListFiles.LoadList(list.Path, list.Shared).Entries.FirstOrDefault(e => Names.Same(e.Title, title))?.Needs.FirstOrDefault(n => Names.Same(n.Name, need)) ?? throw new GameChangedException();
+        return ListFiles.LoadList(list.Path, list.Shared).Goals.FirstOrDefault(e => Names.Same(e.Title, title))?.Needs.FirstOrDefault(n => Names.Same(n.Name, need)) ?? throw new GameChangedException();
     }
 
     /// <summary>Gives what's had of one thing to another, or drops it.</summary>
@@ -382,7 +382,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         if (now.GoalSpecific == part) return;
         var users = UsersOf(list);
         RequireReadable(users);
-        var others = ListFiles.AllLists(game).Any(l => l.Entries.Any(e => !(string.Equals(l.Path, list.Path, StringComparison.OrdinalIgnoreCase) && Names.Same(e.Title, title)) && e.Needs.Any(n => !n.GoalSpecific && Names.Same(n.Name, need))));
+        var others = ListFiles.AllLists(game).Any(l => l.Goals.Any(e => !(string.Equals(l.Path, list.Path, StringComparison.OrdinalIgnoreCase) && Names.Same(e.Title, title)) && e.Needs.Any(n => !n.GoalSpecific && Names.Same(n.Name, need))));
         var kind = KindOf(need);
         Edit(list, p =>
         {
@@ -476,7 +476,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         var lists = ListFiles.Lists(game, user);
         foreach (var state in ListFiles.LoadProgress(game, user).Entries.Where(e => e.Spent.Any(s => Names.Same(s.Name, name))))
         {
-            var needs = lists.FirstOrDefault(l => string.Equals(l.File, state.List, StringComparison.OrdinalIgnoreCase))?.Entries.FirstOrDefault(e => Names.Same(e.Title, state.Title))?.Needs;
+            var needs = lists.FirstOrDefault(l => string.Equals(l.File, state.List, StringComparison.OrdinalIgnoreCase))?.Goals.FirstOrDefault(e => Names.Same(e.Title, state.Title))?.Needs;
             if (needs?.Any(n => n.GoalSpecific && Names.Same(n.Name, name)) != true) PutState(user, Respent(state, name, newName));
         }
     }
@@ -522,14 +522,14 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         // As the file is now: the entries may have been changed since they were shown.
         var now = ListFiles.LoadList(list.Path, list.Shared);
         if (!now.Readable) throw new IOException($"{now.Problems[0]} Fix that first; nothing was changed.");
-        var moving = now.Entries.Where(e => titles.Any(t => Names.Same(t, e.Title))).ToList();
+        var moving = now.Goals.Where(e => titles.Any(t => Names.Same(t, e.Title))).ToList();
         if (moving.Count != titles.Count) throw new GameChangedException();
         if (moving.FirstOrDefault(e => e.Needs.Count > 0) is { } nested) throw new ArgumentException($"\"{nested.Title}\" has needs of its own, so it can't become one.");
         if (moving.FirstOrDefault(e => e.Card is not null) is { } carded) throw new ArgumentException($"\"{carded.Title}\" has a card in Reference, so it can't become a need. Include it in the goal instead.");
         if (moving.FirstOrDefault(e => e.Includes.Count > 0) is { } bigger) throw new ArgumentException($"\"{bigger.Title}\" includes other goals, so it can't become a need.");
         var users = UsersOf(now);
         RequireReadable(users);
-        var existed = now.Entries.Any(e => Names.Same(e.Title, goal));
+        var existed = now.Goals.Any(e => Names.Same(e.Title, goal));
         var kinds = moving.ToDictionary(e => e, e => KindOf(e.Title));
         var paths = users.Select(u => ListFiles.ProgressPath(game, u)).Where(File.Exists).Append(list.Path).ToList();
         var before = paths.Select(File.ReadAllBytes).ToList();
@@ -599,7 +599,7 @@ public sealed class ListEditor(string game, string playthrough, IRecycleBin? rec
         }
     }
 
-    private static bool Needs(GoalListDefinition list, string name) => list.Entries.Any(e => e.Needs.Any(n => !n.GoalSpecific && Names.Same(n.Name, name)));
+    private static bool Needs(GoalListDefinition list, string name) => list.Goals.Any(e => e.Needs.Any(n => !n.GoalSpecific && Names.Same(n.Name, name)));
 
     private int EveryNeed(string name, Action<YamlPatcher, object[]> change)
     {

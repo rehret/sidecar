@@ -168,7 +168,7 @@ public sealed class ListsViewModelTests : IDisposable
         Assert.Null(Lists.Notice);
 
         Lists.Finish(Lists.Playthrough.Lists[0].Definition, "Long");
-        Lists.Do(e => e.RenameEntry(Lists.Playthrough.Lists[0].Definition, "Long", "Longer"));
+        Lists.Do(e => e.RenameGoal(Lists.Playthrough.Lists[0].Definition, "Long", "Longer"));
         Assert.False(Lists.CanUndo);
     }
 
@@ -179,11 +179,11 @@ public sealed class ListsViewModelTests : IDisposable
         Lists.StartNeedCommand.Execute(null);
         var form = Lists.Form!;
         form.Name = "Core";
-        Lists.Do(e => e.RenameEntry(Lists.Playthrough.Lists[0].Definition, "Long", "Longer"));
-        Assert.Equal(["Boss", "Longer"], form.Entries.Select(e => e.Title));
+        Lists.Do(e => e.RenameGoal(Lists.Playthrough.Lists[0].Definition, "Long", "Longer"));
+        Assert.Equal(["Boss", "Longer"], form.Goals.Select(e => e.Title));
         form.AddCommand.Execute(null);
         Assert.Contains("Pick the entry", form.Error);
-        form.Selected = form.Entries[1];
+        form.Selected = form.Goals[1];
         form.AddCommand.Execute(null);
         Assert.Null(form.Error);
     }
@@ -227,7 +227,7 @@ public sealed class ListsViewModelTests : IDisposable
     {
         Open();
         Lists.ShowList("builds");
-        var entry = Lists.OpenList!.Entries[0];
+        var entry = Lists.OpenList!.Goals[0];
         dialogs.Answers.Enqueue(new ListLink("Map", "https://m.example"));
         await entry.AddLinkCommand.ExecuteAsync(null);
         entry.Links[1].MoveUpCommand.Execute(null);
@@ -248,7 +248,7 @@ public sealed class ListsViewModelTests : IDisposable
         Lists.Reload();
         Assert.Equal([null, "Builds", "Builds", "Other"], Lists.FocusChoices.Select(c => c.ListName));
         Lists.StartNeedCommand.Execute(null);
-        Assert.Equal(["Builds", "Builds", "Other"], Lists.Form!.Entries.Select(c => c.ListName));
+        Assert.Equal(["Builds", "Builds", "Other"], Lists.Form!.Goals.Select(c => c.ListName));
     }
 
     [Fact]
@@ -258,8 +258,8 @@ public sealed class ListsViewModelTests : IDisposable
         Lists.ShowList("builds");
         var screen = Lists.OpenList!;
         screen.ReorderWorkingCommand.Execute(new Reorder(screen.Working[0], 0, 1));
-        Assert.Equal(["Boss", "Long"], screen.Entries.Select(e => e.Title));
-        var boss = screen.Entries[0];
+        Assert.Equal(["Boss", "Long"], screen.Goals.Select(e => e.Title));
+        var boss = screen.Goals[0];
         boss.ReorderNeedsCommand.Execute(new Reorder(boss.Needs[1], 1, 0));
         Assert.Equal(["Alloy", "Aim"], boss.Needs.Select(n => n.Name));
     }
@@ -273,11 +273,11 @@ public sealed class ListsViewModelTests : IDisposable
         dialogs.Answers.Enqueue(new GroupChoice(["Key", "Door"], "Last area"));
         await screen.GroupCommand.ExecuteAsync(null);
         Assert.Equal(["Key", "Door"], dialogs.Groupable);   // not the ones with needs
-        Assert.Equal(["Long", "Boss", "Last area"], screen.Entries.Select(e => e.Title));
-        Assert.True(screen.Entries[2].IsOpen);
+        Assert.Equal(["Long", "Boss", "Last area"], screen.Goals.Select(e => e.Title));
+        Assert.True(screen.Goals[2].IsOpen);
         Assert.Equal("Last area now needs 2 more things", Lists.Notice);
         Lists.UndoCommand.Execute(null);
-        Assert.Equal(["Long", "Boss", "Key", "Door"], screen.Entries.Select(e => e.Title));
+        Assert.Equal(["Long", "Boss", "Key", "Door"], screen.Goals.Select(e => e.Title));
         Assert.Null(main.StatusMessage);
     }
 
@@ -290,12 +290,12 @@ public sealed class ListsViewModelTests : IDisposable
         foreach (var title in new[] { "First", "Second" })
         {
             screen.NewTitle = title;
-            screen.AddEntryCommand.Execute(null);
+            screen.AddGoalCommand.Execute(null);
         }
-        Assert.Equal([false, false, false, true], screen.Entries.Select(e => e.IsOpen));
-        Assert.True(screen.Entries[3].ShowsNeedHint);
-        screen.Entries[3].AddNeedCommand.Execute(null);
-        Assert.False(screen.Entries[3].ShowsNeedHint);
+        Assert.Equal([false, false, false, true], screen.Goals.Select(e => e.IsOpen));
+        Assert.True(screen.Goals[3].ShowsNeedHint);
+        screen.Goals[3].AddNeedCommand.Execute(null);
+        Assert.False(screen.Goals[3].ShowsNeedHint);
     }
 
     [Fact]
@@ -303,7 +303,7 @@ public sealed class ListsViewModelTests : IDisposable
     {
         Open();
         Lists.ShowList("builds");
-        var entry = Lists.OpenList!.Entries[0];
+        var entry = Lists.OpenList!.Goals[0];
         var (link, need) = (entry.Links[0], entry.Needs[0]);
         Lists.Reload();
         Assert.Same(link, entry.Links[0]);
@@ -417,9 +417,9 @@ public sealed class ListsViewModelTests : IDisposable
         Lists.Attach(list, "North", null, new ListLink("North", "https://n.example"));
         Assert.False(Lists.CanUndo);   // it was there already
         Lists.Attach(list, "North", null, new ListLink("Map", "https://m.example"));
-        Assert.Equal(2, Lists.Playthrough.Lists.Single().Definition.Entries[0].Links.Count);
+        Assert.Equal(2, Lists.Playthrough.Lists.Single().Definition.Goals[0].Links.Count);
         Lists.UndoCommand.Execute(null);
-        Assert.Equal("North", Assert.Single(Lists.Playthrough.Lists.Single().Definition.Entries[0].Links).Title);
+        Assert.Equal("North", Assert.Single(Lists.Playthrough.Lists.Single().Definition.Goals[0].Links).Title);
     }
 
     [Fact]
@@ -453,31 +453,31 @@ public sealed class ListsViewModelTests : IDisposable
         Lists.ShowList("builds");
         var screen = Lists.OpenList!;
         screen.NewTitle = "Third";
-        screen.AddEntryCommand.Execute(null);
+        screen.AddGoalCommand.Execute(null);
         Assert.Equal("", screen.NewTitle);
-        Assert.Equal(["Long", "Boss", "Third"], screen.Entries.Select(e => e.Title));
-        var boss = screen.Entries[1];
+        Assert.Equal(["Long", "Boss", "Third"], screen.Goals.Select(e => e.Title));
+        var boss = screen.Goals[1];
         boss.IsOpen = true;
         boss.MoveUpCommand.Execute(null);
-        Assert.Same(boss, screen.Entries[0]);
+        Assert.Same(boss, screen.Goals[0]);
         Assert.True(boss.IsOpen);
 
         Func<RequirementChange, RequirementChange> Named(string name) => n => n with { Name = name };
         dialogs.Answers.Enqueue(Named("Steady"));
         dialogs.Answers.Enqueue(0);
         await boss.Needs[0].EditCommand.ExecuteAsync(null);
-        Assert.All(screen.Entries.Take(2), e => Assert.Equal("Steady", e.Needs[0].Name));
+        Assert.All(screen.Goals.Take(2), e => Assert.Equal("Steady", e.Needs[0].Name));
         dialogs.Answers.Enqueue(Named("Quick"));
         dialogs.Answers.Enqueue(1);
         await boss.Needs[0].EditCommand.ExecuteAsync(null);
-        Assert.Equal(["Quick", "Steady"], screen.Entries.Take(2).Select(e => e.Needs[0].Name));
+        Assert.Equal(["Quick", "Steady"], screen.Goals.Take(2).Select(e => e.Needs[0].Name));
 
         dialogs.Answers.Enqueue("Final boss");
         await boss.EditCommand.ExecuteAsync(null);
-        Assert.True(screen.Entries[0].IsOpen);
+        Assert.True(screen.Goals[0].IsOpen);
         dialogs.Answers.Enqueue(true);
-        await screen.Entries[0].DeleteCommand.ExecuteAsync(null);
-        Assert.Equal(["Long", "Third"], screen.Entries.Select(e => e.Title));
+        await screen.Goals[0].DeleteCommand.ExecuteAsync(null);
+        Assert.Equal(["Long", "Third"], screen.Goals.Select(e => e.Title));
     }
 
     [Fact]
@@ -499,7 +499,7 @@ public sealed class ListsViewModelTests : IDisposable
         Lists.ShowList("builds");
         Lists.OpenList!.MakeOwnCommand.Execute(null);
         Assert.False(Lists.OpenList.List.Definition.Shared);
-        Lists.OpenList.Entries[0].ToggleDoneCommand.Execute(null);
+        Lists.OpenList.Goals[0].ToggleDoneCommand.Execute(null);
         Assert.Equal("second-run", Lists.Chosen["one"]);
         main.SelectedGame = main.Games[1];
         main.SelectedGame = main.Games[0];

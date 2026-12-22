@@ -5,7 +5,7 @@ public static class GoalLists
 {
     /// <summary>Every goal in every list, in list order, each with its list.</summary>
     public static IEnumerable<(GoalListDefinition List, GoalDefinition Entry)> AllGoals(this IEnumerable<GoalListDefinition> lists) =>
-        lists.SelectMany(list => list.Entries.Select(goal => (List: list, Entry: goal)));
+        lists.SelectMany(list => list.Goals.Select(goal => (List: list, Entry: goal)));
 
     /// <summary>The list a goal is in, or null when that list isn't among these.</summary>
     public static GoalListDefinition? FindListOf(this IEnumerable<GoalListDefinition> lists, GoalDefinition goal) =>

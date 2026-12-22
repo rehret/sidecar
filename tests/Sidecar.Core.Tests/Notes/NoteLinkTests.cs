@@ -101,7 +101,7 @@ public sealed class NoteLinkTests : IDisposable
         Write("lists/a.yaml", "entries:\n  - title: Gate\n");
         Write("notes/Map.md", "To [[Gate]]\n");
         var before = Read("lists/a.yaml");
-        var done = Links.Rename(NoteTargets.Of(List, List.Entries[0]), () => { Lists.RenameEntry(List, "Gate", "Door"); return "Door"; });
+        var done = Links.Rename(NoteTargets.Of(List, List.Goals[0]), () => { Lists.RenameGoal(List, "Gate", "Door"); return "Door"; });
         Assert.Equal("To [[Door]]\n", Read("notes/Map.md"));
         Write("notes/New.md", "[[Door]] too");   // typed since
         Write("notes/Map.md", "To [[Door]] and on\n");

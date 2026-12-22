@@ -7,7 +7,7 @@ public sealed class GoalList
     {
         Definition = definition;
         Playthrough = playthrough;
-        Goals = definition.Entries.Select(entry => new Goal(entry, this)).ToList();
+        Goals = definition.Goals.Select(entry => new Goal(entry, this)).ToList();
     }
 
     public GoalListDefinition Definition { get; }

@@ -93,16 +93,16 @@ public sealed class GoalSafetyTests : IDisposable
     {
         Write("lists/a.yaml", "entries:\n  - title: One\n    links:\n      # the good one\n      - title: Build\n        url: https://x.example/1\n      - https://x.example/2\n  - title: Two\n");
         Write("lists/b.yaml", "entries:\n  - title: Far\n");
-        var link = List.Entries[0].Links[0];
+        var link = List.Goals[0].Links[0];
         Editor.MoveLinkTo(List, "One", null, link, List, "Two");
         Assert.Equal("entries:\n  - title: One\n    links:\n      - https://x.example/2\n  - title: Two\n    links:\n      # the good one\n      - title: Build\n        url: https://x.example/1\n", Read("lists/a.yaml"));
         GoalListDefinition Other() => ListFiles.Lists(Game, "main").Single(l => l.File == "b");
         Editor.MoveLinkTo(List, "Two", null, link, Other(), "Far");
-        Assert.Empty(List.Entries[1].Links);
-        Assert.Equal(link, Other().Entries.Single().Links.Single());
+        Assert.Empty(List.Goals[1].Links);
+        Assert.Equal(link, Other().Goals.Single().Links.Single());
         Editor.AddLink(List, "One", null, link);
         Editor.MoveLinkTo(List, "One", null, link, Other(), "Far");   // it's there already
-        Assert.Equal((1, 1), (List.Entries[0].Links.Count, Other().Entries.Single().Links.Count));
+        Assert.Equal((1, 1), (List.Goals[0].Links.Count, Other().Goals.Single().Links.Count));
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public sealed class GoalSafetyTests : IDisposable
     {
         Write("lists/a.yaml", "entries:\n  - title: One\n    links:\n      # the good one\n      - title: Build   # v2\n        url: https://x.example/1\n        rating: 5\n      - https://x.example/2\n");
         Write("lists/b.yaml", "entries:\n- title: Far\n");
-        var (link, to) = (List.Entries[0].Links[0], ListFiles.Lists(Game, "main").Single(l => l.File == "b"));
+        var (link, to) = (List.Goals[0].Links[0], ListFiles.Lists(Game, "main").Single(l => l.File == "b"));
         Editor.MoveLinkTo(List, "One", null, link, to, "Far");
         Assert.Equal("entries:\n  - title: One\n    links:\n      - https://x.example/2\n", Read("lists/a.yaml"));
         var moved = Read("lists/b.yaml");
@@ -134,7 +134,7 @@ public sealed class GoalSafetyTests : IDisposable
         Assert.Equal("entries:\n  - title: One\n    needs:\n      - Key\n  - title: Two\n    needs:\n      # from the vendor\n      - name: Aim\n        source: Fortuna   # rotation C\n        about: |\n          two\n            lines\n  - title: Three\n    needs:\n    - Rank\n", Read("lists/a.yaml"));
         Editor.MoveNeedTo(List, "Two", "Aim", "Three");   // into a list that's written further left
         Assert.EndsWith("    needs:\n    - Rank\n    # from the vendor\n    - name: Aim\n      source: Fortuna   # rotation C\n      about: |\n        two\n          lines\n", Read("lists/a.yaml"));
-        Assert.Equal(["Key"], List.Entries[0].Needs.Select(n => n.Name));
+        Assert.Equal(["Key"], List.Goals[0].Needs.Select(n => n.Name));
     }
 
     [Fact]
@@ -147,7 +147,7 @@ public sealed class GoalSafetyTests : IDisposable
             foreach (var change in new Action[]
             {
                 () => Editor.SetPart(List, "One", "Aim", true), () => Editor.RemoveNeed(List, "One", "Own"), () => Editor.MoveNeedTo(List, "One", "Own", "Two"),
-                () => Editor.RenameNeedHere(List, "One", "Own", "Mine"), () => Editor.RenameNeed("Aim", "Steady"), () => Editor.RenameEntry(List, "One", "First"), () => Editor.RemoveEntry(List, "One"),
+                () => Editor.RenameNeedHere(List, "One", "Own", "Mine"), () => Editor.RenameNeed("Aim", "Steady"), () => Editor.RenameGoal(List, "One", "First"), () => Editor.RemoveGoal(List, "One"),
             })
             {
                 Assert.ThrowsAny<Exception>(change);

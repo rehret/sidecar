@@ -5,11 +5,11 @@
              x:DataType="vm:NeedFormViewModel">
   <Border BorderThickness="1" BorderBrush="{DynamicResource LineBrush}" CornerRadius="8" Padding="10">
     <StackPanel Spacing="8">
-      <DockPanel IsVisible="{Binding ShowEntries}">
+      <DockPanel IsVisible="{Binding ShowGoals}">
         <TextBlock Classes="hint" Text="For" VerticalAlignment="Center" Margin="0,0,8,0" />
-        <ComboBox ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" AutomationProperties.Name="Entry">
+        <ComboBox ItemsSource="{Binding Goals}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" AutomationProperties.Name="Entry">
           <ComboBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:EntryChoice">
+            <DataTemplate x:DataType="vm:GoalChoice">
               <StackPanel MaxWidth="360">
                 <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Classes="hint" Text="{Binding ListName}" IsVisible="{Binding ListName, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
@@ -17,7 +17,7 @@
             </DataTemplate>
           </ComboBox.ItemTemplate>
           <ComboBox.SelectionBoxItemTemplate>
-            <DataTemplate x:DataType="vm:EntryChoice"><TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+            <DataTemplate x:DataType="vm:GoalChoice"><TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" /></DataTemplate>
           </ComboBox.SelectionBoxItemTemplate>
         </ComboBox>
       </DockPanel>

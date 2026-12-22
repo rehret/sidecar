@@ -4,7 +4,7 @@
              xmlns:v="using:Sidecar.App.Views"
              xmlns:c="using:Sidecar.App.Controls"
              x:Class="Sidecar.App.Views.GoalBody"
-             x:DataType="vm:EntryRowViewModel">
+             x:DataType="vm:GoalRowViewModel">
   <UserControl.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries><ResourceInclude Source="/Views/GoalTemplates.axaml" /></ResourceDictionary.MergedDictionaries>

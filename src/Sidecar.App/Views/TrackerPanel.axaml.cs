@@ -48,7 +48,7 @@ public partial class TrackerPanel : UserControl
     /// <summary>Opens the entry's link, or lets the user pick one, or shows its list when it has none.</summary>
     private void OnEntryTitle(object? sender, RoutedEventArgs e)
     {
-        if (RowOf<OpenEntryViewModel>(sender) is not { } row) return;
+        if (RowOf<OpenGoalViewModel>(sender) is not { } row) return;
         if (row.Links is { Count: > 0 } links) OpenOneOf((Control)sender!, links, row.Open);
         else row.Show();
     }
@@ -61,7 +61,7 @@ public partial class TrackerPanel : UserControl
 
     private void OnGoalMenu(object? sender, ContextRequestedEventArgs e)
     {
-        if (DataContext is ListsViewModel lists && RowOf<OpenEntryViewModel>(sender) is { } row) Menus.Show((Control)sender!, e, RowMenus.ForGoal(lists, row.Goal));
+        if (DataContext is ListsViewModel lists && RowOf<OpenGoalViewModel>(sender) is { } row) Menus.Show((Control)sender!, e, RowMenus.ForGoal(lists, row.Goal));
     }
 
     private void OnNeedMenu(object? sender, ContextRequestedEventArgs e)

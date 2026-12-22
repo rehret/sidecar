@@ -8,7 +8,7 @@ using Sidecar.Core.Lists;
 namespace Sidecar.App.ViewModels;
 
 /// <summary>An entry on its list's own screen: a line that opens to its links, needs and notes.</summary>
-public sealed partial class EntryRowViewModel(ListScreenViewModel screen, Goal goal) : ObservableObject
+public sealed partial class GoalRowViewModel(ListScreenViewModel screen, Goal goal) : ObservableObject
 {
     private Goal goal = goal;
     private GoalDefinition entry => goal.Definition;
@@ -19,7 +19,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, Goal g
     public string Notes => entry.Notes.TrimEnd();
     public bool HasNotes => Notes.Length > 0;
     public bool HasNeeds => Needs.Count > 0;
-    public ObservableCollection<EntryNeedViewModel> NiceNeeds { get; } = [];
+    public ObservableCollection<GoalNeedViewModel> NiceNeeds { get; } = [];
     public bool HasNiceNeeds => NiceNeeds.Count > 0;
     public string NeedsHeading => $"Needs  {Needs.Count(n => n.IsMet)} of {Needs.Count}";
     public string NiceHeading => $"Nice to have  {NiceNeeds.Count(n => n.IsMet)} of {NiceNeeds.Count}, doesn't hold the goal back";
@@ -59,7 +59,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, Goal g
     public bool HasLinks => Links.Count > 0;
     public bool IsBare => !HasNotes && !HasNeeds && !HasNiceNeeds && !HasIncludes && !HasLinks && !HasMentions && Form is null;
     public ObservableCollection<LinkRowViewModel> Links { get; } = [];
-    public ObservableCollection<EntryNeedViewModel> Needs { get; } = [];
+    public ObservableCollection<GoalNeedViewModel> Needs { get; } = [];
 
     public bool IsFinished => goal.IsFinished;
 
@@ -97,7 +97,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, Goal g
         LinkRowViewModel.Sync(Links, screen, Title, null, Owner.OwnLinks(entry));
         Rows.Keep(Found, LinkChipViewModel.For(Owner.GoalLinks(entry).Except(entry.Links).Where(l => l != Owner.CardPage(entry)), "", Owner), l => l.Shows);
         foreach (var (rows, nice) in new[] { (Needs, false), (NiceNeeds, true) })
-            Rows.Sync(rows, entry.Needs.Where(n => n.Optional == nice).ToList(), (r, n) => Names.Same(r.Name, n.Name), n => new EntryNeedViewModel(screen, goal, n), (r, n) => r.Update(screen, goal, n));
+            Rows.Sync(rows, entry.Needs.Where(n => n.Optional == nice).ToList(), (r, n) => Names.Same(r.Name, n.Name), n => new GoalNeedViewModel(screen, goal, n), (r, n) => r.Update(screen, goal, n));
         IncludedViewModel.Sync(Includes, IncludedViewModel.For(Owner, goal));
         Rows.Keep(Mentions, Owner.MentionsOf(goal), m => m.Shows);
         OnPropertyChanged(string.Empty);
@@ -136,7 +136,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, Goal g
         var now = new GoalAnswer(Title, entry.Lookup ?? "");
         if (screen.Dialogs is null || await screen.Dialogs.EditGoal(now) is not { } to || to == now) return;
         if (to.Title == Title) Owner.Do(e => e.SetLookup(list, Title, to.Lookup));
-        else if (Owner.RenameGoal(list, Title, to.Title, to.Lookup == now.Lookup ? null : to.Lookup) && screen.Entries.FirstOrDefault(e => Names.Same(e.Title, to.Title)) is { } renamed) renamed.IsOpen = IsOpen;
+        else if (Owner.RenameGoal(list, Title, to.Title, to.Lookup == now.Lookup ? null : to.Lookup) && screen.Goals.FirstOrDefault(e => Names.Same(e.Title, to.Title)) is { } renamed) renamed.IsOpen = IsOpen;
     }
 
     [RelayCommand]
@@ -150,7 +150,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, Goal g
     private void AddNeed()
     {
         IsOpen = true;
-        var choice = new EntryChoice(screen.File, Title);
+        var choice = new GoalChoice(screen.File, Title);
         Form = new NeedFormViewModel(Owner, [choice], choice, () => Form = null);
     }
 
@@ -162,7 +162,7 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, Goal g
     }
 
     [RelayCommand] private void ReorderLinks(Reorder move) => LinkRowViewModel.Drop(move);
-    [RelayCommand] private void ReorderNeeds(Reorder move) => ((EntryNeedViewModel)move.Item).Move(move.To - move.From);
+    [RelayCommand] private void ReorderNeeds(Reorder move) => ((GoalNeedViewModel)move.Item).Move(move.To - move.From);
 
     [RelayCommand] private void MoveUp() => screen.Move(this, -1);
     [RelayCommand] private void MoveDown() => screen.Move(this, 1);
@@ -171,6 +171,6 @@ public sealed partial class EntryRowViewModel(ListScreenViewModel screen, Goal g
     private async Task Delete()
     {
         if (screen.Dialogs is null || !await screen.Dialogs.Confirm("Delete entry", $"Delete \"{Title}\" with its links, needs and notes? What you have stays.", "Delete")) return;
-        Owner.Do(e => e.RemoveEntry(list, Title));
+        Owner.Do(e => e.RemoveGoal(list, Title));
     }
 }
