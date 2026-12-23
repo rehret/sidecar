@@ -122,6 +122,46 @@ public sealed class CardEditorTests : IDisposable
     }
 
     [Fact]
+    public void Connecting_a_goal_moves_its_place_in_a_goal_with_a_card_to_the_cards()
+    {
+        Write("lists/goals.yaml", "entries:\n  - title: All\n    includes: [Night]\n  - title: Night\n");
+        Cards.Connect(Card("Dock: day route"), List(), "All");
+        Cards.Connect(Card("Night route"), List(), "Night");
+        Assert.Empty(List().Goals[0].Includes);
+        Assert.Equal(["night-route"], Card("Dock: day route").Includes);
+    }
+
+    [Fact]
+    public void A_goal_that_links_to_the_new_address_already_keeps_its_old_link()
+    {
+        Cards.Start(Card("Night route"), "Night", null, null, "Goals");
+        Lists.AddLink(List(), "Night", null, new ListLink("Old", "https://x.example/night"));
+        Lists.AddLink(List(), "Night", null, new ListLink("New", "https://x.example/night-2"));
+        Cards.Update(Card("Night route"), "Night route", null, null, "https://x.example/night-2");
+        Assert.Equal([new ListLink("Old", "https://x.example/night"), new ListLink("New", "https://x.example/night-2")], List().Goals[0].Links);
+    }
+
+    [Fact]
+    public void A_card_saved_with_the_same_address_changes_nothing_else()
+    {
+        Cards.Pin(Card("Night route"));
+        var done = Cards.Update(Card("Night route"), "Night route, renamed", null, null, "https://x.example/night");
+        Assert.Equal([Path.Combine(Game, "reference.yaml")], done.Select(change => change.Path));
+    }
+
+    [Fact]
+    public void Including_a_card_in_one_being_worked_on_starts_the_included_cards_goal()
+    {
+        Write("lists/a.yaml", "entries:\n  - title: Big\n  - title: Small\n");
+        Cards.Connect(Card("Night route"), List("a"), "Big");
+        Cards.Connect(Card("Dock: day route"), List("a"), "Small");
+        Cards.Start("a", "Big");
+        Progress.PutInLater(List("a"), "Small");
+        Cards.Include(new(Card("Night route")), new(Card("Dock: day route")));
+        Assert.Equal("Working Working", Places());
+    }
+
+    [Fact]
     public void Deleting_a_card_leaves_its_goal_with_what_it_included_and_undo_brings_it_back()
     {
         Write("lists/goals.yaml", "entries:\n  - title: Day\n  - title: Night\n  - title: Key\n");

@@ -12,43 +12,51 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     private readonly ListEditor lists = new(game, playthrough, recycleBin, today);
     private readonly ProgressEditor progress = new(game, playthrough, today);
 
-    private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    private static bool IsSame(string? first, string? second) => string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
 
     // ---- reading ----
 
-    private Playthrough Read() => new(ListFiles.Lists(game, playthrough), ListFiles.LoadProgress(game, playthrough),
-        files.Load().Items);
+    private Playthrough ReadPlaythrough() =>
+        new(ListFiles.Lists(game, playthrough), ListFiles.LoadProgress(game, playthrough), files.Load().Items);
 
     /// <summary>Refuses a card that has a goal already.</summary>
     private void RefuseConnected(ReferenceItem card, string id)
     {
-        if (Read().FindCard(id)?.Goal is { } there)
-            throw new ArgumentException(
-                $"\"{card.Name}\" has a goal already, \"{there.Definition.Title}\" in {there.List.Definition.Name}.");
+        if (ReadPlaythrough().FindCard(id)?.Goal is not { } there) return;
+        throw new ArgumentException($"\"{card.Name}\" has a goal already, \"{there.Definition.Title}\" in {there.List.Definition.Name}.");
     }
 
-    private ReferenceItem CardOf(string id) =>
-        files.Load().Items.FirstOrDefault(i => Same(i.Id, id)) ?? throw new GameChangedException();
+    /// <summary>The card with this id as the index has it now.</summary>
+    private ReferenceItem LoadCard(string id) =>
+        files.Load().Items.FirstOrDefault(item => IsSame(item.Id, id)) ?? throw new GameChangedException();
 
-    private string IdOf(ReferenceItem card) => files.IdFor(card, Mentioned);
+    /// <summary>The card's id, giving it one when it has none.</summary>
+    private string EnsureId(ReferenceItem card) => files.IdFor(card, IsMentioned);
 
     /// <summary>In a goal of any playthrough, or pinned to the sidebar. What other cards include is looked at there.</summary>
-    private bool Mentioned(string id) =>
-        ListFiles.AllLists(game).Any(l => !l.Readable || l.Goals.Any(e => Same(e.Card, id)))
-        || GameLibrary.LoadGame(game).Config?.Pages.Any(p => Same(p.Card, id)) == true;
+    private bool IsMentioned(string id)
+    {
+        foreach (var list in ListFiles.AllLists(game))
+        {
+            // A list that can't be read may mention any id.
+            if (!list.Readable) return true;
+            if (list.Goals.Any(goal => IsSame(goal.Card, id))) return true;
+        }
+        return GameLibrary.LoadGame(game).Config?.Pages.Any(page => IsSame(page.Card, id)) == true;
+    }
 
-    private GoalListDefinition ListAt(string file) =>
-        ListFiles.Lists(game, playthrough).FirstOrDefault(l => Same(l.File, file)) ?? throw new GameChangedException();
+    private GoalListDefinition FindList(string file) =>
+        ListFiles.Lists(game, playthrough).FirstOrDefault(list => IsSame(list.File, file)) ?? throw new GameChangedException();
 
     private static GoalDefinition FindGoalDefinition(GoalListDefinition list, string title) =>
-        list.Goals.FirstOrDefault(e => Names.Same(e.Title, title)) ?? throw new GameChangedException();
+        list.Goals.FirstOrDefault(goal => Names.Same(goal.Title, title)) ?? throw new GameChangedException();
 
     private void RequireReadable()
     {
         if (files.Load() is { Readable: false } index)
             throw new IOException($"{index.Problems[^1]} Fix that first; nothing was changed.");
-        if (ListFiles.AllLists(game).FirstOrDefault(l => !l.Readable) is { } list)
-            throw new IOException($"{list.Problems[0]} Fix that first; nothing was changed.");
+        if (ListFiles.AllLists(game).FirstOrDefault(list => !list.Readable) is { } unreadable)
+            throw new IOException($"{unreadable.Problems[0]} Fix that first; nothing was changed.");
     }
 
     // ---- starting ----
@@ -62,37 +70,33 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
         var changes = GameFiles.Change(game, () =>
         {
             RequireReadable();
-            var id = IdOf(card);
+            var id = EnsureId(card);
             RefuseConnected(card, id);
             listFile ??= lists.CreateList(newList ?? "", shared: true);
-            title = lists.AddGoal(ListAt(listFile), title, card: id, lookup: lookup);
-            started = StartIn(listFile, title);
+            title = lists.AddGoal(FindList(listFile), title, card: id, lookup: lookup);
+            started = StartGoal(listFile, title);
         });
         return new CardStart(listFile!, title, started!, changes);
     }
 
-    /// <summary>
-    /// Starts a goal with what it includes that's in Later.
-    /// </summary>
+    /// <summary>Starts a goal with what it includes that's in Later.</summary>
     public Started Start(string listFile, string title)
     {
         Started? started = null;
-        var changes = GameFiles.Change(game, () => started = StartIn(listFile, title));
+        var changes = GameFiles.Change(game, () => started = StartGoal(listFile, title));
         return started! with { Changes = changes };
     }
 
-    private Started StartIn(string listFile, string title)
+    private Started StartGoal(string listFile, string title)
     {
-        var list = Read().Lists.FirstOrDefault(l => Same(l.Definition.File, listFile)) ??
-                   throw new GameChangedException();
+        var list = ReadPlaythrough().Lists.FirstOrDefault(each => IsSame(each.Definition.File, listFile)) ?? throw new GameChangedException();
         var goal = list.FindGoal(title) ?? throw new GameChangedException();
-        return progress.Start([(list.Definition, goal.Definition.Title), .. ToStart(goal.GetAllIncludes())]);
+        return progress.Start([(list.Definition, goal.Definition.Title), .. ListLaterGoals(goal.GetAllIncludes())]);
     }
 
     /// <summary>The goals among these that are in Later.</summary>
-    private static IEnumerable<(GoalListDefinition List, string Title)> ToStart(IEnumerable<Goal> goals) =>
-        goals.Where(goal => goal.Place == GoalPlace.Later)
-            .Select(goal => (goal.List.Definition, goal.Definition.Title));
+    private static IEnumerable<(GoalListDefinition List, string Title)> ListLaterGoals(IEnumerable<Goal> goals) =>
+        goals.Where(goal => goal.Place == GoalPlace.Later).Select(goal => (goal.List.Definition, goal.Definition.Title));
 
     /// <summary>
     /// Connects a goal that's there to a card. What the goal includes moves to the card where the other has a card too;
@@ -102,27 +106,29 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
         GameFiles.Change(game, () =>
         {
             RequireReadable();
-            var id = IdOf(card);
+            var id = EnsureId(card);
             RefuseConnected(card, id);
-            var now = ListAt(list.File);
-            var entry = FindGoalDefinition(now, title);
-            lists.SetCard(now, title, id);
-            foreach (var other in now.Goals.Where(e =>
-                         e.Card is not null && files.Load().Items.Any(i => Same(i.Id, e.Card))))
+            var current = FindList(list.File);
+            var goal = FindGoalDefinition(current, title);
+            lists.SetCard(current, title, id);
+            foreach (var other in current.Goals)
             {
-                if (entry.Includes.Any(t => Names.Same(t, other.Title)))
-                    Move(entry.Title, other.Title, id, other.Card!);
-                if (other.Includes.Any(t => Names.Same(t, entry.Title)))
-                    Move(other.Title, entry.Title, other.Card!, id);
+                if (other.Card is not { } otherId) continue;
+                if (!files.Load().Items.Any(item => IsSame(item.Id, otherId))) continue;
+                if (goal.Includes.Any(included => Names.Same(included, other.Title)))
+                    MoveInclude(goal.Title, other.Title, id, otherId);
+                if (other.Includes.Any(included => Names.Same(included, goal.Title)))
+                    MoveInclude(other.Title, goal.Title, otherId, id);
             }
 
-            void Move(string bigger, string smaller, string biggerId, string smallerId)
+            // Takes the include off the goals, and gives it to the cards when they can hold it.
+            void MoveInclude(string biggerTitle, string smallerTitle, string biggerId, string smallerId)
             {
-                lists.Exclude(now, bigger, smaller);
-                var current = Read();
-                var big = current.FindCard(biggerId) ?? throw new GameChangedException();
-                var small = current.FindCard(smallerId) ?? throw new GameChangedException();
-                if (big.CanInclude(small)) AddInclude(biggerId, smallerId);
+                lists.Exclude(current, biggerTitle, smallerTitle);
+                var now = ReadPlaythrough();
+                var bigger = now.FindCard(biggerId) ?? throw new GameChangedException();
+                var smaller = now.FindCard(smallerId) ?? throw new GameChangedException();
+                if (bigger.CanInclude(smaller)) AddInclude(biggerId, smallerId);
             }
         });
 
@@ -130,56 +136,65 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     public IReadOnlyList<FileChange> Disconnect(GoalListDefinition list, string title) => GameFiles.Change(game, () =>
     {
         RequireReadable();
-        if (FindGoalDefinition(ListAt(list.File), title).Card is { } id) GiveBack(id, [ListAt(list.File)]);
+        if (FindGoalDefinition(FindList(list.File), title).Card is { } id) GiveBack(id, [FindList(list.File)]);
     });
 
     // ---- including ----
 
-    private void AddInclude(string bigger, string smaller)
+    private void AddInclude(string biggerId, string smallerId)
     {
-        var card = CardOf(bigger);
-        if (!card.Includes.Any(i => Same(i, smaller)))
-            files.Set(card, card with { Includes = [.. card.Includes, smaller] });
+        var card = LoadCard(biggerId);
+        if (card.Includes.Any(included => IsSame(included, smallerId))) return;
+        files.Set(card, card with { Includes = [.. card.Includes, smallerId] });
     }
 
     /// <summary>Makes one part of another. The cards hold it when both have one, else the goals do, which have to be in one list.</summary>
     public IReadOnlyList<FileChange> Include(GoalOrCard bigger, GoalOrCard smaller) => GameFiles.Change(game, () =>
     {
         RequireReadable();
-        string? held = null, took = null;
-        if (bigger.Card is not null && smaller.Card is not null)
+        // Set when the cards hold it.
+        string? biggerCardId = null, smallerCardId = null;
+        var bothAreCards = bigger.Card is not null && smaller.Card is not null;
+        var inOneList = bigger.List is { } biggerList && smaller.List is { } smallerList && IsSame(biggerList.File, smallerList.File);
+        if (bothAreCards)
         {
-            var (big, small) = (IdOf(bigger.Card), IdOf(Again(smaller.Card)));
-            Refuse(Read(), big, small);
-            AddInclude(held = big, took = small);
+            biggerCardId = EnsureId(bigger.Card!);
+            smallerCardId = EnsureId(ReloadCard(smaller.Card!));
+            RefuseIncluding(ReadPlaythrough(), biggerCardId, smallerCardId);
+            AddInclude(biggerCardId, smallerCardId);
         }
-        else if (bigger.List is { } list && smaller.List is { } other && Same(list.File, other.File))
+        else if (inOneList)
         {
-            Refuse(Read(), null, null);
-            lists.Include(list, bigger.Title!, smaller.Title!);
+            RefuseIncluding(ReadPlaythrough(), null, null);
+            lists.Include(bigger.List!, bigger.Title!, smaller.Title!);
         }
         else
+        {
             throw new ArgumentException(
                 $"\"{bigger.Name}\" can't include \"{smaller.Name}\": goals in different lists need a card in Reference each, and a card can only include other cards.");
+        }
 
         // What's being worked on takes the new one along, with what that includes. Others that were put in Later stay there.
-        var after = Read();
-        var biggerGoal = held is not null ? after.FindCard(held)?.Goal : GoalIn(after, bigger);
-        var addedCard = took is not null ? after.FindCard(took) : null;
-        var addedGoal = addedCard is not null ? addedCard.Goal : GoalIn(after, smaller);
+        var after = ReadPlaythrough();
+        var biggerGoal = biggerCardId is not null ? after.FindCard(biggerCardId)?.Goal : FindGoal(after, bigger);
+        var addedCard = smallerCardId is not null ? after.FindCard(smallerCardId) : null;
+        var addedGoal = addedCard is not null ? addedCard.Goal : FindGoal(after, smaller);
         if (biggerGoal is not { Place: GoalPlace.Working }) return;
         if (addedGoal is { Place: GoalPlace.Working or GoalPlace.Finished }) return;
+        // A card without a goal brings the goals of what it includes.
         var reached = addedGoal is not null
             ? addedGoal.GetAllIncludes().Prepend(addedGoal)
             : addedCard?.GetIncludedGoals() ?? [];
-        if (ToStart(reached).ToList() is { Count: > 0 } goals) progress.Start(goals);
+        var toStart = ListLaterGoals(reached).ToList();
+        if (toStart.Count > 0) progress.Start(toStart);
 
-        void Refuse(Playthrough current, string? biggerId, string? smallerId)
+        // Refuses including itself, or what includes it already.
+        void RefuseIncluding(Playthrough current, string? biggerId, string? smallerId)
         {
-            var big = GoalOrCardIn(current, bigger, biggerId);
-            var small = GoalOrCardIn(current, smaller, smallerId);
-            if (KeyOf(big) == KeyOf(small)) throw new ArgumentException($"\"{bigger.Name}\" can't include itself.");
-            var fits = (big, small) switch
+            var biggerSide = FindGoalOrCard(current, bigger, biggerId);
+            var smallerSide = FindGoalOrCard(current, smaller, smallerId);
+            if (BuildSideKey(biggerSide) == BuildSideKey(smallerSide)) throw new ArgumentException($"\"{bigger.Name}\" can't include itself.");
+            var fits = (biggerSide, smallerSide) switch
             {
                 (Goal b, Goal s) => b.CanInclude(s),
                 (Goal b, ReferenceCard s) => b.CanInclude(s),
@@ -188,23 +203,25 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
                 _ => true,
             };
             if (!fits)
-                throw new ArgumentException(
-                    $"\"{smaller.Name}\" includes \"{bigger.Name}\" already, so it can't be the other way around too.");
+                throw new ArgumentException($"\"{smaller.Name}\" includes \"{bigger.Name}\" already, so it can't be the other way around too.");
         }
     });
 
     /// <summary>The goal one side stands for in the files as they are now, or null when it's a card.</summary>
-    private static Goal? GoalIn(Playthrough current, GoalOrCard of) =>
-        of.List is { } list && current.Lists.FirstOrDefault(l => Same(l.Definition.File, list.File)) is { } now
-            ? now.FindGoal(of.Title!) ?? throw new GameChangedException()
-            : null;
+    private static Goal? FindGoal(Playthrough current, GoalOrCard side)
+    {
+        if (side.List is not { } list) return null;
+        var now = current.Lists.FirstOrDefault(each => IsSame(each.Definition.File, list.File));
+        if (now is null) return null;
+        return now.FindGoal(side.Title!) ?? throw new GameChangedException();
+    }
 
     /// <summary>One side as a goal, or as a card when it has no list. Null for a card the files don't have.</summary>
-    private static object? GoalOrCardIn(Playthrough current, GoalOrCard of, string? id) =>
-        (object?)GoalIn(current, of) ?? current.FindCard(id);
+    private static object? FindGoalOrCard(Playthrough current, GoalOrCard side, string? id) =>
+        (object?)FindGoal(current, side) ?? current.FindCard(id);
 
     /// <summary>What tells two sides apart: a card connected to a goal is that goal.</summary>
-    private static string? KeyOf(object? side) => side switch
+    private static string? BuildSideKey(object? side) => side switch
     {
         Goal goal => $"goal {goal.Id.List}\n{goal.Id.Title}",
         ReferenceCard { Goal: { } goal } => $"goal {goal.Id.List}\n{goal.Id.Title}",
@@ -213,22 +230,25 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     };
 
     /// <summary>A card as the index has it now: giving another one an id doesn't change it, but giving it one does.</summary>
-    private ReferenceItem Again(ReferenceItem card) =>
-        files.Load().Items.FirstOrDefault(i => i.IsSameEntry(card with { Id = i.Id, IsListed = i.IsListed })) ??
+    private ReferenceItem ReloadCard(ReferenceItem card) =>
+        files.Load().Items.FirstOrDefault(item => item.IsSameEntry(card with { Id = item.Id, IsListed = item.IsListed })) ??
         throw new GameChangedException();
 
     /// <summary>Takes one out of another: from the bigger card's includes, and from the bigger goal's, wherever it's there.</summary>
     public IReadOnlyList<FileChange> Exclude(GoalOrCard bigger, GoalOrCard smaller) => GameFiles.Change(game, () =>
     {
-        if (bigger.Card?.Id is { } id && smaller.Card?.Id is { } other && CardOf(id) is var card &&
-            card.Includes.Any(i => Same(i, other)))
-            files.Set(card, card with { Includes = card.Includes.Where(i => !Same(i, other)).ToList() });
-        if (bigger is { List: { } list, Title: { } title } && smaller.Title is { } part
-                                                           && list.Goals.FirstOrDefault(e =>
-                                                                   Names.Same(e.Title, title)) is
-                                                               { } entry &&
-                                                           entry.Includes.Any(t => Names.Same(t, part)))
-            lists.Exclude(list, title, part);
+        if (bigger.Card?.Id is { } biggerId && smaller.Card?.Id is { } smallerId)
+        {
+            var card = LoadCard(biggerId);
+            if (card.Includes.Any(included => IsSame(included, smallerId)))
+                files.Set(card, card with { Includes = card.Includes.Where(included => !IsSame(included, smallerId)).ToList() });
+        }
+        if (bigger is { List: { } list, Title: { } title } && smaller.Title is { } smallerTitle)
+        {
+            var goal = list.Goals.FirstOrDefault(each => Names.Same(each.Title, title));
+            if (goal is not null && goal.Includes.Any(included => Names.Same(included, smallerTitle)))
+                lists.Exclude(list, title, smallerTitle);
+        }
     });
 
     // ---- changing, deleting, and the sidebar ----
@@ -242,16 +262,27 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
         IReadOnlyList<string>? tags = null) => GameFiles.Change(game, () =>
     {
         files.Update(card, title, group, source, url, tags);
-        if (card is not { Id: { } id, File: null, Url: { } old } || url?.Trim() is not { } now || now == old) return;
+        // Only a web page card with an id has an address that others follow.
+        if (card is not { Id: { } id, File: null, Url: { } old }) return;
+        var now = url?.Trim();
+        if (now is null || now == old) return;
         var pages = GameLibrary.LoadGame(game).Config?.Pages ?? [];
         for (var i = 0; i < pages.Count; i++)
-            if (Same(pages[i].Card, id) && pages[i].Url == old)
-                Sidebar.UpdatePage(Folder, i, pages[i],
-                    new PageConfig { Title = pages[i].Title, Url = now, Card = pages[i].Card });
-        foreach (var list in ListFiles.AllLists(game).Where(l => l.Readable))
-        foreach (var entry in list.Goals.Where(e => Same(e.Card, id) && !e.Links.Any(l => l.Url == now)))
-            if (entry.Links.FirstOrDefault(l => l.Url == old) is { } link)
-                lists.UpdateLink(list, entry.Title, null, link, link with { Url = now });
+        {
+            if (!IsSame(pages[i].Card, id) || pages[i].Url != old) continue;
+            Sidebar.UpdatePage(Folder, i, pages[i], new PageConfig { Title = pages[i].Title, Url = now, Card = pages[i].Card });
+        }
+        foreach (var list in ListFiles.AllLists(game))
+        {
+            if (!list.Readable) continue;
+            foreach (var goal in list.Goals)
+            {
+                if (!IsSame(goal.Card, id)) continue;
+                if (goal.Links.Any(link => link.Url == now)) continue;
+                if (goal.Links.FirstOrDefault(link => link.Url == old) is { } oldLink)
+                    lists.UpdateLink(list, goal.Title, null, oldLink, oldLink with { Url = now });
+            }
+        }
     });
 
     /// <summary>Deletes a card. Its goals stay, with what the card included, and its place in the sidebar goes.</summary>
@@ -264,13 +295,13 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
             {
                 RequireReadable();
                 GiveBack(id, ListFiles.AllLists(game));
-                Unpin(id);
+                RemovePins(id);
             }
 
             deleted = files.Delete(card);
         });
         // Its own files too, which aren't among the ones that Change looks at.
-        return [.. changes, .. deleted.Where(d => !changes.Any(c => Same(c.Path, d.Path)))];
+        return [.. changes, .. deleted.Where(file => !changes.Any(change => IsSame(change.Path, file.Path)))];
     }
 
     /// <summary>Disconnects goals from a card. Between goals in one list, what the cards held goes to the goals.</summary>
@@ -278,17 +309,27 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     {
         var cards = files.Load().Items;
 
-        IReadOnlyList<string> Of(string? card) =>
-            card is null ? [] : cards.FirstOrDefault(c => Same(c.Id, card))?.Includes ?? [];
+        IReadOnlyList<string> ListCardIncludes(string? cardId) =>
+            cardId is null ? [] : cards.FirstOrDefault(card => IsSame(card.Id, cardId))?.Includes ?? [];
 
         foreach (var list in among)
-        foreach (var entry in list.Goals.Where(e => Same(e.Card, id)))
         {
-            foreach (var smaller in Of(id).SelectMany(i => list.Goals.Where(e => Same(e.Card, i))))
-                lists.Include(list, entry.Title, smaller.Title);
-            foreach (var bigger in list.Goals.Where(e => Of(e.Card).Any(i => Same(i, id))))
-                lists.Include(list, bigger.Title, entry.Title);
-            lists.SetCard(list, entry.Title, null);
+            foreach (var goal in list.Goals)
+            {
+                if (!IsSame(goal.Card, id)) continue;
+                foreach (var includedId in ListCardIncludes(id))
+                {
+                    foreach (var smaller in list.Goals)
+                    {
+                        if (IsSame(smaller.Card, includedId)) lists.Include(list, goal.Title, smaller.Title);
+                    }
+                }
+                foreach (var bigger in list.Goals)
+                {
+                    if (ListCardIncludes(bigger.Card).Any(included => IsSame(included, id))) lists.Include(list, bigger.Title, goal.Title);
+                }
+                lists.SetCard(list, goal.Title, null);
+            }
         }
     }
 
@@ -299,33 +340,36 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     public IReadOnlyList<FileChange> Pin(ReferenceItem card) => GameFiles.Change(game, () =>
     {
         if (card.Id is null) RequireReadable(); // a list that can't be read may mention any id
-        var id = IdOf(card);
-        if (GameLibrary.LoadGame(game).Config?.Pages.Any(p => Same(p.Card, id)) == true) return;
-        Sidebar.AddPage(Folder,
-            new PageConfig { Title = card.Name, Url = card.File is null ? card.Url! : "", Card = id });
+        var id = EnsureId(card);
+        if (GameLibrary.LoadGame(game).Config?.Pages.Any(page => IsSame(page.Card, id)) == true) return;
+        // A card for a file has no address; the sidebar opens it through the card.
+        var url = card.File is null ? card.Url! : "";
+        Sidebar.AddPage(Folder, new PageConfig { Title = card.Name, Url = url, Card = id });
     });
 
     public IReadOnlyList<FileChange> Unpin(ReferenceItem card) => GameFiles.Change(game, () =>
     {
-        if (card.Id is { } id) Unpin(id);
+        if (card.Id is { } id) RemovePins(id);
     });
 
-    private void Unpin(string id)
+    /// <summary>Takes every sidebar page for the card away.</summary>
+    private void RemovePins(string id)
     {
         var pages = GameLibrary.LoadGame(game).Config?.Pages ?? [];
         for (var i = pages.Count - 1; i >= 0; i--)
-            if (Same(pages[i].Card, id))
-                Sidebar.RemovePage(Folder, i, pages[i]);
+        {
+            if (IsSame(pages[i].Card, id)) Sidebar.RemovePage(Folder, i, pages[i]);
+        }
     }
 
     /// <summary>Makes a page that's only in the sidebar a card instead.</summary>
     public IReadOnlyList<FileChange> MoveToReference(PageConfig page) => GameFiles.Change(game, () =>
     {
-        var at = GameLibrary.LoadGame(game).Config?.Pages
-            .FindIndex(p => p.Title == page.Title && p.Url == page.Url && p.Card == page.Card) ?? -1;
+        var pages = GameLibrary.LoadGame(game).Config?.Pages;
+        var at = pages?.FindIndex(each => each.Title == page.Title && each.Url == page.Url && each.Card == page.Card) ?? -1;
         if (at < 0) throw new GameChangedException();
-        files.AddPage(string.IsNullOrWhiteSpace(page.Title) ? new Uri(page.Url).Host : page.Title, null, page.Url,
-            today);
+        var title = string.IsNullOrWhiteSpace(page.Title) ? new Uri(page.Url).Host : page.Title;
+        files.AddPage(title, null, page.Url, today);
         Sidebar.RemovePage(Folder, at, page);
     });
 }
