@@ -182,12 +182,12 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         { File: { } file } => files.PathOf(file),
         { Picture: ReferenceItem.NoPicture } => null,
         { Picture: { } chosen } when Path.GetFileName(chosen) == chosen => files.PathOfPicture(chosen),
-        _ => Pictures?.Find(item.Url!),
+        _ => Pictures?.FindPicture(item.Url!),
     };
 
     /// <summary>Whether a picture should be taken of a page: how often it was asked for again, or null when no card needs one.</summary>
-    public int? PictureWanted(string address) => Pictures is { } pictures && all.Any(c => c.IsPage && c.Item.Picture is null && PagePictures.AddressOf(c.Item.Url!) == PagePictures.AddressOf(address))
-        && (pictures.Find(address) is null || pictures.IsOutdated(address)) ? pictures.AskedAgain(address) : null;
+    public int? PictureWanted(string address) => Pictures is { } pictures && all.Any(c => c.IsPage && c.Item.Picture is null && PagePictures.RemoveTextFragment(c.Item.Url!) == PagePictures.RemoveTextFragment(address))
+        && (pictures.FindPicture(address) is null || pictures.IsOutdated(address)) ? pictures.CountAskedAgain(address) : null;
 
     /// <summary>Shows pictures that were just taken.</summary>
     public void ShowPictures() => Reading = ReadPreviews(++round);
@@ -212,7 +212,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     public void TakePictureAgain(ReferenceItem item)
     {
         if (item.Picture is not null && !Do(f => f.SetPicture(item, null), $"Sidecar takes the picture of \"{item.Name}\" again")) return;
-        Pictures?.Forget(item.Url!);
+        Pictures?.ForgetPicture(item.Url!);
         ShowPictures();
         OpenWebPage(item);
     }

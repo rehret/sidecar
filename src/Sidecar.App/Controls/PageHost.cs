@@ -164,7 +164,7 @@ public sealed class PageHost : Panel
         visit.Landed ??= page.Current;
         // A site can send a card's address on to another of its own.
         var sentOn = page.Current.AbsoluteUri == visit.Landed?.AbsoluteUri && SiteIcons.SiteOf(visit.Asked) == SiteIcons.SiteOf(page.Current);
-        var address = PagePictures.AddressOf((sentOn ? visit.Asked : page.Current).AbsoluteUri);
+        var address = PagePictures.RemoveTextFragment((sentOn ? visit.Asked : page.Current).AbsoluteUri);
         if (PictureWanted?.Invoke(address) is not { } asked || visit.Tried == (address, asked)) return;
         takingPicture = true;
         try
@@ -173,7 +173,7 @@ public sealed class PageHost : Panel
             visit.Tried = (address, asked);
             var shown = page.Current;
             if (await PageSnapshot.Take(view) is not { } snapshot || page.Current.AbsoluteUri != shown.AbsoluteUri || visit.IsRefused) return;
-            if (await PagePictures.ForThisMachine.Take(address, answer, snapshot, picture => Load(view, picture))) PictureTaken?.Invoke();
+            if (await PagePictures.ForThisMachine.TakePicture(address, answer, snapshot, picture => Load(view, picture))) PictureTaken?.Invoke();
         }
         catch (Exception) { }   // closing; the card does without
         finally { takingPicture = false; }
@@ -182,7 +182,7 @@ public sealed class PageHost : Panel
     private static async Task<byte[]?> Load(NativeWebView view, string picture)
     {
         for (var tries = 0; tries < 20; tries++, await Task.Delay(250))
-            if (await view.InvokeScript(PagePictures.LoadScript(picture)) is { } answer && answer.Trim('"').Length > 0) return PagePictures.Loaded(answer);
+            if (await view.InvokeScript(PagePictures.LoadScript(picture)) is { } answer && answer.Trim('"').Length > 0) return PagePictures.ReadLoadedPicture(answer);
         return null;
     }
 

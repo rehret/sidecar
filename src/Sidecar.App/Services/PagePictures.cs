@@ -78,7 +78,7 @@ public sealed class PagePictures(string folder, HttpMessageHandler? handler = nu
           image.onerror = () => window[key] = 'none';
           image.onload = () => {
             try {
-              const canvas = document.createElement('canvas'), scale = Math.min(1, {{Widest}} / image.naturalWidth);
+              const canvas = document.createElement('canvas'), scale = Math.min(1, {{WidestPicture}} / image.naturalWidth);
               canvas.width = image.naturalWidth * scale;
               canvas.height = image.naturalHeight * scale;
               canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
@@ -90,57 +90,84 @@ public sealed class PagePictures(string folder, HttpMessageHandler? handler = nu
         })()
         """;
 
-    /// <summary>The picture in what the script above answered.</summary>
-    public static byte[]? Loaded(string? answer)
+    /// <summary>The picture in what <see cref="LoadScript"/> answered, or null when it hasn't one.</summary>
+    public static byte[]? ReadLoadedPicture(string? answer)
     {
-        if (answer?.Trim('"') is not { } text || !text.StartsWith("data:image/") || text.Length > MostBytes) return null;
+        if (answer?.Trim('"') is not { } text) return null;
+        if (!text.StartsWith("data:image/") || text.Length > LargestDownload) return null;
         var data = new byte[text.Length];
-        return Convert.TryFromBase64String(text[(text.IndexOf(',') + 1)..], data, out var length) ? data[..length] : null;
+        var base64 = text[(text.IndexOf(',') + 1)..];
+        return Convert.TryFromBase64String(base64, data, out var length) ? data[..length] : null;
     }
 
-    private sealed record Answer(double Width, string? Declared, double[]? Best, double[]? Part = null);
+    /// <summary>What <see cref="Script"/> answers about a page. The property names are the script's.</summary>
+    /// <param name="Width">How wide the page's view is; the rectangles are in its units.</param>
+    /// <param name="Declared">The picture it declares for previews.</param>
+    /// <param name="Best">Left, top, width and height of the largest picture that stands out.</param>
+    /// <param name="Part">Left, top, width and height of its heading and what follows.</param>
+    private sealed record PageLayout(double Width, string? Declared, double[]? Best, double[]? Part = null);
 
-    /// <summary>What's remembered of a page that a picture was taken of.</summary>
-    /// <param name="Declared">The address and the contents of the picture it declares, if that was looked at.</param>
+    /// <summary>What's remembered of a page that a picture was taken of. Kept as JSON beside the picture, so the property names stay.</summary>
+    /// <param name="Declared">The address of the picture it declares, if that was looked at.</param>
+    /// <param name="Contents">A hash of that picture's contents.</param>
     /// <param name="Rules">Which way of choosing it was taken by.</param>
-    private sealed record Taken(string Site, string Page, string? Declared, string? Contents, int Rules = 0);
+    private sealed record PictureRecord(string Site, string Page, string? Declared, string? Contents, int Rules = 0)
+    {
+        /// <summary>Whether another page of the same site declares the same picture, by its address or its contents.</summary>
+        public bool SharesPictureWith(PictureRecord other)
+        {
+            if (other.Site != Site || other.Page == Page) return false;
+            if (other.Declared == Declared) return true;
+            return other.Contents is not null && other.Contents == Contents;
+        }
+    }
 
     /// <summary>One more each time what's chosen gets better. Pictures from before are taken again when their page is next open.</summary>
-    private const int Rules = 2;
+    private const int CurrentRules = 2;
 
-    private const int Widest = 960, Small = 320, MostBytes = 10_000_000;
-    private readonly HttpClient web = new(handler ?? new HttpClientHandler { UseCookies = false }) { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = MostBytes };
-    private readonly Dictionary<string, int> again = [];
+    private const int WidestPicture = 960, SmallPictureWidth = 320, LargestDownload = 10_000_000;
+    private readonly HttpClient client = new(handler ?? new HttpClientHandler { UseCookies = false }) { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = LargestDownload };
+    private readonly Dictionary<string, int> timesAskedAgain = [];
 
     public static PagePictures ForThisMachine { get; } = new(AppSettings.BrowserProfileFolder + " pictures");
 
     /// <summary>An address without the text it goes to, which isn't part of where the page is.</summary>
-    public static string AddressOf(string url)
+    public static string RemoveTextFragment(string url)
     {
         var address = Uri.TryCreate(url, UriKind.Absolute, out var page) ? page.AbsoluteUri : url;
         var at = address.IndexOf(":~:", StringComparison.Ordinal);
-        return (at < 0 ? address : address[..at]).TrimEnd('#');
+        var withoutFragment = at < 0 ? address : address[..at];
+        return withoutFragment.TrimEnd('#');
     }
 
-    private string PathOf(string url, string extension) => Path.Combine(folder, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(AddressOf(url))))[..32] + extension);
+    /// <summary>Where a page's file of this kind is kept: named by a hash of its address.</summary>
+    private string BuildPath(string url, string extension)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(RemoveTextFragment(url)));
+        return Path.Combine(folder, Convert.ToHexString(hash)[..32] + extension);
+    }
 
-    public string? Find(string url) => PathOf(url, ".jpg") is var path && File.Exists(path) ? path : null;
+    public string? FindPicture(string url)
+    {
+        var path = BuildPath(url, ".jpg");
+        return File.Exists(path) ? path : null;
+    }
 
     /// <summary>Whether there's a better way to choose the page's picture since it was taken.</summary>
     public bool IsOutdated(string url)
     {
-        try { return JsonSerializer.Deserialize<Taken>(File.ReadAllBytes(PathOf(url, ".json")))?.Rules < Rules; }
+        try { return JsonSerializer.Deserialize<PictureRecord>(File.ReadAllBytes(BuildPath(url, ".json")))?.Rules < CurrentRules; }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>How many times the page's picture was asked for again.</summary>
-    public int AskedAgain(string url) => again.GetValueOrDefault(AddressOf(url));
+    public int CountAskedAgain(string url) => timesAskedAgain.GetValueOrDefault(RemoveTextFragment(url));
 
     /// <summary>Forgets the page's picture, so it's taken again.</summary>
-    public void Forget(string url)
+    public void ForgetPicture(string url)
     {
-        again[AddressOf(url)] = AskedAgain(url) + 1;
-        try { File.Delete(PathOf(url, ".jpg")); }
+        timesAskedAgain[RemoveTextFragment(url)] = CountAskedAgain(url) + 1;
+        try { File.Delete(BuildPath(url, ".jpg")); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // being read: the new one replaces it
     }
 
@@ -148,78 +175,101 @@ public sealed class PagePictures(string folder, HttpMessageHandler? handler = nu
     /// Keeps a picture for a page: the one it declares for previews, else what stands out on it, else its heading and
     /// what follows. What a site says is the picture of a page beats a guess, unless it says so of every page.
     /// </summary>
-    /// <param name="answered">What the script answered.</param>
+    /// <param name="answered">What <see cref="Script"/> answered.</param>
     /// <param name="snapshot">The page as it's shown.</param>
     /// <param name="load">Has the page itself load a picture.</param>
-    public async Task<bool> Take(string url, string? answered, byte[] snapshot, Func<string, Task<byte[]?>>? load = null)
+    public async Task<bool> TakePicture(string url, string? answered, byte[] snapshot, Func<string, Task<byte[]?>>? load = null)
     {
-        if (Read(answered) is not { } page || !Uri.TryCreate(url, UriKind.Absolute, out var address)) return false;
+        if (ReadLayout(answered) is not { } layout) return false;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var address)) return false;
         try
         {
-            var taken = new Taken(SiteIcons.SiteOf(address), address.GetLeftPart(UriPartial.Query), page.Declared, null, Rules);
-            var seen = await Task.Run(() => (page.Best is [_, _, _, _] best ? Cut(snapshot, best, page.Width) : null)
-                ?? (page.Part is [_, _, _, _] part ? Cut(snapshot, part, page.Width) : null) ?? Cut(snapshot, null, page.Width));
-            byte[]? picture = null;
-            if (page.Declared is { } declared && GameLibrary.IsWebUrl(declared) && !IsLogo(declared) && (await Download(declared) is { } data && CanRead(data) ? data : load is null ? null : await load(declared)) is { } found)
+            var record = new PictureRecord(SiteIcons.SiteOf(address), address.GetLeftPart(UriPartial.Query), layout.Declared, null, CurrentRules);
+            var seen = await Task.Run(() => CutSeenPicture(snapshot, layout));
+            byte[]? declaredPicture = null;
+            if (await FetchDeclaredPicture(layout.Declared, load) is { } fetched)
             {
-                taken = taken with { Contents = Convert.ToHexString(SHA256.HashData(found)) };
-                if (!IsShared(taken)) picture = await Task.Run(() => Cut(found, null, 0));
+                record = record with { Contents = Convert.ToHexString(SHA256.HashData(fetched)) };
+                var sharing = FindRecordsSharing(record);
+                // The shared picture says nothing about those pages either, so they get their snapshots back.
+                foreach (var other in sharing) RestoreSnapshot(other);
+                if (sharing.Count == 0) declaredPicture = await Task.Run(() => CutCardPicture(fetched, null, 0));
             }
-            if ((picture ?? seen) is not { } kept) return false;
-            WholeFile.Write(PathOf(url, ".jpg"), kept);
+            if ((declaredPicture ?? seen) is not { } kept) return false;
+            WholeFile.Write(BuildPath(url, ".jpg"), kept);
             // Another page of the site can turn out to declare the same one, and then this takes its place.
-            if (picture is not null && seen is not null) WholeFile.Write(PathOf(url, ".page"), seen);
-            else File.Delete(PathOf(url, ".page"));
-            WholeFile.Write(PathOf(url, ".json"), JsonSerializer.SerializeToUtf8Bytes(taken));
+            if (declaredPicture is not null && seen is not null) WholeFile.Write(BuildPath(url, ".page"), seen);
+            else File.Delete(BuildPath(url, ".page"));
+            WholeFile.Write(BuildPath(url, ".json"), JsonSerializer.SerializeToUtf8Bytes(record));
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }   // there's a card without a picture then
     }
 
-    /// <summary>A site's logo says nothing about the page.</summary>
-    private static bool IsLogo(string address) => Uri.TryCreate(address, UriKind.Absolute, out var at) && at.Segments[^1].Contains("logo", StringComparison.OrdinalIgnoreCase);
-
-    private static bool CanRead(byte[] data)
+    /// <summary>What stands out on the page, else its heading and what follows, else the whole view.</summary>
+    private static byte[]? CutSeenPicture(byte[] snapshot, PageLayout layout)
     {
-        using var codec = SKCodec.Create(new SKMemoryStream(data));
-        return codec is not null;
+        if (layout.Best is [_, _, _, _] best && CutCardPicture(snapshot, best, layout.Width) is { } standsOut) return standsOut;
+        if (layout.Part is [_, _, _, _] part && CutCardPicture(snapshot, part, layout.Width) is { } heading) return heading;
+        return CutCardPicture(snapshot, null, layout.Width);
     }
 
-    private static Answer? Read(string? answered)
+    /// <summary>The picture the page declares for previews, or null when it declares none worth having.</summary>
+    private async Task<byte[]?> FetchDeclaredPicture(string? declared, Func<string, Task<byte[]?>>? load)
+    {
+        if (declared is null || !GameLibrary.IsWebUrl(declared) || IsLogo(declared)) return null;
+        if (await DownloadPicture(declared) is { } data && ImageSize.ReadSize(data) is not null) return data;
+        // Some sites only give their pictures to their own pages.
+        return load is null ? null : await load(declared);
+    }
+
+    /// <summary>A site's logo says nothing about the page.</summary>
+    private static bool IsLogo(string address)
+    {
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var at)) return false;
+        return at.Segments[^1].Contains("logo", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static PageLayout? ReadLayout(string? answered)
     {
         try
         {
+            // A web view can give the answer as a JSON string holding the JSON.
             if (answered is ['"', ..]) answered = JsonSerializer.Deserialize<string>(answered);
-            return string.IsNullOrEmpty(answered) ? null : JsonSerializer.Deserialize<Answer>(answered);
+            return string.IsNullOrEmpty(answered) ? null : JsonSerializer.Deserialize<PageLayout>(answered);
         }
         catch (JsonException) { return null; }
     }
 
-    /// <summary>Whether another page of the site declares the same picture. If so, that says nothing about the other page either, so that one gets its snapshot.</summary>
-    private bool IsShared(Taken mine)
+    /// <summary>The record files of other pages of the site that declare the same picture.</summary>
+    private List<string> FindRecordsSharing(PictureRecord mine)
     {
-        var shared = false;
-        if (!Directory.Exists(folder)) return false;
+        if (!Directory.Exists(folder)) return [];
+        var sharing = new List<string>();
         foreach (var file in Directory.EnumerateFiles(folder, "*.json"))
         {
-            Taken? other = null;
-            try { other = JsonSerializer.Deserialize<Taken>(File.ReadAllBytes(file)); }
+            PictureRecord? other = null;
+            try { other = JsonSerializer.Deserialize<PictureRecord>(File.ReadAllBytes(file)); }
             catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
-            if (other is null || other.Site != mine.Site || other.Page == mine.Page || other.Declared != mine.Declared && (other.Contents is null || other.Contents != mine.Contents)) continue;
-            shared = true;
-            var page = Path.ChangeExtension(file, ".page");
-            if (File.Exists(page)) File.Move(page, Path.ChangeExtension(file, ".jpg"), overwrite: true);
+            if (other is not null && mine.SharesPictureWith(other)) sharing.Add(file);
         }
-        return shared;
+        return sharing;
     }
 
-    private async Task<byte[]?> Download(string address)
+    /// <summary>Puts a page's snapshot, kept for this, in place of its picture.</summary>
+    private static void RestoreSnapshot(string recordFile)
+    {
+        var snapshot = Path.ChangeExtension(recordFile, ".page");
+        if (File.Exists(snapshot)) File.Move(snapshot, Path.ChangeExtension(recordFile, ".jpg"), overwrite: true);
+    }
+
+    private async Task<byte[]?> DownloadPicture(string address)
     {
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, address);
             request.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0");
-            using var answer = await web.SendAsync(request);
+            using var answer = await client.SendAsync(request);
             return answer.IsSuccessStatusCode ? await answer.Content.ReadAsByteArrayAsync() : null;
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return null; }
@@ -227,32 +277,42 @@ public sealed class PagePictures(string folder, HttpMessageHandler? handler = nu
 
     /// <summary>Part of a picture, or all of it, no larger than a card needs. Null when it can't be read or is all one color.</summary>
     /// <param name="part">Left, top, width and height, in the units of <paramref name="width"/>.</param>
-    private static byte[]? Cut(byte[] data, double[]? part, double width)
+    /// <param name="width">The width <paramref name="part"/> is measured against; 0 for a whole picture that was downloaded.</param>
+    private static byte[]? CutCardPicture(byte[] data, double[]? part, double width)
     {
-        using (var codec = SKCodec.Create(new SKMemoryStream(data)))
-            if (codec is null || (long)codec.Info.Width * codec.Info.Height > ImageSize.MostPixels) return null;
+        if (ImageSize.ReadSize(data) is not { } size || size.Width * size.Height > ImageSize.MostPixels) return null;
         using var image = SKBitmap.Decode(data);
         if (image is null) return null;
-        var from = SKRectI.Create(image.Width, image.Height);
+        var whole = SKRectI.Create(image.Width, image.Height);
+        var from = whole;
         if (part is not null)
         {
             var scale = image.Width / width;
-            from = SKRectI.Round(SKRect.Create((float)(part[0] * scale), (float)(part[1] * scale), (float)(part[2] * scale), (float)(part[3] * scale)));
-            if (!from.IntersectsWith(SKRectI.Create(image.Width, image.Height))) return null;
-            from.Intersect(SKRectI.Create(image.Width, image.Height));
+            var scaled = SKRect.Create((float)(part[0] * scale), (float)(part[1] * scale), (float)(part[2] * scale), (float)(part[3] * scale));
+            from = SKRectI.Round(scaled);
+            if (!from.IntersectsWith(whole)) return null;
+            from.Intersect(whole);
         }
         if (from.Width < 2 || from.Height < 2 || IsBlank(image, from)) return null;
-        if (part is null && width == 0 && from.Width < Small) return Plate(image);
-        if (part is [_, _, < Small, var tall] && part[2] < tall * 1.5)
+
+        // A small downloaded picture, such as an item's, would be blown up on a card.
+        var isSmallDownload = part is null && width == 0 && from.Width < SmallPictureWidth;
+        if (isSmallDownload) return CreatePlate(image);
+        // So would a small, squarish one cut from a page; it goes on the page's own color.
+        var isSmallCut = part is [_, _, var partWidth, var partHeight] && partWidth < SmallPictureWidth && partWidth < partHeight * 1.5;
+        if (isSmallCut)
         {
             using var small = new SKBitmap();
-            if (image.ExtractSubset(small, from)) return Plate(small, small.GetPixel(1, 1));
+            if (image.ExtractSubset(small, from)) return CreatePlate(small, small.GetPixel(1, 1));
         }
-        var smaller = Math.Min(1, (double)Widest / from.Width);
-        using var surface = SKSurface.Create(new SKImageInfo((int)Math.Max(1, from.Width * smaller), (int)Math.Max(1, from.Height * smaller)));
+
+        var shrink = Math.Min(1, (double)WidestPicture / from.Width);
+        var cutSize = new SKImageInfo((int)Math.Max(1, from.Width * shrink), (int)Math.Max(1, from.Height * shrink));
+        using var surface = SKSurface.Create(cutSize);
         surface.Canvas.Clear(SKColors.White);
-        using var whole = SKImage.FromBitmap(image);
-        surface.Canvas.DrawImage(whole, from, SKRect.Create(surface.Canvas.DeviceClipBounds.Width, surface.Canvas.DeviceClipBounds.Height), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+        using var source = SKImage.FromBitmap(image);
+        var target = SKRect.Create(surface.Canvas.DeviceClipBounds.Width, surface.Canvas.DeviceClipBounds.Height);
+        surface.Canvas.DrawImage(source, from, target, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
         using var cut = surface.Snapshot();
         using var encoded = cut.Encode(SKEncodedImageFormat.Jpeg, 88);
         return encoded.ToArray();
@@ -260,37 +320,56 @@ public sealed class PagePictures(string folder, HttpMessageHandler? handler = nu
 
     /// <summary>A small picture, such as an item's, in the middle of a darker shade of itself, so a card doesn't blow it up or cut it off.</summary>
     /// <param name="around">The page's color around it, when it's cut from one.</param>
-    private static byte[] Plate(SKBitmap image, SKColor? around = null)
+    private static byte[] CreatePlate(SKBitmap image, SKColor? around = null)
     {
-        const int Wide = 480, High = 270;
+        const int PlateWidth = 480, PlateHeight = 270;
+        // The picture's average color, weighted by how opaque each pixel is; every other pixel is enough.
         double red = 0, green = 0, blue = 0, weight = 1;
         for (var y = 0; y < image.Height; y += 2)
+        {
             for (var x = 0; x < image.Width; x += 2)
             {
                 var color = image.GetPixel(x, y);
-                (red, green, blue, weight) = (red + color.Red * color.Alpha, green + color.Green * color.Alpha, blue + color.Blue * color.Alpha, weight + color.Alpha);
+                red += color.Red * color.Alpha;
+                green += color.Green * color.Alpha;
+                blue += color.Blue * color.Alpha;
+                weight += color.Alpha;
             }
-        byte Shade(double sum, double of) => (byte)(24 + sum / weight * of);
-        using var surface = SKSurface.Create(new SKImageInfo(Wide, High));
-        using var paint = new SKPaint();
-        paint.Shader = SKShader.CreateRadialGradient(new SKPoint(Wide / 2f, High / 2f), Wide * .6f, [new SKColor(Shade(red, .45), Shade(green, .45), Shade(blue, .45)), new SKColor(Shade(red, .12), Shade(green, .12), Shade(blue, .12))], SKShaderTileMode.Clamp);
-        if (around is { } flat) surface.Canvas.Clear(flat); else surface.Canvas.DrawPaint(paint);
-        var scale = Math.Min(1.7f, Math.Min(High * .8f / image.Height, Wide * .8f / image.Width));
-        var (w, h) = (image.Width * scale, image.Height * scale);
-        using var whole = SKImage.FromBitmap(image);
-        surface.Canvas.DrawImage(whole, SKRect.Create((Wide - w) / 2, (High - h) / 2, w, h), new SKSamplingOptions(SKCubicResampler.Mitchell));
-        using var cut = surface.Snapshot();
-        using var encoded = cut.Encode(SKEncodedImageFormat.Jpeg, 90);
+        }
+        SKColor Shade(double darkness) => new((byte)(24 + red / weight * darkness), (byte)(24 + green / weight * darkness), (byte)(24 + blue / weight * darkness));
+
+        using var surface = SKSurface.Create(new SKImageInfo(PlateWidth, PlateHeight));
+        if (around is { } pageColor)
+        {
+            surface.Canvas.Clear(pageColor);
+        }
+        else
+        {
+            using var paint = new SKPaint();
+            paint.Shader = SKShader.CreateRadialGradient(new SKPoint(PlateWidth / 2f, PlateHeight / 2f), PlateWidth * .6f, [Shade(.45), Shade(.12)], SKShaderTileMode.Clamp);
+            surface.Canvas.DrawPaint(paint);
+        }
+        var scale = Math.Min(1.7f, Math.Min(PlateHeight * .8f / image.Height, PlateWidth * .8f / image.Width));
+        var (width, height) = (image.Width * scale, image.Height * scale);
+        using var source = SKImage.FromBitmap(image);
+        surface.Canvas.DrawImage(source, SKRect.Create((PlateWidth - width) / 2, (PlateHeight - height) / 2, width, height), new SKSamplingOptions(SKCubicResampler.Mitchell));
+        using var plate = surface.Snapshot();
+        using var encoded = plate.Encode(SKEncodedImageFormat.Jpeg, 90);
         return encoded.ToArray();
     }
 
+    /// <summary>Whether a part of a picture is all one color, judged on a grid of points.</summary>
     private static bool IsBlank(SKBitmap image, SKRectI part)
     {
         const int Steps = 24;
         var first = image.GetPixel(part.Left, part.Top);
         for (var y = 0; y < Steps; y++)
+        {
             for (var x = 0; x < Steps; x++)
+            {
                 if (image.GetPixel(part.Left + part.Width * x / Steps, part.Top + part.Height * y / Steps) != first) return false;
+            }
+        }
         return true;
     }
 }
