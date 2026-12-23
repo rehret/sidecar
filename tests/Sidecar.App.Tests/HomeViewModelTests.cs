@@ -62,7 +62,7 @@ public sealed class HomeViewModelTests : IDisposable
         Write("one", "lists/goals.yaml", Goals);
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
-        main = new MainViewModel(store, new AppLauncher(host), () => now, new Bin(), new SteamLibrary(null)) { Dialogs = dialogs };
+        main = new MainViewModel(store, new AppLauncher(host), () => now, new Bin(), new SteamLibrary(null)) { Dialogs = dialogs.Set };
         main.Reload(selectFolder: "one");
     }
 

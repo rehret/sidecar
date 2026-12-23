@@ -11,7 +11,8 @@ namespace Sidecar.App.ViewModels;
 public sealed partial class ListScreenViewModel(ListsViewModel owner, GoalList list) : ObservableObject
 {
     public ListsViewModel Owner => owner;
-    public IDialogs? Dialogs => owner.Dialogs;
+    public IQuestions? Questions => owner.Questions;
+    public IGoalDialogs? GoalDialogs => owner.GoalDialogs;
     public GoalList List { get; private set; } = list;
     public string File => List.Definition.File;
     public string Name => List.Definition.Name;
@@ -114,11 +115,11 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GoalList l
     [RelayCommand]
     private async Task Group()
     {
-        if (Dialogs is null) return;
+        if (Questions is null || GoalDialogs is null) return;
         var plain = List.Definition.Goals.Where(e => e.Needs.Count == 0).Select(e => e.Title).ToList();
-        if (plain.Count == 0) { await Dialogs.Inform("Group entries under a goal", "Only entries without needs of their own can be grouped, and this list has none."); return; }
+        if (plain.Count == 0) { await Questions.Inform("Group entries under a goal", "Only entries without needs of their own can be grouped, and this list has none."); return; }
         // A list made for one goal tends to be named after it.
-        if (await Dialogs.GroupGoals(plain, List.Definition.Goals.Select(e => e.Title).ToList(), Name) is not { } choice) return;
+        if (await GoalDialogs.GroupGoals(plain, List.Definition.Goals.Select(e => e.Title).ToList(), Name) is not { } choice) return;
         if (owner.Group(List.Definition, choice.Titles, choice.Goal) && Goals.FirstOrDefault(e => Names.Same(e.Title, Names.Clean(choice.Goal))) is { } goal) goal.IsOpen = true;
     }
 
@@ -140,13 +141,13 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GoalList l
     [RelayCommand]
     private async Task Rename()
     {
-        if (Dialogs is not null && await Dialogs.AskText("Rename list", "New name:", Name) is { } name && name != Name) owner.Do(() => owner.ListEditor.RenameList(List.Definition, name));
+        if (Questions is not null && await Questions.AskText("Rename list", "New name:", Name) is { } name && name != Name) owner.Do(() => owner.ListEditor.RenameList(List.Definition, name));
     }
 
     [RelayCommand]
     private async Task Delete()
     {
-        if (Dialogs is null || !await Dialogs.Confirm("Delete list", $"Move \"{Name}\" to the Recycle Bin? What you've ticked is kept, in case you restore it.", "Delete")) return;
+        if (Questions is null || !await Questions.Confirm("Delete list", $"Move \"{Name}\" to the Recycle Bin? What you've ticked is kept, in case you restore it.", "Delete")) return;
         owner.Do(() => owner.ListEditor.DeleteList(List.Definition));
     }
 

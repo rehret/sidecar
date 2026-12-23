@@ -86,8 +86,26 @@ public sealed partial class MainViewModel : ObservableObject
     public PlaySessions Plays { get; }
     public NoticeLineViewModel Notices { get; } = new();
 
-    private IDialogs? dialogs;
-    public IDialogs? Dialogs { get => dialogs; set => dialogs = Notes.Dialogs = Lists.Dialogs = Reference.Dialogs = value; }
+    private DialogSet? dialogs;
+
+    /// <summary>The main window's dialogs. Setting them gives each screen the kinds it uses.</summary>
+    public DialogSet? Dialogs
+    {
+        get => dialogs;
+        set
+        {
+            dialogs = value;
+            Notes.Questions = value?.Questions;
+            Lists.Questions = value?.Questions;
+            Lists.GoalDialogs = value?.GoalDialogs;
+            Lists.SettingsDialogs = value?.SettingsDialogs;
+            Reference.Questions = value?.Questions;
+            Reference.FilePickers = value?.FilePickers;
+            Reference.ReferenceDialogs = value?.ReferenceDialogs;
+            Reference.GoalDialogs = value?.GoalDialogs;
+            Home.JournalDialogs = value?.JournalDialogs;
+        }
+    }
 
     [ObservableProperty] private GameEntry? selectedGame;
     [ObservableProperty] private PageViewModel? selectedPage;
@@ -312,7 +330,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         var title = text.Split('#')[0].Trim();
         var game = SelectedGame;
-        if (Dialogs is not null && await Dialogs.Confirm("New note", $"Nothing is called \"{title}\" yet. Make a note with that name?", "Make note") && SelectedGame == game) Notes.CreateFrom(title, line);
+        if (Dialogs is not null && await Dialogs.Questions.Confirm("New note", $"Nothing is called \"{title}\" yet. Make a note with that name?", "Make note") && SelectedGame == game) Notes.CreateFrom(title, line);
     }
 
     /// <summary>Notes that the game is being played: something other than home was opened or changed.</summary>
@@ -513,7 +531,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task Change(Func<SettingsViewModel, Task> change)
     {
         if (SelectedGame?.FolderName is not { } folder || Dialogs is null) return;
-        var settings = new SettingsViewModel(settingsStore, folder) { Dialogs = Dialogs };
+        var settings = new SettingsViewModel(settingsStore, folder) { Questions = Dialogs.Questions, FilePickers = Dialogs.FilePickers, SettingsDialogs = Dialogs.SettingsDialogs };
         // The game's folder can have gone since it was listed; never change another game instead.
         if (string.Equals(settings.SelectedGame?.FolderName, folder, StringComparison.OrdinalIgnoreCase)) await change(settings);
         if (settings.Error is { } error) StatusMessage = error;

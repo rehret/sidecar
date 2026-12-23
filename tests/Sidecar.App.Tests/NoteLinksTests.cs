@@ -38,7 +38,7 @@ public sealed class NoteLinksTests : IDisposable
         Write("lists/goals.yaml", "entries:\n  - title: Find Bow\n    card: bow\n  - title: Bow\n");
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
-        main = new MainViewModel(store, new AppLauncher(new NoApps()), () => new DateTime(2026, 12, 20), new Bin()) { Dialogs = dialogs };
+        main = new MainViewModel(store, new AppLauncher(new NoApps()), () => new DateTime(2026, 12, 20), new Bin()) { Dialogs = dialogs.Set };
         main.Reload(selectFolder: "one");
         Notes.LineWanted += lines.Add;
     }

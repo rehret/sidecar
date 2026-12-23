@@ -54,7 +54,7 @@ public sealed class GoalCardTests : IDisposable
         Write("reference/keys.csv", "Key,Chance\nDock,10%\n");
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
-        main = new MainViewModel(store, new AppLauncher(new NoApps()), () => new DateTime(2026, 12, 20), new Bin()) { Dialogs = dialogs };
+        main = new MainViewModel(store, new AppLauncher(new NoApps()), () => new DateTime(2026, 12, 20), new Bin()) { Dialogs = dialogs.Set };
         main.Reload(selectFolder: "one");
     }
 

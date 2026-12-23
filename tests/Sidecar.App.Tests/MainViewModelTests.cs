@@ -74,7 +74,7 @@ public sealed class MainViewModelTests : IDisposable
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
         var dialogs = new FakeDialogs();
-        var main = new MainViewModel(store, new AppLauncher(new FakeHost())) { Dialogs = dialogs };
+        var main = new MainViewModel(store, new AppLauncher(new FakeHost())) { Dialogs = dialogs.Set };
         main.Reload(selectFolder: "one");
         return (main, dialogs);
     }

@@ -31,7 +31,10 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     private Action? undoRename;   // in place of undo: links that were typed since follow too
     private int round;
 
-    public IDialogs? Dialogs { get; set; }
+    public IQuestions? Questions { get; set; }
+    public IFilePickers? FilePickers { get; set; }
+    public IReferenceDialogs? ReferenceDialogs { get; set; }
+    public IGoalDialogs? GoalDialogs { get; set; }
 
     /// <summary>The game's lists, where the goals for cards are.</summary>
     public ListsViewModel? Lists { get; set; }
@@ -191,7 +194,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
     public async Task ChoosePicture(ReferenceItem item)
     {
-        if (Dialogs is null || game is not { } of || await Dialogs.PickPicture($"A picture for {item.Name}") is not { } path || game?.FolderPath != of.FolderPath) return;
+        if (FilePickers is null || game is not { } of || await FilePickers.PickPicture($"A picture for {item.Name}") is not { } path || game?.FolderPath != of.FolderPath) return;
         byte[] data;
         try { data = ReferenceFiles.Read(path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -442,7 +445,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     /// <summary>Makes a goal for a card and starts it, or takes one that's there already.</summary>
     public async Task StartGoal(ReferenceItem item)
     {
-        if (Dialogs is null || Lists is not { } lists || game is not { } of) return;
+        if (Questions is null || GoalDialogs is null || Lists is not { } lists || game is not { } of) return;
         if (lists.Playthrough.FindCard(item.Id)?.Goal is { } goal)
         {
             lists.Start(goal.List.Definition, goal.Definition.Title);
@@ -452,7 +455,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
             .FirstOrDefault(g => lists.CardOf(g.Definition) is null && (Names.Same(g.Definition.Title, item.Name) || item.Url is not null && g.Definition.Links.Any(l => l.Url == item.Url)));
         if (like?.Definition is { } there)
         {
-            var choice = await Dialogs.Choose("Start working on this", $"\"{there.Title}\" in {like.List.Definition.Name} looks like the same thing. Connect it to this card, with what it needs?", "Connect it", "Make a new goal");
+            var choice = await Questions.Choose("Start working on this", $"\"{there.Title}\" in {like.List.Definition.Name} looks like the same thing. Connect it to this card, with what it needs?", "Connect it", "Make a new goal");
             if (choice < 0 || game?.FolderPath != of.FolderPath) return;
             if (choice == 0)
             {
@@ -465,7 +468,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
             }
         }
         var form = new StartForm(item.Name, LookUps.BeforeColon(item.Name), lists.Playthrough.Lists.Select(l => l.Definition).Where(l => l.Readable).ToList(), lists.Look.HasAddress);
-        if (await Dialogs.StartGoal(form) is not { } answer || game?.FolderPath != of.FolderPath) return;
+        if (await GoalDialogs.StartGoal(form) is not { } answer || game?.FolderPath != of.FolderPath) return;
         CardStart? done = null;
         var lookup = string.IsNullOrWhiteSpace(answer.Lookup) || Names.Same(answer.Lookup, answer.Title) ? null : answer.Lookup.Trim();
         DoCards(c => (done = c.Start(item, answer.Title, lookup, answer.ListFile, answer.NewList)).Changes, () => ListsViewModel.WorkingOn(done!.Title));
@@ -473,7 +476,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
     public async Task EditNotes(ReferenceItem item)
     {
-        if (Dialogs is null || await Dialogs.EditText("Notes", $"Notes for \"{item.Name}\":", item.Notes ?? "") is not { } notes) return;
+        if (Questions is null || await Questions.EditText("Notes", $"Notes for \"{item.Name}\":", item.Notes ?? "") is not { } notes) return;
         Do(f => f.Set(item, item with { Notes = notes }), $"Changed the notes of \"{item.Name}\"");
     }
 
@@ -519,19 +522,19 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     /// <summary>Asks what to call it, then adds what was copied or picked. False when it was called off or didn't work.</summary>
     public async Task<bool> Add(IReadOnlyList<PasteChoice> choices, string? title = null, bool fromHere = true, string? highlighted = null)
     {
-        if (game is not { } to || Dialogs is null || choices.Count == 0) return false;
+        if (game is not { } to || Questions is null || ReferenceDialogs is null || choices.Count == 0) return false;
         if (choices.Count == 1 && !CanKeep(choices[0])) return false;
         var page = fromHere ? here() : null;
         var known = choices[0].Url is { } url ? all.FirstOrDefault(c => c.Item.File is null && SameAddress(c.Item.Url, url)) : null;
         if (known is not null && !string.IsNullOrWhiteSpace(highlighted))
         {
-            var where = await Dialogs.Choose("Add to reference", $"This page is already here, as \"{known.Name}\".", "Add the text to its notes", "Add another card");
+            var where = await Questions.Choose("Add to reference", $"This page is already here, as \"{known.Name}\".", "Add the text to its notes", "Add another card");
             if (where < 0 || game?.FolderPath != to.FolderPath) return false;
             if (where == 0) return Do(f => f.Set(known.Item, known.Item with { Notes = known.Item.Notes is { } notes ? $"{notes}\n\n{highlighted.Trim()}" : highlighted }), $"Added the text to the notes of \"{known.Name}\"");
         }
         var form = new ReferenceForm("Add to reference", choices, title ?? choices[0].Suggestion ?? page?.Label ?? "", GroupToOffer(), page?.Url, Groups,
             known is null ? null : $"This page is already here, as \"{known.Name}\". You can add it again.") { HasSource = choices.Any(c => c.Url is null), Highlighted = highlighted, Tags = [.. tags], AllTags = Tags };
-        if (await Dialogs.EditReference(form) is not { } answer || game?.FolderPath != to.FolderPath) return false;
+        if (await ReferenceDialogs.EditReference(form) is not { } answer || game?.FolderPath != to.FolderPath) return false;
 
         var choice = choices[answer.Choice];
         if (!CanKeep(choice)) return false;
@@ -567,7 +570,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     [RelayCommand]
     private async Task AddAddress()
     {
-        if (Dialogs is null || await Dialogs.AskText("Add a web page", "Its address:", "https://") is not { } url) return;
+        if (Questions is null || await Questions.AskText("Add a web page", "Its address:", "https://") is not { } url) return;
         if (!GameLibrary.IsWebUrl(url) || new Uri(url).Host.Length == 0) { report("An address starts with http:// or https://."); return; }
         await Add([new PasteChoice(ReferenceKind.Page, "", [], url)], LinkLabel.Short(url, ""), fromHere: false);
     }
@@ -575,8 +578,8 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     [RelayCommand]
     private async Task AddFiles()
     {
-        if (Dialogs is null) return;
-        foreach (var path in await Dialogs.PickReferenceFiles("Add to reference", several: true)) await AddFile(path);
+        if (FilePickers is null) return;
+        foreach (var path in await FilePickers.PickReferenceFiles("Add to reference", several: true)) await AddFile(path);
     }
 
     /// <summary>Adds a copy of a file; the one it came from stays where it is.</summary>
@@ -601,9 +604,9 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
     public async Task Edit(ReferenceItem item)
     {
-        if (Dialogs is null || game is not { } of) return;
+        if (ReferenceDialogs is null || game is not { } of) return;
         var form = new ReferenceForm("Edit", [], item.Name, string.Join(", ", item.Groups), item.Source, Groups) { CanGroup = item.Groups.Count < 2, HasSource = item.File is not null, Url = item.File is null ? item.Url : null, Tags = item.Tags, AllTags = Tags };
-        if (await Dialogs.EditReference(form) is not { } answer || game?.FolderPath != of.FolderPath) return;
+        if (await ReferenceDialogs.EditReference(form) is not { } answer || game?.FolderPath != of.FolderPath) return;
         var source = item.File is null ? item.Source : answer.Source;
         if (Lists?.PlaythroughFolder is null) Do(f => f.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags), $"Changed \"{Names.Clean(answer.Title)}\"");
         else
@@ -635,8 +638,8 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
     public async Task ReplaceWithFile(ReferenceItem item)
     {
-        if (Dialogs is null || game is not { } of) return;
-        var picked = await Dialogs.PickReferenceFiles($"Replace \"{item.Name}\"", several: false);
+        if (FilePickers is null || game is not { } of) return;
+        var picked = await FilePickers.PickReferenceFiles($"Replace \"{item.Name}\"", several: false);
         if (picked.Count > 0 && game?.FolderPath == of.FolderPath) ReplaceWithFile(item, picked[0]);
     }
 
@@ -672,15 +675,15 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
     private async Task NewTag(ReferenceItem item)
     {
-        if (Dialogs is null || game is not { } of || await Dialogs.AskText("New tag", $"A tag for \"{item.Name}\":") is not { } typed || game?.FolderPath != of.FolderPath) return;
+        if (Questions is null || game is not { } of || await Questions.AskText("New tag", $"A tag for \"{item.Name}\":") is not { } typed || game?.FolderPath != of.FolderPath) return;
         if (Names.Clean(typed) is { Length: > 0 } tag && !item.Tags.Any(t => Names.Same(t, tag))) SwitchTag(item, Tags.FirstOrDefault(t => Names.Same(t, tag)) ?? tag);
     }
 
     [RelayCommand]
     private async Task RenameTag()
     {
-        if (tags is not [var from] || Dialogs is null) return;
-        if (await Dialogs.AskText("Rename tag", "New name:", from) is not { } to || to == from) return;
+        if (tags is not [var from] || Questions is null) return;
+        if (await Questions.AskText("Rename tag", "New name:", from) is not { } to || to == from) return;
         if (!Do(f => f.RenameTag(from, to), $"Renamed {from} to {Names.Clean(to)}")) return;
         tags.Clear();
         PickTag(Names.Clean(to));
@@ -689,9 +692,9 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     [RelayCommand]
     private async Task RenameGroup()
     {
-        if (string.IsNullOrEmpty(group) || Dialogs is null) return;
+        if (string.IsNullOrEmpty(group) || Questions is null) return;
         var from = group;
-        if (await Dialogs.AskText("Rename group", "New name:", from) is not { } to || to == from) return;
+        if (await Questions.AskText("Rename group", "New name:", from) is not { } to || to == from) return;
         if (Do(f => f.RenameGroup(from, to), $"Renamed {from} to {Names.Clean(to)}")) Pick(Names.Clean(to), kind);
     }
 }

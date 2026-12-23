@@ -54,10 +54,10 @@ public sealed partial class GoalNeedViewModel(ListScreenViewModel screen, Goal g
     [RelayCommand]
     private async Task MoveToGoal()
     {
-        if (screen.Dialogs is not { } dialogs) return;
+        if (screen.Questions is not { } questions) return;
         var others = Names.InOrder(list.Goals.Select(e => e.Title).Where(t => !Names.Same(t, title)), t => t);
-        if (others.Count == 0) await dialogs.Inform("Move to another goal", "This list has no other goal.");
-        else if (await dialogs.Pick("Move to another goal", $"Which goal needs \"{Name}\"?", others) is { } at) Owner.Do(() => Owner.ListEditor.MoveNeedTo(list, title, Name, others[at]));
+        if (others.Count == 0) await questions.Inform("Move to another goal", "This list has no other goal.");
+        else if (await questions.Pick("Move to another goal", $"Which goal needs \"{Name}\"?", others) is { } at) Owner.Do(() => Owner.ListEditor.MoveNeedTo(list, title, Name, others[at]));
     }
 
     public void Update(ListScreenViewModel nowScreen, Goal nowGoal, Requirement value)
@@ -73,11 +73,12 @@ public sealed partial class GoalNeedViewModel(ListScreenViewModel screen, Goal g
     private async Task Edit()
     {
         var now = new RequirementChange(Name, need.Amount, UsedUp, need.GoalSpecific, need.Optional);
-        if (screen.Dialogs is not { } dialogs || await dialogs.EditNeed(now) is not { } to || to == now) return;
+        if (screen.Questions is not { } questions || screen.GoalDialogs is not { } goalDialogs) return;
+        if (await goalDialogs.EditNeed(now) is not { } to || to == now) return;
         var (inList, goalTitle, everywhere) = (list, title, true);
         if (!now.GoalSpecific && !to.GoalSpecific && !Names.Same(to.Name, now.Name) && Owner.Everywhere.Goals.Select(g => g.Definition).Count(e => e.Needs.Any(n => !n.GoalSpecific && Names.Same(n.Name, now.Name))) is var users and > 1)
         {
-            var where = await dialogs.Choose("Rename need", $"{users} entries need \"{now.Name}\".", $"Rename in all {users}", "Only here");
+            var where = await questions.Choose("Rename need", $"{users} entries need \"{now.Name}\".", $"Rename in all {users}", "Only here");
             if (where < 0) return;
             everywhere = where == 0;
         }
@@ -87,7 +88,7 @@ public sealed partial class GoalNeedViewModel(ListScreenViewModel screen, Goal g
     [RelayCommand]
     private async Task AddLink()
     {
-        if (screen.Dialogs is not null && await screen.Dialogs.EditLink(Name) is { } link) Owner.Do(() => Owner.ListEditor.AddLink(list, title, Name, link));
+        if (screen.GoalDialogs is not null && await screen.GoalDialogs.EditLink(Name) is { } link) Owner.Do(() => Owner.ListEditor.AddLink(list, title, Name, link));
     }
 
     /// <summary>Moves it among the needs it's shown with: the required ones, or the nice to have.</summary>

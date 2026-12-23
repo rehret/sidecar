@@ -35,7 +35,7 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
         saveTimer.Tick += (_, _) => { saveTimer.Stop(); Flush(); };
     }
 
-    public IDialogs? Dialogs { get; set; }
+    public IQuestions? Questions { get; set; }
 
     /// <summary>A note was picked or typed in.</summary>
     public event Action? Used;
@@ -282,8 +282,8 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
     [RelayCommand]
     private async Task NewNote()
     {
-        if (Game?.Config is null || Dialogs is null) return;
-        var title = await Dialogs.AskText("New note", "Note title:");
+        if (Game?.Config is null || Questions is null) return;
+        var title = await Questions.AskText("New note", "Note title:");
         if (title is null) return;
         try
         {
@@ -299,8 +299,8 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
     [RelayCommand]
     private async Task RenameNote()
     {
-        if (SelectedNote is not { } note || Dialogs is null) return;
-        var title = await Dialogs.AskText("Rename note", "New title:", note.Title);
+        if (SelectedNote is not { } note || Questions is null) return;
+        var title = await Questions.AskText("Rename note", "New title:", note.Title);
         if (title is null || title == note.Title || Rename(note.Path, title) is not { } path) return;
         renamed = (path, note.Title);
         (Notice, CanUndo) = ($"{note.Title} is called {NoteFiles.Title(path)} now", true);
@@ -348,8 +348,8 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
     [RelayCommand]
     private async Task DeleteNote()
     {
-        if (SelectedNote is not { } note || Dialogs is null) return;
-        if (!await Dialogs.Confirm("Delete note", $"Move \"{note.Title}\" to the Recycle Bin?", "Delete")) return;
+        if (SelectedNote is not { } note || Questions is null) return;
+        if (!await Questions.Confirm("Delete note", $"Move \"{note.Title}\" to the Recycle Bin?", "Delete")) return;
         try
         {
             FlushOrCopy();
@@ -385,12 +385,12 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
 
     private async Task ResolveConflict(NoteSession note)
     {
-        if (Dialogs is null || resolvingConflict) return;
+        if (Questions is null || resolvingConflict) return;
         resolvingConflict = true;
         try
         {
             saveTimer.Stop();
-            var choice = await Dialogs.Choose("Note changed",
+            var choice = await Questions.Choose("Note changed",
                 $"\"{NoteFiles.Title(note.Path)}\" changed outside Sidecar while you had unsaved edits here. " +
                 "Keeping yours moves the other version to the Recycle Bin.",
                 "Keep my version", "Load the version on disk");

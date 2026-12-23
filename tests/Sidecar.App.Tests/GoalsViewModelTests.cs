@@ -55,7 +55,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Write("game.yaml", "name: One\npages:\n  - title: A\n    url: https://x.example/a\n");
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
-        main = new MainViewModel(store, new AppLauncher(new NoApps()), () => new DateTime(2026, 12, 20), new Bin()) { Dialogs = dialogs };
+        main = new MainViewModel(store, new AppLauncher(new NoApps()), () => new DateTime(2026, 12, 20), new Bin()) { Dialogs = dialogs.Set };
     }
 
     public void Dispose()
@@ -556,7 +556,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
         await EditSite("shop.example", "Wiki", "https://shop.example/items/{some_name}");
         Assert.Equal([("Market", "https://else.example/bow"), ("Wiki", "https://else.example/buy")], Row("Long Bow").Found.Select(f => (f.Name, f.Url)));
         Assert.Contains("# main", Read("game.yaml"));
-        var settings = new SettingsViewModel(main.SettingsStore, "one") { Dialogs = dialogs };
+        var settings = new SettingsViewModel(main.SettingsStore, "one") { Questions = dialogs, FilePickers = dialogs, SettingsDialogs = dialogs };
         Assert.Equal(["Market", "Wiki"], settings.Sites.Rows.Select(r => r.Name));
         dialogs.Answers.Enqueue(("", "https://wiki.example/find/{name}", ""));   // no name: it keeps the one it has
         await settings.Sites.EditCommand.ExecuteAsync(settings.Sites.Rows[0]);

@@ -18,6 +18,9 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
 {
     private const int FewEntries = 3, MostListed = 3, ManyEntries = 8, MostGoals = 4, MostLately = 6, LongAwayDays = 14;
 
+    /// <summary>Asks for changes to a journal entry. Set by the main view model.</summary>
+    public IJournalDialogs? JournalDialogs { get; set; }
+
     private readonly MainViewModel main;
     private readonly PlaySessions plays;
     private readonly Func<DateTime> clock;
@@ -317,7 +320,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     public async Task Edit(JournalEntry entry)
     {
         var (typed, problem) = ((entry.Happened, entry.Next), (string?)null);
-        while (main.Dialogs is not null && await main.Dialogs.EditJournal(typed.Happened, typed.Next, problem) is { } text)
+        while (JournalDialogs is not null && await JournalDialogs.EditJournal(typed.Happened, typed.Next, problem) is { } text)
         {
             var changed = entry with { Happened = JournalEntry.Clean(text.Happened), Next = JournalEntry.Clean(text.Next) };
             if (changed == entry || Do(j => j.Update(entry, changed), "Changed the entry", j => j.Update(changed, entry))) break;

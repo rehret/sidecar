@@ -134,7 +134,7 @@ public sealed partial class GoalRowViewModel(ListScreenViewModel screen, Goal go
     private async Task Edit()
     {
         var now = new GoalAnswer(Title, entry.Lookup ?? "");
-        if (screen.Dialogs is null || await screen.Dialogs.EditGoal(now) is not { } to || to == now) return;
+        if (screen.GoalDialogs is null || await screen.GoalDialogs.EditGoal(now) is not { } to || to == now) return;
         if (to.Title == Title) Owner.Do(() => Owner.ListEditor.SetLookup(list, Title, to.Lookup));
         else if (Owner.RenameGoal(list, Title, to.Title, to.Lookup == now.Lookup ? null : to.Lookup) && screen.Goals.FirstOrDefault(e => Names.Same(e.Title, to.Title)) is { } renamed) renamed.IsOpen = IsOpen;
     }
@@ -142,7 +142,7 @@ public sealed partial class GoalRowViewModel(ListScreenViewModel screen, Goal go
     [RelayCommand]
     private async Task AddLink()
     {
-        if (screen.Dialogs is null || await screen.Dialogs.EditLink(Title) is not { } link) return;
+        if (screen.GoalDialogs is null || await screen.GoalDialogs.EditLink(Title) is not { } link) return;
         if (Owner.Do(() => Owner.ListEditor.AddLink(list, Title, null, link))) IsOpen = true;
     }
 
@@ -157,7 +157,7 @@ public sealed partial class GoalRowViewModel(ListScreenViewModel screen, Goal go
     [RelayCommand]
     private async Task EditNotes()
     {
-        if (screen.Dialogs is null || await screen.Dialogs.EditText("Notes", $"Notes for \"{Title}\":", Notes) is not { } text) return;
+        if (screen.Questions is null || await screen.Questions.EditText("Notes", $"Notes for \"{Title}\":", Notes) is not { } text) return;
         if (Owner.Do(() => Owner.ListEditor.SetNotes(list, Title, text))) IsOpen = true;
     }
 
@@ -170,7 +170,7 @@ public sealed partial class GoalRowViewModel(ListScreenViewModel screen, Goal go
     [RelayCommand]
     private async Task Delete()
     {
-        if (screen.Dialogs is null || !await screen.Dialogs.Confirm("Delete entry", $"Delete \"{Title}\" with its links, needs and notes? What you have stays.", "Delete")) return;
+        if (screen.Questions is null || !await screen.Questions.Confirm("Delete entry", $"Delete \"{Title}\" with its links, needs and notes? What you have stays.", "Delete")) return;
         Owner.Do(() => Owner.ListEditor.RemoveGoal(list, Title));
     }
 }

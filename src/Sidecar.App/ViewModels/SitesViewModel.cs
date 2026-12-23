@@ -13,7 +13,7 @@ namespace Sidecar.App.ViewModels;
 /// <param name="change">Sets the sites: the ones that were read, what they should be, and for each its place among those, or null for a new one. False when it didn't work.</param>
 /// <param name="sample">A name from the game's lists, to show where a site leads.</param>
 /// <param name="offered">An address that the game's links have in common, to start with.</param>
-public sealed partial class SitesViewModel(Func<IReadOnlyList<LookupConfig>> read, Func<IReadOnlyList<LookupConfig>, IReadOnlyList<LookupConfig>, IReadOnlyList<int?>, bool> change, Func<string> sample, Func<string?> offered, Func<IDialogs?> dialogs) : ObservableObject
+public sealed partial class SitesViewModel(Func<IReadOnlyList<LookupConfig>> read, Func<IReadOnlyList<LookupConfig>, IReadOnlyList<LookupConfig>, IReadOnlyList<int?>, bool> change, Func<string> sample, Func<string?> offered, Func<IQuestions?> questions, Func<ISettingsDialogs?> settingsDialogs) : ObservableObject
 {
     public ObservableCollection<SiteRowViewModel> Rows { get; } = [];
     public bool IsEmpty => Rows.Count == 0;
@@ -43,7 +43,7 @@ public sealed partial class SitesViewModel(Func<IReadOnlyList<LookupConfig>> rea
     [RelayCommand]
     private async Task Add()
     {
-        if (dialogs() is not { } ask) return;
+        if (settingsDialogs() is not { } ask) return;
         var form = new SiteFormViewModel(null, Except(null), sample()) { Address = Rows.Count == 0 ? offered() ?? "" : "" };
         if (await ask.EditSite(form) is { } site && Apply([.. Now, (site, null)])) Selected = Rows.LastOrDefault();
     }
@@ -51,7 +51,7 @@ public sealed partial class SitesViewModel(Func<IReadOnlyList<LookupConfig>> rea
     [RelayCommand]
     private async Task Edit(SiteRowViewModel? row)
     {
-        if ((row ?? Selected) is not { } current || dialogs() is not { } ask) return;
+        if ((row ?? Selected) is not { } current || settingsDialogs() is not { } ask) return;
         Selected = current;
         if (await ask.EditSite(new SiteFormViewModel(current.Site, Except(current), sample())) is not { } site) return;
         Apply(Now.Select(s => ReferenceEquals(s.Site, current.Site) ? (site, s.Was) : s).ToList());
@@ -60,7 +60,7 @@ public sealed partial class SitesViewModel(Func<IReadOnlyList<LookupConfig>> rea
     [RelayCommand]
     private async Task Remove(SiteRowViewModel? row)
     {
-        if ((row ?? Selected) is not { } current || dialogs() is not { } ask) return;
+        if ((row ?? Selected) is not { } current || questions() is not { } ask) return;
         Selected = current;
         if (await ask.Confirm("Remove site", $"Remove {current.Name}? Goals and needs lose their links to it. Pages you picked by hand for it come back if you add it again.", "Remove"))
             Apply(Now.Where(s => !ReferenceEquals(s.Site, current.Site)).ToList());

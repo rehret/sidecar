@@ -25,7 +25,7 @@ public sealed partial class LinkRowViewModel(ListScreenViewModel screen, string 
     [RelayCommand]
     private async Task Edit()
     {
-        if (screen.Dialogs is null || await screen.Dialogs.EditLink(need ?? title, link) is not { } changed || changed == link) return;
+        if (screen.GoalDialogs is null || await screen.GoalDialogs.EditLink(need ?? title, link) is not { } changed || changed == link) return;
         screen.Owner.Do(() => screen.Owner.ListEditor.UpdateLink(screen.List.Definition, title, need, link, changed));
     }
 

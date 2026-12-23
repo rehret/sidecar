@@ -66,7 +66,7 @@ public partial class MainWindow : Window
         if (layout.Maximized) WindowState = WindowState.Maximized;   // on the monitor it was placed on
         ApplyLayout();
 
-        Opened += (_, _) => ViewModel.Dialogs = new AvaloniaDialogs(this);
+        Opened += (_, _) => ViewModel.Dialogs = DialogSet.ForWindow(this);
         SizeChanged += (_, _) => { ApplyLayout(); RememberWindow(); };
         PositionChanged += (_, _) => RememberWindow();
         PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) RememberWindow(); };

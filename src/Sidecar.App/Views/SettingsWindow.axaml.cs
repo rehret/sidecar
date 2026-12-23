@@ -18,7 +18,14 @@ public partial class SettingsWindow : Window
         // On the way down: the list itself takes Enter and the arrows before they'd bubble back up.
         PageList.AddHandler(KeyDownEvent, OnPageKey, RoutingStrategies.Tunnel);
         AppList.AddHandler(KeyDownEvent, OnAppKey, RoutingStrategies.Tunnel);
-        Opened += (_, _) => { if (DataContext is SettingsViewModel vm) vm.Dialogs = new AvaloniaDialogs(this); };
+        Opened += (_, _) =>
+        {
+            if (DataContext is not SettingsViewModel vm) return;
+            var dialogs = DialogSet.ForWindow(this);
+            vm.Questions = dialogs.Questions;
+            vm.FilePickers = dialogs.FilePickers;
+            vm.SettingsDialogs = dialogs.SettingsDialogs;
+        };
     }
 
     private SettingsViewModel? ViewModel => DataContext as SettingsViewModel;

@@ -26,7 +26,9 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     private Action? undo;
     private string? shownFor;   // the playthrough the rows, the strip and the form belong to
 
-    public IDialogs? Dialogs { get; set; }
+    public IQuestions? Questions { get; set; }
+    public IGoalDialogs? GoalDialogs { get; set; }
+    public ISettingsDialogs? SettingsDialogs { get; set; }
 
     /// <summary>Everything was read again.</summary>
     public event Action? Reloaded;
@@ -267,7 +269,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     // ---- the sites names are looked up at ----
 
     private SitesViewModel? sitesScreen;
-    public SitesViewModel Sites => sitesScreen ??= new SitesViewModel(() => sites, SetSites, () => SampleName(ListDefinitions), () => OfferedLookup, () => Dialogs);
+    public SitesViewModel Sites => sitesScreen ??= new SitesViewModel(() => sites, SetSites, () => SampleName(ListDefinitions), () => OfferedLookup, () => Questions, () => SettingsDialogs);
 
     private bool SetSites(IReadOnlyList<LookupConfig> now, IReadOnlyList<LookupConfig> wanted, IReadOnlyList<int?> was) =>
         Change(() => LookupSites.Change(new GameEditor(ConfigFolderOf(game!), recycleBin), game!, now, wanted, was)) is not { } failed || Told(failed);
@@ -308,7 +310,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         if (found[0].Url is null && found[1].Url is { } told && await IsRight(told)) return told;
         if (!found.Any(f => f.IsUnclear))
         {
-            if (Dialogs is null || await Dialogs.AskText("What is this page about?", $"Type the name the way the game writes it. Sidecar looks for it in this page's address, to learn how the site writes names:\n{address}", string.IsNullOrWhiteSpace(page.Text) ? page.Heading ?? "" : page.Text) is not { } name) return null;
+            if (Questions is null || await Questions.AskText("What is this page about?", $"Type the name the way the game writes it. Sidecar looks for it in this page's address, to learn how the site writes names:\n{address}", string.IsNullOrWhiteSpace(page.Text) ? page.Heading ?? "" : page.Text) is not { } name) return null;
             found = [LookUps.FormOf(address, name)];
             if (found[0].Url is { } typed) return await IsRight(typed) ? typed : null;
         }
@@ -321,7 +323,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     private async Task<bool> IsRight(string form)
     {
         var name = SampleName(ListDefinitions);
-        return Dialogs is not null && await Dialogs.Confirm("Is this how the site's addresses look?",
+        return Questions is not null && await Questions.Confirm("Is this how the site's addresses look?",
             $"For \"{name}\", Sidecar would open:\n{LookupConfig.For(form, name)}"
             + (LookUps.HasNumber(form) ? "\n\nThe number in it may belong only to the page you're on. If so, this doesn't work for this site." : ""), "Use it");
     }
@@ -534,15 +536,15 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     /// <summary>Connects a goal to a card that's there, as starting from the card does.</summary>
     public async Task Connect(Goal goal)
     {
-        if (Dialogs is null) return;
+        if (Questions is null) return;
         var entry = goal.Definition;
         var free = Cards.Where(c => c.Id is null || Playthrough.FindCard(c.Id)?.Goal is null).ToList();
-        if (free.Count == 0) { await Dialogs.Inform("Connect to a card", "Every card in Reference has a goal already."); return; }
+        if (free.Count == 0) { await Questions.Inform("Connect to a card", "Every card in Reference has a goal already."); return; }
         var choices = free.Select(c => (Text: free.Count(o => Names.Same(o.Name, c.Name)) > 1 ? $"{c.Name} ({c.File ?? c.Url})" : c.Name, Card: c)).ToList();
         // What looks like the same thing comes first.
         bool Alike(ReferenceItem card) => Names.Same(card.Name, entry.Title) || card.Url is not null && entry.Links.Any(l => l.Url == card.Url);
         choices = Names.InOrder(choices, c => c.Text).OrderByDescending(c => Alike(c.Card)).ToList();
-        if (await Dialogs.Pick("Connect to a card", $"Which card in Reference is \"{entry.Title}\" for?", choices.Select(c => c.Text).ToList()) is not { } at) return;
+        if (await Questions.Pick("Connect to a card", $"Which card in Reference is \"{entry.Title}\" for?", choices.Select(c => c.Text).ToList()) is not { } at) return;
         DoWithCards(c => c.Connect(choices[at].Card, goal.List.Definition, entry.Title), () => $"{entry.Title} is connected to its card now");
     }
 
@@ -569,7 +571,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     /// <param name="fitsGoal">The same for a goal in the list.</param>
     private async Task Include(GoalOrCard bigger, GoalList? list, Func<ReferenceCard, bool> fitsCard, Func<Goal, bool> fitsGoal)
     {
-        if (Dialogs is null) return;
+        if (Questions is null) return;
         var choices = new List<(string Text, GoalOrCard Choice)>();
         if (bigger.Card is not null)
             foreach (var other in Cards.Where(c => c != bigger.Card))
@@ -582,14 +584,14 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
                 if ((bigger.Card is null || other.Card is null) && fitsGoal(other)) choices.Add((other.Definition.Title, new GoalOrCard(null, list.Definition, other.Definition.Title)));
         if (choices.Count == 0)
         {
-            await Dialogs.Inform("Include another", bigger.Card is null ? "A goal can include others in the same list, and there are none left. With a card in Reference each, they can be in different lists." : "There's nothing else in Reference to include.");
+            await Questions.Inform("Include another", bigger.Card is null ? "A goal can include others in the same list, and there are none left. With a card in Reference each, they can be in different lists." : "There's nothing else in Reference to include.");
             return;
         }
         // Two of one name say what else they are.
         static string Telling(GoalOrCard c) => c.Card is { } of ? of.File ?? of.Url ?? "" : c.List!.Name;
         choices = choices.Select(c => choices.Count(o => Names.Same(o.Text, c.Text)) > 1 ? (Text: $"{c.Text} ({Telling(c.Choice)})", c.Choice) : c).ToList();
         choices = Names.InOrder(choices, c => c.Text);
-        if (await Dialogs.Pick("Include another", $"What's part of \"{bigger.Name}\"? It keeps its own links, needs and tick.", choices.Select(c => c.Text).ToList()) is not { } at) return;
+        if (await Questions.Pick("Include another", $"What's part of \"{bigger.Name}\"? It keeps its own links, needs and tick.", choices.Select(c => c.Text).ToList()) is not { } at) return;
         DoWithCards(c => c.Include(bigger, choices[at].Choice), () => $"{bigger.Name} includes {choices[at].Choice.Name} now");
     }
 
@@ -738,15 +740,15 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     /// <param name="its">The card, when it's known; another could have the same name and address.</param>
     public async Task EditAddress(ListLink link, ReferenceItem? its = null)
     {
-        if (Dialogs is null || game is not { } of) return;
+        if (Questions is null || game is not { } of) return;
         if ((its ?? CardAt(link)) is { } card)
         {
-            if (await Dialogs.AskText("Change the address", $"The web page of \"{card.Name}\" in Reference:", card.Url!) is not { } to || to == card.Url || game?.FolderPath != of.FolderPath) return;
+            if (await Questions.AskText("Change the address", $"The web page of \"{card.Name}\" in Reference:", card.Url!) is not { } to || to == card.Url || game?.FolderPath != of.FolderPath) return;
             DoWithCards(c => c.Update(card, card.Title, card.Groups.Count == 1 ? card.Groups[0] : null, card.Source, to), () => $"{card.Name} has another address now");
         }
         else if (Look.Open(link) is { For: { } name } opened)
         {
-            if (await Dialogs.EditText("Change the address", $"The page for \"{name}\"{(opened.Site is null ? "" : $" at {opened.Site}")}. Leave it empty to go back to what's found by name.", opened.Link.Url, lines: 1) is not { } typed || game?.FolderPath != of.FolderPath) return;
+            if (await Questions.EditText("Change the address", $"The page for \"{name}\"{(opened.Site is null ? "" : $" at {opened.Site}")}. Leave it empty to go back to what's found by name.", opened.Link.Url, lines: 1) is not { } typed || game?.FolderPath != of.FolderPath) return;
             if (typed.Trim() == opened.Link.Url) return;
             if (typed.Trim().Length > 0) KeepPage(name, opened.Site, typed.Trim());
             else if (Look.Kept(name, opened.Site) is { } kept && Change(() => new TermFile(of.FolderPath).Forget(kept)) is { } failed) Told(failed);
@@ -756,10 +758,10 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     /// <summary>Puts a goal in another list, with where it stands.</summary>
     public async Task MoveToList(GoalListDefinition list, string title)
     {
-        if (Dialogs is null || game is not { } of) return;
+        if (Questions is null || game is not { } of) return;
         var others = Names.InOrder(ListDefinitions.Where(l => l.Readable && l.Path != list.Path), l => l.Name);
-        if (others.Count == 0) { await Dialogs.Inform("Move to another list", "There is no other list yet."); return; }
-        if (await Dialogs.Pick("Move to another list", $"Which list gets \"{title}\"?", others.Select(l => l.Name).ToList()) is not { } at || game?.FolderPath != of.FolderPath) return;
+        if (others.Count == 0) { await Questions.Inform("Move to another list", "There is no other list yet."); return; }
+        if (await Questions.Pick("Move to another list", $"Which list gets \"{title}\"?", others.Select(l => l.Name).ToList()) is not { } at || game?.FolderPath != of.FolderPath) return;
         IReadOnlyList<FileChange> done = [];
         if (Do(() => done = GameFiles.Change(of.FolderPath, () => ListEditor.MoveGoalTo(list, title, others[at])))) SayWithUndo($"{title} is in {others[at].Name} now", done);
     }
@@ -767,13 +769,13 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     /// <summary>Puts a link in another goal, and with <paramref name="moves"/> takes it from where it is.</summary>
     public async Task SendLink(GoalListDefinition list, string title, string? need, ListLink link, bool moves)
     {
-        if (Dialogs is null || game is null) return;
+        if (Questions is null || game is null) return;
         var goals = ListDefinitions.Where(l => l.Readable).SelectMany(l => l.Goals.Select(e => (List: l, e.Title))).Where(g => need is not null || g.List.Path != list.Path || !Names.Same(g.Title, title)).ToList();
         var several = goals.Select(g => g.List.Path).Distinct().Count() > 1;
         var choices = Names.InOrder(goals.Select(g => (Text: several ? $"{g.Title} ({g.List.Name})" : g.Title, Goal: g)), c => c.Text);
         var what = moves ? "Move to another goal" : "Copy to another goal";
-        if (choices.Count == 0) await Dialogs.Inform(what, "There is no other goal yet.");
-        else if (await Dialogs.Pick(what, $"Which goal gets the link \"{link.Label}\"?", choices.Select(c => c.Text).ToList()) is { } at)
+        if (choices.Count == 0) await Questions.Inform(what, "There is no other goal yet.");
+        else if (await Questions.Pick(what, $"Which goal gets the link \"{link.Label}\"?", choices.Select(c => c.Text).ToList()) is { } at)
         {
             var to = choices[at].Goal;
             IReadOnlyList<FileChange> done = [];
@@ -786,9 +788,9 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     [RelayCommand]
     private async Task EditLookup()
     {
-        if (Dialogs is null || game is null) return;
+        if (SettingsDialogs is null || game is null) return;
         Sites.Refresh();
-        await Dialogs.ShowSites(Sites);
+        await SettingsDialogs.ShowSites(Sites);
     }
 
     [RelayCommand] private Task NewList() => NewListWith(null);
@@ -796,11 +798,11 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     /// <summary>Creates a list and opens it, or puts a page in it as its first entry and leaves the page in view.</summary>
     public async Task NewListWith(ListLink? link)
     {
-        if (game is null || Dialogs is null || await Dialogs.AskText("New list", "What is it a list of?") is not { } name) return;
+        if (game is null || Questions is null || await Questions.AskText("New list", "What is it a list of?") is not { } name) return;
         var shared = true;
         if (HasSeveral)
         {
-            var choice = await Dialogs.Choose("New list", $"Which playthroughs use \"{name}\"?", "All of them", $"Only {ChosenFolder?.Name}");
+            var choice = await Questions.Choose("New list", $"Which playthroughs use \"{name}\"?", "All of them", $"Only {ChosenFolder?.Name}");
             if (choice < 0) return;
             shared = choice == 0;
         }

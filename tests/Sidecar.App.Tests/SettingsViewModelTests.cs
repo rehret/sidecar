@@ -15,7 +15,7 @@ public class SettingsViewModelTests : IDisposable
         var store = new SettingsStore(Path.Combine(root, "settings.yaml"));
         store.SaveConfigFolder(Path.Combine(root, "config"));
         var dialogs = new FakeDialogs();
-        return (new SettingsViewModel(store, null) { Dialogs = dialogs }, dialogs);
+        return (new SettingsViewModel(store, null) { Questions = dialogs, FilePickers = dialogs, SettingsDialogs = dialogs }, dialogs);
     }
 
     [Fact]
@@ -89,7 +89,8 @@ public class SettingsNavigationTests : IDisposable
         var store = new SettingsStore(Path.Combine(root, "settings.yaml"));
         store.SaveConfigFolder(root);
         foreach (var game in games) new GameEditor(root).CreateGame(game);
-        return new SettingsViewModel(store, null) { Dialogs = new FakeDialogs() };
+        var dialogs = new FakeDialogs();
+        return new SettingsViewModel(store, null) { Questions = dialogs, FilePickers = dialogs, SettingsDialogs = dialogs };
     }
 
     [Fact]
@@ -143,7 +144,7 @@ public class SettingsNavigationTests : IDisposable
         var vm = Open("A");
         var file = Path.Combine(root, "games", "a", "game.yaml");
         File.WriteAllText(file, "name: [A\npages: }");
-        ((FakeDialogs)vm.Dialogs!).Answers.Enqueue(new PageConfig { Title = "P", Url = "https://p" });
+        ((FakeDialogs)vm.SettingsDialogs!).Answers.Enqueue(new PageConfig { Title = "P", Url = "https://p" });
         await vm.AddPageCommand.ExecuteAsync(null);
         Assert.Contains("game.yaml has a mistake", vm.Error);
         Assert.Equal("name: [A\npages: }", File.ReadAllText(file));
@@ -154,7 +155,7 @@ public class SettingsNavigationTests : IDisposable
     {
         var vm = Open("A");
         Directory.Delete(Path.Combine(root, "games", "a"), true);
-        ((FakeDialogs)vm.Dialogs!).Answers.Enqueue(new PageConfig { Title = "P", Url = "https://p" });
+        ((FakeDialogs)vm.SettingsDialogs!).Answers.Enqueue(new PageConfig { Title = "P", Url = "https://p" });
         await vm.AddPageCommand.ExecuteAsync(null);
         Assert.Contains("no longer exists", vm.Error);
         Assert.False(Directory.Exists(Path.Combine(root, "games", "a")));
@@ -167,7 +168,9 @@ public class SettingsNavigationTests : IDisposable
         foreach (var t in new[] { "1", "2", "3" }) new GameEditor(root).AddPage("a", new PageConfig { Title = t, Url = "https://x/" + t });
         vm = new SettingsViewModel(new SettingsStore(Path.Combine(root, "settings.yaml")), "a");
         var dialogs = new FakeDialogs();
-        vm.Dialogs = dialogs;
+        vm.Questions = dialogs;
+        vm.FilePickers = dialogs;
+        vm.SettingsDialogs = dialogs;
         dialogs.Answers.Enqueue(true);
         vm.SelectedPage = vm.Pages[0];
         vm.MovePageUpCommand.Execute(vm.Pages[2]);

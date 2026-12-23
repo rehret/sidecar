@@ -68,7 +68,7 @@ public sealed class ReferenceViewModelTests : IDisposable
 
     private async Task<ReferenceViewModel> Open()
     {
-        var reference = new ReferenceViewModel(reports.Add, opened.Add, () => here, bin, () => new DateTime(2026, 12, 18)) { Dialogs = dialogs };
+        var reference = new ReferenceViewModel(reports.Add, opened.Add, () => here, bin, () => new DateTime(2026, 12, 18)) { Questions = dialogs, FilePickers = dialogs, ReferenceDialogs = dialogs, GoalDialogs = dialogs };
         reference.Show(GameLibrary.LoadGame(Game("one")));
         await reference.Reading;
         return reference;
@@ -333,7 +333,7 @@ public sealed class ReferenceViewModelTests : IDisposable
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
         var host = new Host();
-        var main = new MainViewModel(store, new AppLauncher(host), recycleBin: new Bin()) { Dialogs = dialogs };
+        var main = new MainViewModel(store, new AppLauncher(host), recycleBin: new Bin()) { Dialogs = dialogs.Set };
         main.Reload(launchAutostart: false, selectFolder: "two");
 
         var search = main.NewSearch();
@@ -369,7 +369,7 @@ public sealed class ReferenceViewModelTests : IDisposable
         Write();
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
-        var main = new MainViewModel(store, new AppLauncher(new Host()), recycleBin: new Bin()) { Dialogs = dialogs };
+        var main = new MainViewModel(store, new AppLauncher(new Host()), recycleBin: new Bin()) { Dialogs = dialogs.Set };
         main.Reload(launchAutostart: false, selectFolder: "one");
         (bool Home, bool Page, bool Reference) Shown() => (main.ShowsHome, main.ShowsPage, main.Reference.IsOpen);
 
