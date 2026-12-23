@@ -6,7 +6,6 @@ using Sidecar.App.ViewModels.Lists;
 using Sidecar.App.ViewModels.Reference;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
-using Sidecar.Core.Lists;
 using Sidecar.Core.Notes;
 using Sidecar.Core.Reference;
 using Sidecar.Core.Search;

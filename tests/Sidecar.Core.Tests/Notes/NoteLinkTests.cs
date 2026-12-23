@@ -1,7 +1,6 @@
 using Sidecar.Core.Lists;
 using Sidecar.Core.Lists.Tracking;
 using Sidecar.Core.Notes;
-using Sidecar.Core.Reference;
 
 namespace Sidecar.Core.Tests.Notes;
 

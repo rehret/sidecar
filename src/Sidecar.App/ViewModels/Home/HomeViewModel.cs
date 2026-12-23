@@ -9,7 +9,6 @@ using Sidecar.Core.Config;
 using Sidecar.Core.Journals;
 using Sidecar.Core.Lists.Goals;
 using Sidecar.Core.Lists.Tracking;
-using Sidecar.Core.Notes;
 using Sidecar.Core.Yaml;
 
 namespace Sidecar.App.ViewModels.Home;

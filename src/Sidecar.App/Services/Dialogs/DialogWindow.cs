@@ -5,12 +5,6 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
-using Sidecar.App.ViewModels;
-using Sidecar.App.Views;
-using Sidecar.Core.Config;
-using Sidecar.Core.Lists;
-using Sidecar.Core.Reference;
-using Sidecar.Core.Search;
 
 namespace Sidecar.App.Services.Dialogs;
 

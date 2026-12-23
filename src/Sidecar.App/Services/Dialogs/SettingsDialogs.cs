@@ -8,9 +8,6 @@ using Avalonia.VisualTree;
 using Sidecar.App.ViewModels.Settings;
 using Sidecar.App.Views.Settings;
 using Sidecar.Core.Config;
-using Sidecar.Core.Lists;
-using Sidecar.Core.Reference;
-using Sidecar.Core.Search;
 
 namespace Sidecar.App.Services.Dialogs;
 

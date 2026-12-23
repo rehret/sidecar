@@ -1,5 +1,4 @@
 using Sidecar.Core.Config;
-using Sidecar.Core.IO;
 using Sidecar.Core.Lists.Tracking;
 using Sidecar.Core.Notes;
 

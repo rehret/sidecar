@@ -1,6 +1,5 @@
 using Avalonia.Headless.XUnit;
 using Sidecar.App.Services.Dialogs;
-using Sidecar.Core.Lists;
 
 namespace Sidecar.App.UiTests;
 

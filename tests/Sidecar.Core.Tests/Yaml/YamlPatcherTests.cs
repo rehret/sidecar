@@ -1,5 +1,4 @@
 using System.Text;
-using Sidecar.Core.IO;
 using Sidecar.Core.Yaml;
 
 namespace Sidecar.Core.Tests.Yaml;
