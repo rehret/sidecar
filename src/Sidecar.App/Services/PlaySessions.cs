@@ -25,7 +25,10 @@ public sealed class PlaySessions(Func<DateTime> clock)
         var before = FindRecord(key);
         if (before == record) return;
         records[key] = record;
-        Changed?.Invoke(before.Current?.Start != record.Current?.Start || before.Current?.Written != record.Current?.Written || before.Previous != record.Previous);
+        var sessionStartChanged = before.Current?.Start != record.Current?.Start;
+        var sessionWritten = before.Current?.Written != record.Current?.Written;
+        var previousChanged = before.Previous != record.Previous;
+        Changed?.Invoke(sessionStartChanged || sessionWritten || previousChanged);
     }
 
     /// <summary>Notes that the playthrough was used now. True when that started a session.</summary>
@@ -37,12 +40,37 @@ public sealed class PlaySessions(Func<DateTime> clock)
     }
 
     /// <summary>Drops what's gone, so a new playthrough in the same folder doesn't take over its record.</summary>
-    public void KeepExisting(Func<string, string, bool> exists) =>
-        records = records.Where(r => r.Key.IndexOf('/') is var at and > 0 && exists(r.Key[..at], r.Key[(at + 1)..])).ToDictionary(StringComparer.OrdinalIgnoreCase);
+    /// <param name="exists">Given a game's folder and a playthrough's, whether that playthrough is still there.</param>
+    public void KeepExisting(Func<string, string, bool> exists)
+    {
+        var kept = new Dictionary<string, PlayRecord>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, record) in records)
+        {
+            var slash = key.IndexOf('/');
+            if (slash <= 0) continue;
+            if (exists(key[..slash], key[(slash + 1)..])) kept[key] = record;
+        }
+        records = kept;
+    }
 
     /// <summary>Follows games whose folders were renamed. One that was moved wins over what a deleted game left under that name.</summary>
-    public void FollowRenamedGames(Func<string, string?> folderNow) =>
-        records = records.Select(r => (Game: r.Key[..Math.Max(0, r.Key.IndexOf('/'))], Tail: r.Key[Math.Max(0, r.Key.IndexOf('/'))..], r.Value))
-            .GroupBy(r => (folderNow(r.Game) ?? r.Game) + r.Tail, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.OrderBy(r => !string.Equals(folderNow(r.Game) ?? r.Game, r.Game, StringComparison.OrdinalIgnoreCase)).Last().Value, StringComparer.OrdinalIgnoreCase);
+    /// <param name="folderNow">Given a game's folder, what it's called now, or null when it's gone.</param>
+    public void FollowRenamedGames(Func<string, string?> folderNow)
+    {
+        var followed = new Dictionary<string, PlayRecord>(StringComparer.OrdinalIgnoreCase);
+        var takenByMoved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, record) in records)
+        {
+            var slash = Math.Max(0, key.IndexOf('/'));
+            var game = key[..slash];
+            var folder = folderNow(game) ?? game;
+            var wasMoved = !string.Equals(folder, game, StringComparison.OrdinalIgnoreCase);
+            var newKey = folder + key[slash..];
+            // Otherwise the later record of two under one name wins, as they were before.
+            if (!wasMoved && takenByMoved.Contains(newKey)) continue;
+            followed[newKey] = record;
+            if (wasMoved) takenByMoved.Add(newKey);
+        }
+        records = followed;
+    }
 }

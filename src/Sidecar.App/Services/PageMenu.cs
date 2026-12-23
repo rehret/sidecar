@@ -50,42 +50,59 @@ public static class PageMenu
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int Create(nint self, [MarshalAs(UnmanagedType.LPWStr)] string label, nint icon, int kind, out nint item);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int Insert(nint self, uint at, nint item);
 
-    private static T Method<T>(nint self, int slot) => Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(self), slot * nint.Size));
-
-    private static nint Read(nint self, int slot)
+    /// <summary>The method at a place in a COM object's table of methods.</summary>
+    private static T FindMethod<T>(nint self, int slot)
     {
-        Marshal.ThrowExceptionForHR(Method<Get>(self, slot)(self, out var value));
+        var methods = Marshal.ReadIntPtr(self);
+        return Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(methods, slot * nint.Size));
+    }
+
+    /// <summary>Calls a getter that gives back another COM object.</summary>
+    private static nint ReadObject(nint self, int slot)
+    {
+        Marshal.ThrowExceptionForHR(FindMethod<Get>(self, slot)(self, out var value));
         return value;
     }
 
     /// <summary>Adds an item to the menu of everything that can be typed in. False when that can't be done, such as on another system.</summary>
     public static bool AddToTextBoxes(NativeWebView view, string text, Action chosen)
     {
-        if (!OperatingSystem.IsWindows() || view.TryGetPlatformHandle() is not IWindowsWebView2PlatformHandle { CoreWebView2: not 0 } handle) return false;
+        if (!OperatingSystem.IsWindows()) return false;
+        if (view.TryGetPlatformHandle() is not IWindowsWebView2PlatformHandle { CoreWebView2: not 0 } handle) return false;
         if (Marshal.QueryInterface(handle.CoreWebView2, CoreWebView2, out var core) < 0) return false;   // an older WebView2
-        try { return Method<OnMenu>(core, MenuRequested)(core, new Requested(menu => Add(handle.CoreWebView2, menu, text, chosen)), out _) >= 0; }
+        try
+        {
+            var onMenu = FindMethod<OnMenu>(core, MenuRequested);
+            return onMenu(core, new Requested(menu => AddItem(handle.CoreWebView2, menu, text, chosen)), out _) >= 0;
+        }
         finally { Marshal.Release(core); }
     }
 
-    private static void Add(nint view, nint menu, string text, Action chosen)
+    /// <summary>Puts the item first in a menu that's opening, when it opens on something that can be typed in.</summary>
+    private static void AddItem(nint view, nint menu, string text, Action chosen)
     {
+        // Every COM object this gets is released at the end.
         var held = new List<nint>();
-        nint Held(nint value) { held.Add(value); return value; }
+        nint Hold(nint value)
+        {
+            held.Add(value);
+            return value;
+        }
         try
         {
-            var target = Held(Read(menu, Target));
-            Marshal.ThrowExceptionForHR(Method<GetFlag>(target, IsEditable)(target, out var editable));
+            var target = Hold(ReadObject(menu, Target));
+            Marshal.ThrowExceptionForHR(FindMethod<GetFlag>(target, IsEditable)(target, out var editable));
             if (editable == 0) return;
             Marshal.ThrowExceptionForHR(Marshal.QueryInterface(view, CoreWebView2, out var core));
-            Held(core);
-            var plain = Held(Read(core, Environment));
+            Hold(core);
+            var plain = Hold(ReadObject(core, Environment));
             Marshal.ThrowExceptionForHR(Marshal.QueryInterface(plain, Environment9, out var environment));
-            Held(environment);
-            Marshal.ThrowExceptionForHR(Method<Create>(environment, CreateItem)(environment, text, 0, 0, out var item));
-            Held(item);
-            Marshal.ThrowExceptionForHR(Method<OnChosen>(item, ItemChosen)(item, new Chosen(chosen), out _));
-            var items = Held(Read(menu, Items));
-            Marshal.ThrowExceptionForHR(Method<Insert>(items, InsertItem)(items, 0, item));
+            Hold(environment);
+            Marshal.ThrowExceptionForHR(FindMethod<Create>(environment, CreateItem)(environment, text, 0, 0, out var item));
+            Hold(item);
+            Marshal.ThrowExceptionForHR(FindMethod<OnChosen>(item, ItemChosen)(item, new Chosen(chosen), out _));
+            var items = Hold(ReadObject(menu, Items));
+            Marshal.ThrowExceptionForHR(FindMethod<Insert>(items, InsertItem)(items, 0, item));
         }
         finally { foreach (var one in held) Marshal.Release(one); }
     }

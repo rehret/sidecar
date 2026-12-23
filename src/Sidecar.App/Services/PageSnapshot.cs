@@ -35,14 +35,18 @@ public static class PageSnapshot
     /// <summary>A PNG, or null when there's none to be had, such as on another system.</summary>
     public static async Task<byte[]?> TakeSnapshot(NativeWebView view)
     {
-        if (!OperatingSystem.IsWindows() || view.TryGetPlatformHandle() is not IWindowsWebView2PlatformHandle { CoreWebView2: not 0 } handle) return null;
+        if (!OperatingSystem.IsWindows()) return null;
+        if (view.TryGetPlatformHandle() is not IWindowsWebView2PlatformHandle { CoreWebView2: not 0 } handle) return null;
         if (Marshal.QueryInterface(handle.CoreWebView2, CoreWebView2, out var core) < 0) return null;
         try
         {
             if (CreateStreamOnHGlobal(0, true, out var stream) < 0) return null;
             var finished = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var capture = Marshal.GetDelegateForFunctionPointer<CapturePreview>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(core), CapturePreviewSlot * nint.Size));
-            if (capture(core, Png, stream, new Done(finished)) < 0 || !await finished.Task.WaitAsync(TimeSpan.FromSeconds(10))) return null;
+            // The method sits at a fixed place in the object's table of methods.
+            var methods = Marshal.ReadIntPtr(core);
+            var capture = Marshal.GetDelegateForFunctionPointer<CapturePreview>(Marshal.ReadIntPtr(methods, CapturePreviewSlot * nint.Size));
+            if (capture(core, Png, stream, new Done(finished)) < 0) return null;
+            if (!await finished.Task.WaitAsync(TimeSpan.FromSeconds(10))) return null;
             stream.Stat(out var about, 1);
             var data = new byte[about.cbSize];
             stream.Seek(0, 0, 0);
