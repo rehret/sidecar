@@ -79,6 +79,14 @@ public sealed class ListsViewModelTests : IDisposable
     private string Shown => string.Join(", ", Lists.Ready.Select(r => $"[{r.Title}]").Concat(Lists.Needs.Select(n => $"{n.Name} {n.CountText}{n.TotalText[1..]}")).Concat(Lists.Plain.Select(p => p.Title)));
 
     [Fact]
+    public void Editing_with_no_playthrough_open_says_so()
+    {
+        Assert.Null(Lists.Key);
+        var refused = Assert.Throws<InvalidOperationException>(() => Lists.ListEditor);
+        Assert.Equal("No playthrough is open.", refused.Message);
+    }
+
+    [Fact]
     public void Ticking_updates_rows_in_place_and_sinks_what_is_had()
     {
         Open();

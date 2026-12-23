@@ -46,7 +46,16 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public string? PlaythroughFolder => ChosenFolder?.Folder;
 
     /// <summary>The playthrough in use, for the record of when it was played.</summary>
-    public string? Key => game is null || ChosenFolder is null ? null : PlaySessions.BuildKey(game.FolderName, ChosenFolder.Folder);
+    public string? Key => OpenNow?.Key;
+
+    /// <summary>The open game and playthrough, when both are chosen.</summary>
+    private OpenPlaythrough? OpenNow => game is null || ChosenFolder is null ? null : new(game, ChosenFolder);
+
+    /// <summary>The open game. Only for use inside a change, where a game is open.</summary>
+    private GameEntry RequireGame() => game ?? throw new InvalidOperationException("No game is open.");
+
+    /// <summary>The open playthrough. Only for use inside a change, where one is open.</summary>
+    private OpenPlaythrough RequireOpen() => OpenNow ?? throw new InvalidOperationException("No playthrough is open.");
 
     /// <summary>The chosen playthrough as it was read last.</summary>
     public Playthrough Playthrough { get; private set; } = Empty;
@@ -158,8 +167,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
             lookups = LookupSites.Usable(sites).Where(s => LookupConfig.IsUsable(s.Url)).ToList();
             Look = new LookUps(lookups, game is null ? [] : new TermFile(game.FolderPath).Load().Terms);
             Everywhere = game is null ? Empty : new Playthrough(ListFiles.AllLists(game.FolderPath), Empty.Progress);
-            Playthrough = game is null || ChosenFolder is null ? Empty
-                : new Playthrough(ListFiles.Lists(game.FolderPath, ChosenFolder.Folder), ListFiles.LoadProgress(game.FolderPath, ChosenFolder.Folder), Cards);
+            Playthrough = OpenNow?.LoadPlaythrough(Cards) ?? Empty;
             Map = game is null ? NoteMap.Empty : MapOf(game);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -279,7 +287,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public SitesViewModel Sites => sitesScreen ??= new SitesViewModel(() => sites, SetSites, () => SampleName(ListDefinitions), () => OfferedLookup, () => Questions, () => SettingsDialogs);
 
     private bool SetSites(IReadOnlyList<LookupConfig> now, IReadOnlyList<LookupConfig> wanted, IReadOnlyList<int?> was) =>
-        Change(() => LookupSites.Change(new GameEditor(ConfigFolderOf(game!), recycleBin), game!, now, wanted, was)) is not { } failed || Told(failed);
+        Change(() => LookupSites.Change(new GameEditor(ConfigFolderOf(RequireGame()), recycleBin), RequireGame(), now, wanted, was)) is not { } failed || Told(failed);
 
     /// <summary>A name in the lists that shows best how a site writes names.</summary>
     public static string SampleName(IEnumerable<GoalListDefinition> lists) =>
@@ -351,7 +359,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public bool KeepPage(string name, string? site, string url) =>
         // A page can stay open while its site is renamed or removed.
         site is not null && lookups.Count > 0 && !lookups.Any(l => Names.Same(l.Name, site)) ? Told($"{site} isn't one of the look-up sites anymore. Open the link again and use the page from there.")
-        : Change(() => new TermFile(game!.FolderPath).Keep(Look.TermFor(name, site, url), Look.Kept(name, site))) is not { } failed || Told(failed);
+        : Change(() => new TermFile(RequireGame().FolderPath).Keep(Look.TermFor(name, site, url), Look.Kept(name, site))) is not { } failed || Told(failed);
 
     private void SyncGoals(ObservableCollection<OpenGoalViewModel> rows, List<Goal> goals) =>
         Rows.Sync(rows, goals, (r, goal) => r.Goal.Id == goal.Id, goal => new OpenGoalViewModel(this, goal), (r, goal) => r.Update(goal));
@@ -361,7 +369,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     /// <summary>The chosen playthrough's lists as their files have them.</summary>
     private IEnumerable<GoalListDefinition> ListDefinitions => Playthrough.Lists.Select(list => list.Definition);
 
-    private string? FocusKey => game is null || ChosenFolder is null ? null : ListFiles.PlaythroughPath(game.FolderPath, ChosenFolder.Folder);
+    private string? FocusKey => OpenNow?.FolderPath;
 
     partial void OnFocusChanged(FocusChoice? value)
     {
@@ -430,7 +438,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     private bool IsCalledLikeItsCard(NoteTarget target) => target.Kind == NoteTargetKind.Goal
         && Find(target.Where)?.FindGoal(target.Name) is { } goal && CardOf(goal.Definition) is { } card && Names.Same(card.Name, target.Name);
 
-    public NoteLinkEditor? NoteLinks => game is null || ChosenFolder is null ? null : new NoteLinkEditor(game.FolderPath, ChosenFolder.Folder, recycleBin);
+    public NoteLinkEditor? NoteLinks => OpenNow?.CreateNoteLinkEditor(recycleBin);
 
     /// <summary>Renames a goal, also in the notes that link to it.</summary>
     public bool RenameGoal(GoalListDefinition list, string title, string newTitle, string? lookup = null)
@@ -460,16 +468,16 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public string? Attempt(Action change) => Change(change);
 
     /// <summary>Changes the open game's lists. Only for use inside a change, where a game is open.</summary>
-    public ListEditor ListEditor => new(game!.FolderPath, ChosenFolder!.Folder, recycleBin, Today);
+    public ListEditor ListEditor => RequireOpen().CreateListEditor(recycleBin, Today);
 
     /// <summary>Changes the chosen playthrough's progress. Only for use inside a change, where a game is open.</summary>
-    public ProgressEditor ProgressEditor => new(game!.FolderPath, ChosenFolder!.Folder, Today);
+    public ProgressEditor ProgressEditor => RequireOpen().CreateProgressEditor(Today);
 
     private DateOnly Today => DateOnly.FromDateTime(clock());
 
     private string? Change(Action change)
     {
-        if (game is null || ChosenFolder is null) return "No game is open.";
+        if (OpenNow is null) return "No game is open.";
         string? failed = null;
         try { change(); }
         catch (GameChangedException) { failed = "That changed outside Sidecar, so nothing was done. It's been read again; try again."; }
@@ -487,7 +495,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     }
 
     /// <summary>Several edits that stand or fall together.</summary>
-    public bool DoWhole(Action change) => Do(() => GameFiles.Change(game!.FolderPath, change));
+    public bool DoWhole(Action change) => Do(() => GameFiles.Change(RequireGame().FolderPath, change));
 
     private bool Told(string failed)
     {
@@ -499,7 +507,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public bool DoWithCards(Func<CardEditor, IReadOnlyList<FileChange>> change, Func<string>? said = null)
     {
         IReadOnlyList<FileChange> done = [];
-        if (Change(() => done = change(new CardEditor(game!.FolderPath, ChosenFolder!.Folder, recycleBin, Today))) is { } failed) return Told(failed);
+        if (Change(() => done = change(RequireOpen().CreateCardEditor(recycleBin, Today))) is { } failed) return Told(failed);
         TellSettings(done);   // first, since reading everything again clears the notice
         if (said is not null) SayWithUndo(said(), done);
         return true;
@@ -507,7 +515,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     private void SayWithUndo(string text, IReadOnlyList<FileChange> done)
     {
-        var folder = game!.FolderPath;
+        var folder = RequireGame().FolderPath;
         Say(text, () => GameFiles.Undo(folder, done));
         undoing = done;
     }
@@ -533,7 +541,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public void PutInLater(GoalListDefinition list, string title)
     {
         IReadOnlyList<FileChange> done = [];
-        if (Do(() => done = GameFiles.Change(game!.FolderPath, () => ProgressEditor.PutInLater(list, title)))) SayWithUndo($"{title} is for later now", done);
+        if (Do(() => done = GameFiles.Change(RequireGame().FolderPath, () => ProgressEditor.PutInLater(list, title)))) SayWithUndo($"{title} is for later now", done);
     }
 
     // ---- one including another ----
@@ -628,7 +636,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         {
             // It's used up on goals that are finished already, so it would leave the panel without a trace.
             IReadOnlyList<FileChange> done = [];
-            if (Do(() => done = GameFiles.Change(game!.FolderPath, () => ProgressEditor.Spend(need, amount))))
+            if (Do(() => done = GameFiles.Change(RequireGame().FolderPath, () => ProgressEditor.Spend(need, amount))))
                 SayWithUndo($"{need.Name}: used on {string.Join(", ", need.ForFinished.Select(f => f.Title))}", done);
             return;
         }
