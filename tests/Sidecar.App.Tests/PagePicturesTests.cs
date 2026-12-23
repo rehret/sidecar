@@ -101,8 +101,8 @@ public sealed class PagePicturesTests : IDisposable
         await pictures.TakePicture("https://a.example/one", Answer("https://a.example/refused.png"), Image(Page), address => { asked.Add(address); return Task.FromResult<byte[]?>(Image(Banner)); });
         Assert.Equal(Banner, Kept("https://a.example/one"));
         Assert.Equal(["https://a.example/refused.png"], asked);
-        Assert.Equal([1, 2, 3], PagePictures.ReadLoadedPicture("\"data:image/webp;base64,AQID\"")!);
-        Assert.Null(PagePictures.ReadLoadedPicture("\"none\""));
+        Assert.Equal([1, 2, 3], PageLayoutScript.ReadLoadedPicture("\"data:image/webp;base64,AQID\"")!);
+        Assert.Null(PageLayoutScript.ReadLoadedPicture("\"none\""));
     }
 
     [Fact]

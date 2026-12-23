@@ -169,7 +169,7 @@ public sealed class PageHost : Panel
         takingPicture = true;
         try
         {
-            if (await view.InvokeScript(PagePictures.Script) is not { } answer || answer.Trim('"').Length == 0) return;   // still loading
+            if (await view.InvokeScript(PageLayoutScript.Script) is not { } answer || answer.Trim('"').Length == 0) return;   // still loading
             visit.Tried = (address, asked);
             var shown = page.Current;
             if (await PageSnapshot.TakeSnapshot(view) is not { } snapshot || page.Current.AbsoluteUri != shown.AbsoluteUri || visit.IsRefused) return;
@@ -182,7 +182,7 @@ public sealed class PageHost : Panel
     private static async Task<byte[]?> Load(NativeWebView view, string picture)
     {
         for (var tries = 0; tries < 20; tries++, await Task.Delay(250))
-            if (await view.InvokeScript(PagePictures.LoadScript(picture)) is { } answer && answer.Trim('"').Length > 0) return PagePictures.ReadLoadedPicture(answer);
+            if (await view.InvokeScript(PageLayoutScript.LoadScript(picture)) is { } answer && answer.Trim('"').Length > 0) return PageLayoutScript.ReadLoadedPicture(answer);
         return null;
     }
 
