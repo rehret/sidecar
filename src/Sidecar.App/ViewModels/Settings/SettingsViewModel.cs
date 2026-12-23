@@ -22,15 +22,16 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly SettingsStore store;
     private readonly Dictionary<string, string> renames = new(StringComparer.OrdinalIgnoreCase);
 
-    public SettingsViewModel(SettingsStore store, string? selectFolder)
+    /// <param name="selectFolder">The game to open on, by its folder; none opens the first.</param>
+    public SettingsViewModel(SettingsStore store, string? selectFolder, IQuestions questions, IFilePickers filePickers, ISettingsDialogs settingsDialogs)
     {
-        this.store = store;
+        (this.store, this.questions, this.filePickers, this.settingsDialogs) = (store, questions, filePickers, settingsDialogs);
         Reload(selectFolder);
     }
 
-    public IQuestions? Questions { get; set; }
-    public IFilePickers? FilePickers { get; set; }
-    public ISettingsDialogs? SettingsDialogs { get; set; }
+    private readonly IQuestions questions;
+    private readonly IFilePickers filePickers;
+    private readonly ISettingsDialogs settingsDialogs;
 
     public ObservableCollection<GameEntry> Games { get; } = [];
     public ObservableCollection<PageConfig> Pages { get; } = [];
@@ -142,7 +143,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private SitesViewModel? sites;
     /// <summary>Where goals and needs get their links by name.</summary>
-    public SitesViewModel Sites => sites ??= new SitesViewModel(() => (SelectedGame as ReadableGame)?.Config.Lookup ?? [], SetSites, () => ListsViewModel.SampleName(ListsOfGame()), () => LookUps.Detect(ListsOfGame()), () => Questions, () => SettingsDialogs);
+    public SitesViewModel Sites => sites ??= new SitesViewModel(() => (SelectedGame as ReadableGame)?.Config.Lookup ?? [], SetSites, () => ListsViewModel.SampleName(ListsOfGame()), () => LookUps.Detect(ListsOfGame()), () => questions, () => settingsDialogs);
 
     private IReadOnlyList<GoalListDefinition> ListsOfGame()
     {
@@ -162,8 +163,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task ChangeConfigFolder()
     {
-        if (FilePickers is null) return;
-        var folder = await FilePickers.PickFolder("Pick the folder that holds (or will hold) Sidecar's games");
+        var folder = await filePickers.PickFolder("Pick the folder that holds (or will hold) Sidecar's games");
         if (folder is null) return;
         Apply(() => store.SaveConfigFolder(folder));
     }
@@ -189,8 +189,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task AddGame()
     {
-        if (Questions is null) return;
-        var name = await Questions.AskText("Add game", "Game name:");
+        var name = await questions.AskText("Add game", "Game name:");
         if (name is null) return;
         string? folder = null;
         Apply(() => folder = Editor.CreateGame(name));
@@ -202,8 +201,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task DeleteGame()
     {
-        if (SelectedGame is not { } game || Questions is null) return;
-        if (!await Questions.Confirm("Delete game", $"Move \"{game.DisplayName}\" and its notes to the Recycle Bin?", "Delete")) return;
+        if (SelectedGame is not { } game) return;
+        if (!await questions.Confirm("Delete game", $"Move \"{game.DisplayName}\" and its notes to the Recycle Bin?", "Delete")) return;
         Apply(() => Editor.DeleteGame(game.FolderName), selectFolder: "");
     }
 
@@ -233,13 +232,13 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task AddPlaythrough()
     {
-        if (SelectedGame is not { } game || Questions is null) return;
-        if (await Questions.AskText("Add playthrough", "What do you call it? A character, a farm, a campaign:") is not { } name) return;
+        if (SelectedGame is not { } game) return;
+        if (await questions.AskText("Add playthrough", "What do you call it? A character, a farm, a campaign:") is not { } name) return;
         var withOwn = Playthroughs.Where(p => ListFiles.Lists(game.FolderPath, p.Folder).Any(l => !l.Shared)).ToList();
         var from = -1;
         if (withOwn.Count > 0)
         {
-            var choice = await Questions.Choose("Add playthrough", "Some playthroughs have lists of their own. Which lists should the new one start with?",
+            var choice = await questions.Choose("Add playthrough", "Some playthroughs have lists of their own. Which lists should the new one start with?",
                 ["The shared lists", .. withOwn.Select(p => $"Also copies of {p.Name}'s")]);
             if (choice < 0) return;
             from = choice - 1;
@@ -251,15 +250,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task RenamePlaythrough(PlaythroughFolder item)
     {
-        if (SelectedGame is not { } game || Questions is null || await Questions.AskText("Rename playthrough", "New name:", item.Name) is not { } name || name == item.Name) return;
+        if (SelectedGame is not { } game || await questions.AskText("Rename playthrough", "New name:", item.Name) is not { } name || name == item.Name) return;
         Apply(() => new PlaythroughEditor(game.FolderPath).Rename(item.Folder, name));
     }
 
     [RelayCommand]
     private async Task RemovePlaythrough(PlaythroughFolder item)
     {
-        if (SelectedGame is not { } game || Questions is null) return;
-        if (!await Questions.Confirm("Delete playthrough", $"Move \"{item.Name}\", its progress, its journal and its own lists to the Recycle Bin? Shared lists stay.", "Delete")) return;
+        if (SelectedGame is not { } game) return;
+        if (!await questions.Confirm("Delete playthrough", $"Move \"{item.Name}\", its progress, its journal and its own lists to the Recycle Bin? Shared lists stay.", "Delete")) return;
         Apply(() => new PlaythroughEditor(game.FolderPath).Delete(item.Folder));
     }
 
@@ -268,8 +267,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task AddPage(PageConfig? start)
     {
-        if (SelectedGame is not { } game || SettingsDialogs is null) return;
-        var page = await SettingsDialogs.EditPage(start, adding: true);
+        if (SelectedGame is not { } game) return;
+        var page = await settingsDialogs.EditPage(start, adding: true);
         if (page is null) return;
         Apply(() => Editor.AddPage(game.FolderName, page), selectPage: Pages.Count);
     }
@@ -278,9 +277,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     private async Task EditPage(PageConfig? item)
     {
         SelectedPage = item ?? SelectedPage;
-        if (SelectedGame is not { } game || SelectedPage is not { } current || SettingsDialogs is null) return;
+        if (SelectedGame is not { } game || SelectedPage is not { } current) return;
         var index = Pages.IndexOf(current);
-        var page = await SettingsDialogs.EditPage(current);
+        var page = await settingsDialogs.EditPage(current);
         if (page is null) return;
         Apply(() => Editor.UpdatePage(game.FolderName, index, current, page), selectPage: index);
     }
@@ -289,9 +288,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     private async Task RemovePage(PageConfig? item)
     {
         SelectedPage = item ?? SelectedPage;
-        if (SelectedGame is not { } game || SelectedPage is not { } current || Questions is null) return;
+        if (SelectedGame is not { } game || SelectedPage is not { } current) return;
         var name = string.IsNullOrWhiteSpace(current.Title) ? current.Url : current.Title;
-        if (!await Questions.Confirm("Remove page", $"Remove \"{name}\" from {game.DisplayName}?", "Remove")) return;
+        if (!await questions.Confirm("Remove page", $"Remove \"{name}\" from {game.DisplayName}?", "Remove")) return;
         var index = Pages.IndexOf(current);
         Apply(() => Editor.RemovePage(game.FolderName, index, current), selectPage: Math.Min(index, Pages.Count - 2));
     }
@@ -326,8 +325,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task AddApp()
     {
-        if (SelectedGame is not { } game || SettingsDialogs is null) return;
-        var app = await SettingsDialogs.EditApp(null);
+        if (SelectedGame is not { } game) return;
+        var app = await settingsDialogs.EditApp(null);
         if (app is null) return;
         Apply(() => Editor.AddApp(game.FolderName, app), selectApp: Apps.Count);
     }
@@ -336,9 +335,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     private async Task EditApp(AppConfig? item)
     {
         SelectedApp = item ?? SelectedApp;
-        if (SelectedGame is not { } game || SelectedApp is not { } current || SettingsDialogs is null) return;
+        if (SelectedGame is not { } game || SelectedApp is not { } current) return;
         var index = Apps.IndexOf(current);
-        var app = await SettingsDialogs.EditApp(current);
+        var app = await settingsDialogs.EditApp(current);
         if (app is null) return;
         Apply(() => Editor.UpdateApp(game.FolderName, index, current, app), selectApp: index);
     }
@@ -347,9 +346,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     private async Task RemoveApp(AppConfig? item)
     {
         SelectedApp = item ?? SelectedApp;
-        if (SelectedGame is not { } game || SelectedApp is not { } current || Questions is null) return;
+        if (SelectedGame is not { } game || SelectedApp is not { } current) return;
         var name = string.IsNullOrWhiteSpace(current.Name) ? current.Path : current.Name;
-        if (!await Questions.Confirm("Remove app", $"Remove \"{name}\" from {game.DisplayName}? The program itself isn't touched.", "Remove")) return;
+        if (!await questions.Confirm("Remove app", $"Remove \"{name}\" from {game.DisplayName}? The program itself isn't touched.", "Remove")) return;
         var index = Apps.IndexOf(current);
         Apply(() => Editor.RemoveApp(game.FolderName, index, current), selectApp: Math.Min(index, Apps.Count - 2));
     }

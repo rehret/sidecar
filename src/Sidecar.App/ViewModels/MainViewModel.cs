@@ -14,7 +14,6 @@ using Sidecar.App.ViewModels.Notes;
 using Sidecar.App.ViewModels.Reference;
 using Sidecar.App.ViewModels.Search;
 using Sidecar.App.ViewModels.Settings;
-using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
 using Sidecar.Core.Lists.Goals;
 using Sidecar.Core.Lists.Lookups;
@@ -29,29 +28,26 @@ public sealed partial class MainViewModel : ObservableObject,
     IRecipient<LinkWanted>, IRecipient<NoteWanted>, IRecipient<PageWanted>, IRecipient<AddressWanted>
 {
     private readonly SettingsStore settingsStore;
-    private readonly StatusLine status = new();
-    private readonly GamePages pages = new();
+    private readonly StatusLine status;
+    private readonly GamePages pages;
     private readonly GameApps apps;
+    private readonly IQuestions questions;
+    private readonly IFilePickers filePickers;
+    private readonly Func<string?, SettingsViewModel> openSettings;
 
     /// <summary>The window's messages between its screens.</summary>
-    private readonly IMessenger messenger = new WeakReferenceMessenger();
+    private readonly IMessenger messenger;
 
-    public MainViewModel(SettingsStore settingsStore, AppLauncher launcher, Func<DateTime>? clock = null, IRecycleBin? recycleBin = null, SteamLibrary? steam = null)
+    /// <param name="openSettings">Settings for a game, by its folder, with dialogs over this window: for the changes made from the sidebar.</param>
+    public MainViewModel(NotesViewModel notes, ListsViewModel lists, ReferenceViewModel reference, HomeViewModel home, PlaySessions plays, NoticeLineViewModel notices,
+        NowPlaying nowPlaying, GamePages pages, GameApps apps, StatusLine status, IMessenger messenger,
+        SettingsStore settingsStore, Func<string?, SettingsViewModel> openSettings, IQuestions questions, IFilePickers filePickers, IRecycleBin recycleBin, Lazy<SteamLibrary> steam)
     {
-        clock ??= () => DateTime.Now;
-        this.recycleBin = recycleBin ?? new WindowsRecycleBin();
-        this.steam = new Lazy<SteamLibrary>(() => steam ?? SteamLibrary.ForThisMachine());
-        this.settingsStore = settingsStore;
-        apps = new GameApps(launcher, status);
+        (Notes, Lists, Reference, Home, Plays, Notices) = (notes, lists, reference, home, plays, notices);
+        (NowPlaying, this.pages, this.apps, this.status, this.messenger) = (nowPlaying, pages, apps, status, messenger);
+        (this.settingsStore, this.openSettings, this.questions, this.filePickers, this.recycleBin, this.steam) = (settingsStore, openSettings, questions, filePickers, recycleBin, steam);
         status.PropertyChanged += (_, _) => OnPropertyChanged(nameof(StatusMessage));
         pages.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(GamePages.Selected)) FollowSelectedPage(); };
-        Notes = new NotesViewModel(NowPlaying, status, messenger);
-        Lists = new ListsViewModel(NowPlaying, status, messenger, this.recycleBin, clock);
-        Reference = new ReferenceViewModel(NowPlaying, pages, status, messenger, this.recycleBin, clock);
-        Reference.Lists = Lists;
-        Plays = new PlaySessions(clock);
-        Home = new HomeViewModel(Lists, NowPlaying, pages, apps, status, messenger, Notes, Reference, Plays, clock);
-        foreach (var part in new ITellsWhatHappened[] { Lists, Reference, Home, Notes }) Notices.Follow(part);
         NowPlaying.Reloaded += () => { if (ShowsHome) Home.Refresh(); };
         NowPlaying.Reloaded += () => { if (SelectedGame is { } game) GameIcons.ReportChanged(game.FolderPath); };   // its icon file may be what changed
         messenger.RegisterAll(this);
@@ -63,34 +59,13 @@ public sealed partial class MainViewModel : ObservableObject,
     public ObservableCollection<AppButtonViewModel> Apps => apps.Apps;
 
     /// <summary>The open game and playthrough, as the lists screen read them last.</summary>
-    public NowPlaying NowPlaying { get; } = new();
+    public NowPlaying NowPlaying { get; }
     public NotesViewModel Notes { get; }
     public ListsViewModel Lists { get; }
     public ReferenceViewModel Reference { get; }
     public HomeViewModel Home { get; }
     public PlaySessions Plays { get; }
-    public NoticeLineViewModel Notices { get; } = new();
-
-    private DialogSet? dialogs;
-
-    /// <summary>The main window's dialogs. Setting them gives each screen the kinds it uses.</summary>
-    public DialogSet? Dialogs
-    {
-        get => dialogs;
-        set
-        {
-            dialogs = value;
-            Notes.Questions = value?.Questions;
-            Lists.Questions = value?.Questions;
-            Lists.GoalDialogs = value?.GoalDialogs;
-            Lists.SettingsDialogs = value?.SettingsDialogs;
-            Reference.Questions = value?.Questions;
-            Reference.FilePickers = value?.FilePickers;
-            Reference.ReferenceDialogs = value?.ReferenceDialogs;
-            Reference.GoalDialogs = value?.GoalDialogs;
-            Home.JournalDialogs = value?.JournalDialogs;
-        }
-    }
+    public NoticeLineViewModel Notices { get; }
 
     [ObservableProperty] private GameEntry? selectedGame;
     [ObservableProperty] private string configFolder = "";
@@ -136,6 +111,9 @@ public sealed partial class MainViewModel : ObservableObject,
 
     /// <summary>The picture Steam has for this game, if Steam has it at all.</summary>
     public string? FindSteamPicture() => SelectedGame is { } game ? steam.Value.FindWidePicture(game.DisplayName) : null;
+
+    /// <summary>Asks for a picture file for the game, or with <paramref name="orProgram"/> a program to take its icon from.</summary>
+    public Task<string?> PickPicture(string title, bool orProgram) => filePickers.PickPicture(title, orProgram);
 
     public string? FindSteamIcon() => SelectedGame is { } game ? steam.Value.FindIcon(game.DisplayName) : null;
 
@@ -381,7 +359,7 @@ public sealed partial class MainViewModel : ObservableObject,
         }
         var title = text.Split('#')[0].Trim();
         var game = SelectedGame;
-        if (Dialogs is not null && await Dialogs.Questions.Confirm("New note", $"Nothing is called \"{title}\" yet. Make a note with that name?", "Make note") && SelectedGame == game) Notes.CreateFrom(title, line);
+        if (await questions.Confirm("New note", $"Nothing is called \"{title}\" yet. Make a note with that name?", "Make note") && SelectedGame == game) Notes.CreateFrom(title, line);
     }
 
     /// <summary>Notes that the game is being played: something other than home was opened or changed.</summary>
@@ -577,8 +555,8 @@ public sealed partial class MainViewModel : ObservableObject,
     /// <summary>Makes one change the way the settings window would, then shows the result.</summary>
     private async Task Change(Func<SettingsViewModel, Task> change)
     {
-        if (SelectedGame?.FolderName is not { } folder || Dialogs is null) return;
-        var settings = new SettingsViewModel(settingsStore, folder) { Questions = Dialogs.Questions, FilePickers = Dialogs.FilePickers, SettingsDialogs = Dialogs.SettingsDialogs };
+        if (SelectedGame?.FolderName is not { } folder) return;
+        var settings = openSettings(folder);
         // The game's folder can have gone since it was listed; never change another game instead.
         if (string.Equals(settings.SelectedGame?.FolderName, folder, StringComparison.OrdinalIgnoreCase)) await change(settings);
         if (settings.Error is { } error) StatusMessage = error;

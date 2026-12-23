@@ -30,13 +30,9 @@ public sealed class NoticeLineViewModelTests
     }
 
     private readonly Part lists = new(), cards = new();
-    private readonly NoticeLineViewModel line = new();
+    private readonly NoticeLineViewModel line;
 
-    public NoticeLineViewModelTests()
-    {
-        line.Follow(lists);
-        line.Follow(cards);
-    }
+    public NoticeLineViewModelTests() => line = new NoticeLineViewModel([lists, cards]);
 
     [Fact]
     public void The_last_change_can_be_undone_after_the_line_is_gone()

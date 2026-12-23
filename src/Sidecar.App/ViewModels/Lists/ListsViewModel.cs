@@ -43,15 +43,22 @@ public sealed partial class ListsViewModel : ObservableObject, ITellsWhatHappene
     /// <param name="nowPlaying">Where what's read here is shown to the other screens.</param>
     /// <param name="status">The line at the bottom of the window, for what went wrong.</param>
     /// <param name="messenger">The window's messages: what this asks of the others, and what they ask of it.</param>
-    public ListsViewModel(NowPlaying nowPlaying, StatusLine status, IMessenger messenger, IRecycleBin recycleBin, Func<DateTime> clock)
+    /// <param name="desktop">The clipboard, and the programs outside Sidecar that open web pages and files.</param>
+    /// <param name="layout">The window as it was left: the playthrough last used in each game, and the games whose offer to look names up was turned down.</param>
+    public ListsViewModel(NowPlaying nowPlaying, StatusLine status, IMessenger messenger, IRecycleBin recycleBin, Func<DateTime> clock,
+        IDesktop desktop, IQuestions questions, IGoalDialogs goalDialogs, ISettingsDialogs settingsDialogs, WindowLayout layout)
     {
         (this.nowPlaying, this.status, this.messenger, this.recycleBin, this.clock) = (nowPlaying, status, messenger, recycleBin, clock);
+        (this.desktop, Questions, GoalDialogs, this.settingsDialogs) = (desktop, questions, goalDialogs, settingsDialogs);
+        Chosen = layout.Playthroughs ?? new Dictionary<string, string>();
+        NoLookup = new(layout.NoLookup ?? [], StringComparer.OrdinalIgnoreCase);
         messenger.RegisterAll(this);
     }
 
-    public IQuestions? Questions { get; set; }
-    public IGoalDialogs? GoalDialogs { get; set; }
-    public ISettingsDialogs? SettingsDialogs { get; set; }
+    private readonly IDesktop desktop;
+    private readonly ISettingsDialogs settingsDialogs;
+    public IQuestions Questions { get; }
+    public IGoalDialogs GoalDialogs { get; }
 
     public string? PlaythroughFolder => ChosenFolder?.Folder;
 
@@ -300,7 +307,7 @@ public sealed partial class ListsViewModel : ObservableObject, ITellsWhatHappene
     // ---- the sites names are looked up at ----
 
     private SitesViewModel? sitesScreen;
-    public SitesViewModel Sites => sitesScreen ??= new SitesViewModel(() => sites, SetSites, () => SampleName(ListDefinitions), () => OfferedLookup, () => Questions, () => SettingsDialogs);
+    public SitesViewModel Sites => sitesScreen ??= new SitesViewModel(() => sites, SetSites, () => SampleName(ListDefinitions), () => OfferedLookup, () => Questions, () => settingsDialogs);
 
     private bool SetSites(IReadOnlyList<LookupConfig> now, IReadOnlyList<LookupConfig> wanted, IReadOnlyList<int?> was) =>
         Change(() => LookupSites.Change(new GameEditor(ConfigFolderOf(RequireGame()), recycleBin), RequireGame(), now, wanted, was)) is not { } failed || Told(failed);
@@ -341,7 +348,7 @@ public sealed partial class ListsViewModel : ObservableObject, ITellsWhatHappene
         if (found[0].Url is null && found[1].Url is { } told && await IsRight(told)) return told;
         if (!found.Any(f => f.IsUnclear))
         {
-            if (Questions is null || await Questions.AskText("What is this page about?", $"Type the name the way the game writes it. Sidecar looks for it in this page's address, to learn how the site writes names:\n{address}", string.IsNullOrWhiteSpace(page.Text) ? page.Heading ?? "" : page.Text) is not { } name) return null;
+            if (await Questions.AskText("What is this page about?", $"Type the name the way the game writes it. Sidecar looks for it in this page's address, to learn how the site writes names:\n{address}", string.IsNullOrWhiteSpace(page.Text) ? page.Heading ?? "" : page.Text) is not { } name) return null;
             found = [LookUps.FormOf(address, name)];
             if (found[0].Url is { } typed) return await IsRight(typed) ? typed : null;
         }
@@ -354,7 +361,7 @@ public sealed partial class ListsViewModel : ObservableObject, ITellsWhatHappene
     private async Task<bool> IsRight(string form)
     {
         var name = SampleName(ListDefinitions);
-        return Questions is not null && await Questions.Confirm("Is this how the site's addresses look?",
+        return await Questions.Confirm("Is this how the site's addresses look?",
             $"For \"{name}\", Sidecar would open:\n{LookupConfig.For(form, name)}"
             + (LookUps.HasNumber(form) ? "\n\nThe number in it may belong only to the page you're on. If so, this doesn't work for this site." : ""), "Use it");
     }
@@ -548,7 +555,6 @@ public sealed partial class ListsViewModel : ObservableObject, ITellsWhatHappene
     /// <summary>Connects a goal to a card that's there, as starting from the card does.</summary>
     public async Task Connect(Goal goal)
     {
-        if (Questions is null) return;
         var entry = goal.Definition;
         var free = Cards.Where(c => c.Id is null || Playthrough.FindCard(c.Id)?.Goal is null).ToList();
         if (free.Count == 0) { await Questions.Inform("Connect to a card", "Every card in Reference has a goal already."); return; }
@@ -583,7 +589,6 @@ public sealed partial class ListsViewModel : ObservableObject, ITellsWhatHappene
     /// <param name="fitsGoal">The same for a goal in the list.</param>
     private async Task Include(GoalOrCard bigger, GoalList? list, Func<ReferenceCard, bool> fitsCard, Func<Goal, bool> fitsGoal)
     {
-        if (Questions is null) return;
         var choices = new List<(string Text, GoalOrCard Choice)>();
         if (bigger.Card is not null)
             foreach (var other in Cards.Where(c => c != bigger.Card))
@@ -749,28 +754,22 @@ public sealed partial class ListsViewModel : ObservableObject, ITellsWhatHappene
     /// <summary>Opens a page that was found by name, to go to the right one from there.</summary>
     public void Fix(ListLink link) => messenger.Send(new LinkWanted(Look.Open(link) with { IsWrong = true }));
 
-    /// <summary>Puts text on the clipboard.</summary>
-    public Action<string>? CopyText { get; set; }
-
     public void CopyAddress(ListLink link) => CopyAddress(Look.Open(link).Link.Url);
 
     public void CopyAddress(string url)
     {
-        CopyText?.Invoke(url);
+        desktop.CopyText(url);
         SayCopied("Copied the link");
     }
 
     public void CopyName(string name)
     {
-        CopyText?.Invoke(name);
+        desktop.CopyText(name);
         SayCopied($"Copied \"{name}\"");
     }
 
-    /// <summary>Opens a web address, or a file, in the program that Windows has for it.</summary>
-    public Action<Uri>? OpenOutside { get; set; }
-
     public void OpenInBrowser(ListLink link) => OpenInBrowser(Look.Open(link).Link.Url);
-    public void OpenInBrowser(string url) { if (GameLibrary.IsWebUrl(url)) OpenOutside?.Invoke(new Uri(url)); }
+    public void OpenInBrowser(string url) { if (GameLibrary.IsWebUrl(url)) desktop.Open(new Uri(url)); }
 
     /// <summary>The card a link stands for, when it's the page of one.</summary>
     public ReferenceItem? CardAt(ListLink link) => link.Found is null ? Cards.OfType<WebPageCard>().Where(c => c.Url == link.Url && c.Name == link.Title).OrderByDescending(c => c.Id is not null).FirstOrDefault() : null;
@@ -779,7 +778,7 @@ public sealed partial class ListsViewModel : ObservableObject, ITellsWhatHappene
     /// <param name="its">The card, when it's known; another could have the same name and address.</param>
     public async Task EditAddress(ListLink link, ReferenceItem? its = null)
     {
-        if (Questions is null || game is not { } of) return;
+        if (game is not { } of) return;
         if ((its ?? CardAt(link)) is WebPageCard card)
         {
             if (await Questions.AskText("Change the address", $"The web page of \"{card.Name}\" in Reference:", card.Url) is not { } to || to == card.Url || game?.FolderPath != of.FolderPath) return;
@@ -797,7 +796,7 @@ public sealed partial class ListsViewModel : ObservableObject, ITellsWhatHappene
     /// <summary>Puts a goal in another list, with where it stands.</summary>
     public async Task MoveToList(GoalListDefinition list, string title)
     {
-        if (Questions is null || game is not { } of) return;
+        if (game is not { } of) return;
         var others = Names.InOrder(ListDefinitions.Where(l => l.Readable && l.Path != list.Path), l => l.Name);
         if (others.Count == 0) { await Questions.Inform("Move to another list", "There is no other list yet."); return; }
         if (await Questions.Pick("Move to another list", $"Which list gets \"{title}\"?", others.Select(l => l.Name).ToList()) is not { } at || game?.FolderPath != of.FolderPath) return;
@@ -808,7 +807,7 @@ public sealed partial class ListsViewModel : ObservableObject, ITellsWhatHappene
     /// <summary>Puts a link in another goal, and with <paramref name="moves"/> takes it from where it is.</summary>
     public async Task SendLink(GoalListDefinition list, string title, string? need, ListLink link, bool moves)
     {
-        if (Questions is null || game is null) return;
+        if (game is null) return;
         var goals = ListDefinitions.Where(l => l.Readable).SelectMany(l => l.Goals.Select(e => (List: l, e.Title))).Where(g => need is not null || g.List.Path != list.Path || !Names.Same(g.Title, title)).ToList();
         var several = goals.Select(g => g.List.Path).Distinct().Count() > 1;
         var choices = Names.InOrder(goals.Select(g => (Text: several ? $"{g.Title} ({g.List.Name})" : g.Title, Goal: g)), c => c.Text);
@@ -827,9 +826,9 @@ public sealed partial class ListsViewModel : ObservableObject, ITellsWhatHappene
     [RelayCommand]
     private async Task EditLookup()
     {
-        if (SettingsDialogs is null || game is null) return;
+        if (game is null) return;
         Sites.Refresh();
-        await SettingsDialogs.ShowSites(Sites);
+        await settingsDialogs.ShowSites(Sites);
     }
 
     [RelayCommand] private Task NewList() => NewListWith(null);
@@ -837,7 +836,7 @@ public sealed partial class ListsViewModel : ObservableObject, ITellsWhatHappene
     /// <summary>Creates a list and opens it, or puts a page in it as its first entry and leaves the page in view.</summary>
     public async Task NewListWith(ListLink? link)
     {
-        if (game is null || Questions is null || await Questions.AskText("New list", "What is it a list of?") is not { } name) return;
+        if (game is null || await Questions.AskText("New list", "What is it a list of?") is not { } name) return;
         var shared = true;
         if (HasSeveral)
         {

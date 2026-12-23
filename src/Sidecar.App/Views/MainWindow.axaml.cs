@@ -1,3 +1,4 @@
+using Autofac;
 using Avalonia.VisualTree;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
@@ -9,7 +10,6 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Sidecar.App.Controls;
-using Sidecar.App.Services.Dialogs;
 using Sidecar.App.ViewModels.Lists;
 using Sidecar.App.ViewModels.Notes;
 using Sidecar.App.ViewModels.Settings;
@@ -44,9 +44,13 @@ public partial class MainWindow : Window
     private bool sideAtHome;   // home has the window to itself unless asked, whatever pages and lists do
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromSeconds(20) };
 
+    /// <summary>The window's own scope, which builds its view model and the settings window's.</summary>
+    private readonly ILifetimeScope? scope;
+
     public MainWindow() : this(null) { }
 
-    public MainWindow(string? layoutPath)
+    /// <param name="app">What the whole app shares; the window begins its own scope in it. None leaves the window empty, as in the designer.</param>
+    public MainWindow(string? layoutPath, ILifetimeScope? app = null)
     {
         this.layoutPath = layoutPath;
         layout = layoutPath is null ? new WindowLayout() : WindowLayout.Load(layoutPath);
@@ -55,12 +59,6 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         Host.SearchWanted += OpenSearch;
         Host.SearchChosen += answer => _ = ViewModel.Lists.UseSearch(answer);
-        DataContextChanged += (_, _) =>
-        {
-            if (DataContext is not MainViewModel main) return;
-            main.Lists.CopyText = text => _ = Clipboard?.SetTextAsync(text);
-            main.Lists.OpenOutside = address => _ = address.IsFile ? Launcher.LaunchFileInfoAsync(new FileInfo(address.LocalPath)) : Launcher.LaunchUriAsync(address);
-        };
         Host.PictureWanted = address => ViewModel.Reference.PictureWanted(address);
         Host.PictureTaken += () => ViewModel.Reference.ShowPictures();
         Width = layout.Width;
@@ -73,7 +71,6 @@ public partial class MainWindow : Window
         if (layout.Maximized) WindowState = WindowState.Maximized;   // on the monitor it was placed on
         ApplyLayout();
 
-        Opened += (_, _) => ViewModel.Dialogs = DialogSet.ForWindow(this);
         SizeChanged += (_, _) => { ApplyLayout(); RememberWindow(); };
         PositionChanged += (_, _) => RememberWindow();
         PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) RememberWindow(); };
@@ -85,6 +82,7 @@ public partial class MainWindow : Window
             saveTimer.Stop();
             SaveLayout();
         };
+        Closed += (_, _) => scope?.Dispose();
         // It can have been open since the last time, so "today" and what counts as last time may have moved on.
         Activated += (_, _) => { if (DataContext is MainViewModel { ShowsHome: true } vm) vm.Home.Refresh(); };
         DataContextChanged += (_, _) =>
@@ -116,6 +114,9 @@ public partial class MainWindow : Window
             ApplyLayout();
             ArrangeBar();
         };
+        if (app is null) return;
+        scope = SidecarParts.BeginWindow(app, this);
+        DataContext = scope.Resolve<MainViewModel>();
     }
 
     private bool wasHome;
@@ -229,8 +230,11 @@ public partial class MainWindow : Window
         ViewModel.Lists.Detach();
         ViewModel.Reference.Flush();
         var configBefore = ViewModel.ConfigFolder;
-        var settings = new SettingsViewModel(ViewModel.SettingsStore, current);
-        await new SettingsWindow { DataContext = settings }.ShowDialog(this);
+        var window = new SettingsWindow();
+        using var settingsScope = SidecarParts.BeginDialogWindow(scope!, window);
+        var settings = settingsScope.Resolve<Func<string?, SettingsViewModel>>()(current);
+        window.DataContext = settings;
+        await window.ShowDialog(this);
         ViewModel.FollowSettings(settings, configBefore);
         ViewModel.Reload(selectFolder: settings.FinalFolder(current ?? settings.AddedFolder), launchAutostart: false);
         SaveLayout();

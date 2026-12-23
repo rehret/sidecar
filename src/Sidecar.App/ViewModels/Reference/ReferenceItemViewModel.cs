@@ -80,9 +80,9 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     /// <summary>The card's goal in this playthrough, as its list shows it.</summary>
     public GoalRowViewModel? Goal { get; private set; }
     public bool HasGoal => Goal is not null;
-    public bool HasNoGoal => Goal is null && owner.Lists is not null;
+    public bool HasNoGoal => Goal is null;
     public bool CanStart => HasNoGoal || Goal?.CanStart == true;
-    public bool CanFinish => Goal is { IsFinished: false } && owner.Lists?.Playthrough.FindCard(Item.Id)?.Goal?.CanFinish() == true;
+    public bool CanFinish => Goal is { IsFinished: false } && owner.Lists.Playthrough.FindCard(Item.Id)?.Goal?.CanFinish() == true;
     public ObservableCollection<IncludedViewModel> Includes { get; } = [];
     public bool HasIncludes => Includes.Count > 0;
     /// <summary>The notes that link to it. With a goal, that shows them.</summary>
@@ -103,19 +103,19 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
 
     private void ReadGoal()
     {
-        var goal = owner.Lists?.Playthrough.FindCard(Item.Id)?.Goal;
+        var goal = owner.Lists.Playthrough.FindCard(Item.Id)?.Goal;
         if (goal is null) (goalScreen, Goal) = (null, null);
         else
         {
-            if (goalScreen?.File != goal.List.Definition.File) goalScreen = new ListScreenViewModel(owner.Lists!, goal.List);
+            if (goalScreen?.File != goal.List.Definition.File) goalScreen = new ListScreenViewModel(owner.Lists, goal.List);
             goalScreen!.Update(goal.List);
             Goal = goalScreen.Goals.FirstOrDefault(e => Names.Same(e.Title, goal.Definition.Title));
         }
         // With a goal, that shows what's included.
-        if (Goal is null && owner.Lists is { } lists && lists.Playthrough.FindCard(Item.Id) is { } card)
-            IncludedViewModel.Sync(Includes, IncludedViewModel.For(lists, card));
+        if (Goal is null && owner.Lists.Playthrough.FindCard(Item.Id) is { } card)
+            IncludedViewModel.Sync(Includes, IncludedViewModel.For(owner.Lists, card));
         else Includes.Clear();
-        Rows.Keep(Mentions, Goal is null && owner.Lists is { } of ? of.MentionsOf(Item) : [], m => m.Shows);
+        Rows.Keep(Mentions, Goal is null ? owner.Lists.MentionsOf(Item) : [], m => m.Shows);
         var place = goal is null ? null : goal.Place switch
         {
             GoalPlace.Working => $"working on it in {goal.List.Definition.Name}",
@@ -135,7 +135,7 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     public string EditLabel => IsPage ? "Title, group, tags and address..." : "Title, group, tags and source...";
     [RelayCommand] private Task Start() => owner.StartGoal(Item);
     [RelayCommand] private void Finish() => Goal?.ToggleDoneCommand.Execute(null);
-    [RelayCommand] private void ShowInList() { if (Goal is not null) owner.Lists!.ShowList(goalScreen!.File, Goal.Title); }
+    [RelayCommand] private void ShowInList() { if (Goal is not null) owner.Lists.ShowList(goalScreen!.File, Goal.Title); }
     [RelayCommand] private Task EditNotes() => owner.EditNotes(Item);
     [RelayCommand] private void RemoveHighlighted() => owner.RemoveText(Item);
     [RelayCommand] private Task Include() => owner.Include(Item);

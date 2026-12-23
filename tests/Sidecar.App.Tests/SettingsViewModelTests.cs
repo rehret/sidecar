@@ -1,5 +1,4 @@
 using Sidecar.App.Services;
-using Sidecar.App.Services.Dialogs;
 using Sidecar.App.ViewModels.Settings;
 using Sidecar.Core.Config;
 
@@ -16,7 +15,7 @@ public class SettingsViewModelTests : IDisposable
         var store = new SettingsStore(Path.Combine(root, "settings.yaml"));
         store.SaveConfigFolder(Path.Combine(root, "config"));
         var dialogs = new FakeDialogs();
-        return (new SettingsViewModel(store, null) { Questions = dialogs, FilePickers = dialogs, SettingsDialogs = dialogs }, dialogs);
+        return (new SettingsViewModel(store, null, dialogs, dialogs, dialogs), dialogs);
     }
 
     [Fact]
@@ -90,9 +89,12 @@ public class SettingsNavigationTests : IDisposable
         var store = new SettingsStore(Path.Combine(root, "settings.yaml"));
         store.SaveConfigFolder(root);
         foreach (var game in games) new GameEditor(root).CreateGame(game);
-        var dialogs = new FakeDialogs();
-        return new SettingsViewModel(store, null) { Questions = dialogs, FilePickers = dialogs, SettingsDialogs = dialogs };
+        openedDialogs = new FakeDialogs();
+        return new SettingsViewModel(store, null, openedDialogs, openedDialogs, openedDialogs);
     }
+
+    /// <summary>What answers the dialogs of the settings <see cref="Open"/> opened last.</summary>
+    private FakeDialogs openedDialogs = new();
 
     [Fact]
     public void A_game_whose_settings_cannot_be_read_can_be_picked_but_not_edited()
@@ -157,7 +159,7 @@ public class SettingsNavigationTests : IDisposable
         var vm = Open("A");
         var file = Path.Combine(root, "games", "a", "game.yaml");
         File.WriteAllText(file, "name: [A\npages: }");
-        ((FakeDialogs)vm.SettingsDialogs!).Answers.Enqueue(new PageConfig { Title = "P", Url = "https://p" });
+        openedDialogs.Answers.Enqueue(new PageConfig { Title = "P", Url = "https://p" });
         await vm.AddPageCommand.ExecuteAsync(null);
         Assert.Contains("game.yaml has a mistake", vm.Error);
         Assert.Equal("name: [A\npages: }", File.ReadAllText(file));
@@ -168,7 +170,7 @@ public class SettingsNavigationTests : IDisposable
     {
         var vm = Open("A");
         Directory.Delete(Path.Combine(root, "games", "a"), true);
-        ((FakeDialogs)vm.SettingsDialogs!).Answers.Enqueue(new PageConfig { Title = "P", Url = "https://p" });
+        openedDialogs.Answers.Enqueue(new PageConfig { Title = "P", Url = "https://p" });
         await vm.AddPageCommand.ExecuteAsync(null);
         Assert.Contains("no longer exists", vm.Error);
         Assert.False(Directory.Exists(Path.Combine(root, "games", "a")));
@@ -179,11 +181,8 @@ public class SettingsNavigationTests : IDisposable
     {
         var vm = Open("A");
         foreach (var t in new[] { "1", "2", "3" }) new GameEditor(root).AddPage("a", new PageConfig { Title = t, Url = "https://x/" + t });
-        vm = new SettingsViewModel(new SettingsStore(Path.Combine(root, "settings.yaml")), "a");
         var dialogs = new FakeDialogs();
-        vm.Questions = dialogs;
-        vm.FilePickers = dialogs;
-        vm.SettingsDialogs = dialogs;
+        vm = new SettingsViewModel(new SettingsStore(Path.Combine(root, "settings.yaml")), "a", dialogs, dialogs, dialogs);
         dialogs.Answers.Enqueue(true);
         vm.SelectedPage = vm.Pages[0];
         vm.MovePageUpCommand.Execute(vm.Pages[2]);
@@ -204,7 +203,8 @@ public class SettingsRenameCycleTests : IDisposable
         store.SaveConfigFolder(Path.Combine(root, "config"));
         var editor = new GameEditor(Path.Combine(root, "config"));
         editor.CreateGame("Elden Ring");
-        var vm = new SettingsViewModel(store, "elden-ring");
+        var none = new FakeDialogs();
+        var vm = new SettingsViewModel(store, "elden-ring", none, none, none);
 
         vm.GameName = "Nightreign";
         vm.SaveNameCommand.Execute(null);
@@ -221,7 +221,8 @@ public class SettingsRenameCycleTests : IDisposable
         var store = new SettingsStore(Path.Combine(root, "settings.yaml"));
         store.SaveConfigFolder(root);
         foreach (var game in new[] { "one", "two" }) new GameEditor(root).CreateGame(game);
-        var vm = new SettingsViewModel(store, "one");
+        var none = new FakeDialogs();
+        var vm = new SettingsViewModel(store, "one", none, none, none);
         void Rename(string folder, string name)
         {
             vm.SelectedGame = vm.Games.Single(g => g.FolderName == folder);

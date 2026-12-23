@@ -18,6 +18,25 @@ public sealed class MainViewModelTests : IDisposable
     private readonly string folder = Directory.CreateTempSubdirectory("sidecar-main").FullName;
 
     [Fact]
+    public void The_window_comes_back_as_it_was_left()
+    {
+        var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
+        store.SaveConfigFolder(folder);
+        var layout = new WindowLayout
+        {
+            Playthroughs = new Dictionary<string, string> { ["one"] = "hard" },
+            Sections = new Dictionary<string, string> { ["one"] = "Kind" },
+            NoLookup = ["one"],
+            Sessions = new Dictionary<string, PlayRecord> { ["one/hard"] = new PlayRecord() },
+        };
+        var main = TestWindow.Build(store, new AppLauncher(new FakeHost()), layout: layout);
+        Assert.Equal("hard", main.Lists.Chosen["one"]);
+        Assert.Equal("Kind", main.Reference.SectionsOf["one"]);
+        Assert.Contains("one", main.Lists.NoLookup);
+        Assert.Equal("one/hard", Assert.Single(main.Plays.Records).Key);
+    }
+
+    [Fact]
     public void Starting_an_app_takes_down_its_earlier_error_but_no_other_message()
     {
         var game = Directory.CreateDirectory(Path.Combine(folder, "games", "g")).FullName;
@@ -25,7 +44,7 @@ public sealed class MainViewModelTests : IDisposable
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
         var host = new FakeHost { Fails = true };
-        var main = new MainViewModel(store, new AppLauncher(host));
+        var main = TestWindow.Build(store, new AppLauncher(host));
         main.Reload(selectFolder: "g");
         var app = Assert.Single(main.Apps);
 
@@ -49,7 +68,7 @@ public sealed class MainViewModelTests : IDisposable
         File.WriteAllText(Path.Combine(game, "game.yaml"), "name: G\napps:\n  - name: Map\n    path: C:\\map.exe\n");
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
-        var main = new MainViewModel(store, new AppLauncher(new FakeHost { Fails = true }));
+        var main = TestWindow.Build(store, new AppLauncher(new FakeHost { Fails = true }));
         main.Reload(selectFolder: "g");
         var told = new List<string?>();
         main.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.StatusMessage)) told.Add(main.StatusMessage); };
@@ -64,7 +83,7 @@ public sealed class MainViewModelTests : IDisposable
     {
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
-        var main = new MainViewModel(store, new AppLauncher(new FakeHost()));
+        var main = TestWindow.Build(store, new AppLauncher(new FakeHost()));
         main.Reload();
         Assert.True(main.HasNoGames);
         Assert.False(main.AddFirstGameCommand.CanExecute(null));
@@ -91,7 +110,7 @@ public sealed class MainViewModelTests : IDisposable
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
         var dialogs = new FakeDialogs();
-        var main = new MainViewModel(store, new AppLauncher(new FakeHost())) { Dialogs = dialogs.Set };
+        var main = TestWindow.Build(store, new AppLauncher(new FakeHost()), dialogs: dialogs);
         main.Reload(selectFolder: "one");
         return (main, dialogs);
     }

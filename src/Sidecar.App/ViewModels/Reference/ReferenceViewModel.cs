@@ -3,6 +3,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
+using Sidecar.App.Services;
 using Sidecar.App.Services.Dialogs;
 using Sidecar.App.Services.Pictures;
 using Sidecar.App.ViewModels.Lists;
@@ -46,20 +47,29 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     /// <param name="pages">The game's pages, whose picked one is likely where something copied came from.</param>
     /// <param name="status">The line at the bottom of the window, for what went wrong.</param>
     /// <param name="messenger">The window's messages: what this asks of the others, and what they ask of it.</param>
-    public ReferenceViewModel(NowPlaying nowPlaying, GamePages pages, StatusLine status, IMessenger messenger, IRecycleBin recycleBin, Func<DateTime> clock)
+    /// <param name="lists">For a card's goal on its own page: its list's editing, what it includes, and the notes that mention it.</param>
+    /// <param name="desktop">The clipboard, and the programs outside Sidecar that open web pages and files.</param>
+    /// <param name="pictures">The pictures taken of web pages, for cards that have none of their own.</param>
+    /// <param name="layout">The window as it was left: what each game's cards were under headings by.</param>
+    public ReferenceViewModel(NowPlaying nowPlaying, GamePages pages, StatusLine status, IMessenger messenger, IRecycleBin recycleBin, Func<DateTime> clock,
+        ListsViewModel lists, IDesktop desktop, IQuestions questions, IFilePickers filePickers, IReferenceDialogs referenceDialogs, IGoalDialogs goalDialogs, PagePictures pictures, WindowLayout layout)
     {
         (this.nowPlaying, this.pages, this.status, this.messenger, this.recycleBin, this.clock) = (nowPlaying, pages, status, messenger, recycleBin, clock);
+        Lists = lists;
+        (this.desktop, this.questions, this.filePickers, this.referenceDialogs, this.goalDialogs, this.pictures) = (desktop, questions, filePickers, referenceDialogs, goalDialogs, pictures);
+        SectionsOf = new(layout.Sections ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
         nowPlaying.Reloaded += Reload;   // it watches the whole game folder
         messenger.RegisterAll(this);
     }
 
-    public IQuestions? Questions { get; set; }
-    public IFilePickers? FilePickers { get; set; }
-    public IReferenceDialogs? ReferenceDialogs { get; set; }
-    public IGoalDialogs? GoalDialogs { get; set; }
+    /// <summary>The game's lists, for a card's goal on its own page.</summary>
+    public ListsViewModel Lists { get; }
 
-    /// <summary>The game's lists, where the goals for cards are.</summary>
-    public ListsViewModel? Lists { get; set; }
+    private readonly IDesktop desktop;
+    private readonly IQuestions questions;
+    private readonly IFilePickers filePickers;
+    private readonly IReferenceDialogs referenceDialogs;
+    private readonly IGoalDialogs goalDialogs;
 
     public event Action<string, bool>? Said;
 
@@ -195,20 +205,19 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
 
     // ---- pictures of web pages ----
 
-    /// <summary>The pictures taken of web pages. Null takes none.</summary>
-    public PagePictures? Pictures { get; set; }
+    private readonly PagePictures pictures;
 
     private string? PathOfPreview(ReferenceFiles files, ReferenceItem item) => item switch
     {
         FileCard card => files.PathOf(card.File),
         { Picture: ReferenceItem.NoPicture } => null,
         { Picture: { } chosen } when Path.GetFileName(chosen) == chosen => files.PathOfPicture(chosen),
-        WebPageCard page => Pictures?.FindPicture(page.Url),
+        WebPageCard page => pictures.FindPicture(page.Url),
         _ => null,
     };
 
     /// <summary>Whether a picture should be taken of a page: how often it was asked for again, or null when no card needs one.</summary>
-    public int? PictureWanted(string address) => Pictures is { } pictures && all.Any(c => c.Item is WebPageCard { Picture: null } page && PagePictures.RemoveTextFragment(page.Url) == PagePictures.RemoveTextFragment(address))
+    public int? PictureWanted(string address) => all.Any(c => c.Item is WebPageCard { Picture: null } page && PagePictures.RemoveTextFragment(page.Url) == PagePictures.RemoveTextFragment(address))
         && (pictures.FindPicture(address) is null || pictures.IsOutdated(address)) ? pictures.CountAskedAgain(address) : null;
 
     /// <summary>Shows pictures that were just taken.</summary>
@@ -216,7 +225,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
 
     public async Task ChoosePicture(ReferenceItem item)
     {
-        if (FilePickers is null || game is not { } of || await FilePickers.PickPicture($"A picture for {item.Name}") is not { } path || game?.FolderPath != of.FolderPath) return;
+        if (game is not { } of || await filePickers.PickPicture($"A picture for {item.Name}") is not { } path || game?.FolderPath != of.FolderPath) return;
         byte[] data;
         try { data = ReferenceFiles.Read(path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -236,7 +245,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         // Only a web page's picture is taken.
         if (item is not WebPageCard page) return;
         if (page.Picture is not null && !Do(f => f.SetPicture(page, null), $"Sidecar takes the picture of \"{page.Name}\" again")) return;
-        Pictures?.ForgetPicture(page.Url);
+        pictures.ForgetPicture(page.Url);
         ShowPictures();
         OpenWebPage(item);
     }
@@ -434,18 +443,18 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
 
     public void OpenSource(ReferenceItem item) { if (item is FileCard { Source: { } source }) OpenAddress(source); }
 
-    public void OpenInBrowser(ReferenceItem item) { if (item is WebPageCard page) Lists?.OpenInBrowser(page.Url); }
+    public void OpenInBrowser(ReferenceItem item) { if (item is WebPageCard page && GameLibrary.IsWebUrl(page.Url)) desktop.Open(new Uri(page.Url)); }
 
     public void CopyLink(ReferenceItem item)
     {
         if (item is not WebPageCard { Url: var url }) return;
-        Lists?.CopyText?.Invoke(url);
+        desktop.CopyText(url);
         Said?.Invoke("Copied the link", false);
     }
 
     /// <summary>Only what Sidecar shows itself: another file could be a program.</summary>
     public bool CanOpenFile(ReferenceItem item) => item is FileCard { IsMissing: false, Kind: not ReferenceKind.Other };
-    public void OpenFile(ReferenceItem item) { if (CanOpenFile(item) && item is FileCard file && Files is { } files) Lists?.OpenOutside?.Invoke(new Uri(files.PathOf(file.File))); }
+    public void OpenFile(ReferenceItem item) { if (CanOpenFile(item) && item is FileCard file && Files is { } files) desktop.Open(new Uri(files.PathOf(file.File))); }
 
     public void ShowInList(ReferenceItem item) { if (nowPlaying.Playthrough.FindCard(item.Id)?.Goal is { } goal) messenger.Send(new ListWanted(goal.List.Definition.File, goal.Definition.Title)); }
 
@@ -486,7 +495,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     /// <summary>Makes a goal for a card and starts it, or takes one that's there already.</summary>
     public async Task StartGoal(ReferenceItem item)
     {
-        if (Questions is null || GoalDialogs is null || game is not { } of) return;
+        if (game is not { } of) return;
         if (nowPlaying.Playthrough.FindCard(item.Id)?.Goal is { } goal)
         {
             messenger.Send(new GoalStartWanted(goal.List.Definition, goal.Definition.Title));
@@ -496,7 +505,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
             .FirstOrDefault(g => nowPlaying.FindCardOf(g.Definition) is null && (Names.Same(g.Definition.Title, item.Name) || item is WebPageCard page && g.Definition.Links.Any(l => l.Url == page.Url)));
         if (like?.Definition is { } there)
         {
-            var choice = await Questions.Choose("Start working on this", $"\"{there.Title}\" in {like.List.Definition.Name} looks like the same thing. Connect it to this card, with what it needs?", "Connect it", "Make a new goal");
+            var choice = await questions.Choose("Start working on this", $"\"{there.Title}\" in {like.List.Definition.Name} looks like the same thing. Connect it to this card, with what it needs?", "Connect it", "Make a new goal");
             if (choice < 0 || game?.FolderPath != of.FolderPath) return;
             if (choice == 0)
             {
@@ -509,7 +518,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
             }
         }
         var form = new StartForm(item.Name, LookUps.BeforeColon(item.Name), nowPlaying.Playthrough.Lists.Select(l => l.Definition).Where(l => l.Readable).ToList(), nowPlaying.Look.HasAddress);
-        if (await GoalDialogs.StartGoal(form) is not { } answer || game?.FolderPath != of.FolderPath) return;
+        if (await goalDialogs.StartGoal(form) is not { } answer || game?.FolderPath != of.FolderPath) return;
         CardStart? done = null;
         var lookup = string.IsNullOrWhiteSpace(answer.Lookup) || Names.Same(answer.Lookup, answer.Title) ? null : answer.Lookup.Trim();
         DoCards(c => (done = c.Start(item, answer.Title, lookup, answer.ListFile, answer.NewList)).Changes, () => ListsViewModel.WorkingOn(done!.Title));
@@ -517,7 +526,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
 
     public async Task EditNotes(ReferenceItem item)
     {
-        if (Questions is null || await Questions.EditText("Notes", $"Notes for \"{item.Name}\":", item.Notes ?? "") is not { } notes) return;
+        if (await questions.EditText("Notes", $"Notes for \"{item.Name}\":", item.Notes ?? "") is not { } notes) return;
         Do(f => f.Set(item, item with { Notes = notes }), $"Changed the notes of \"{item.Name}\"");
     }
 
@@ -565,19 +574,19 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     /// <summary>Asks what to call it, then adds what was copied or picked. False when it was called off or didn't work.</summary>
     public async Task<bool> Add(IReadOnlyList<PasteChoice> choices, string? title = null, bool fromHere = true, string? highlighted = null)
     {
-        if (game is not { } to || Questions is null || ReferenceDialogs is null || choices.Count == 0) return false;
+        if (game is not { } to || choices.Count == 0) return false;
         if (choices.Count == 1 && !CanKeep(choices[0])) return false;
         var page = fromHere ? FindPageHere() : null;
         var known = choices[0].Url is { } url ? all.FirstOrDefault(c => c.Item is WebPageCard page && SameAddress(page.Url, url)) : null;
         if (known is not null && !string.IsNullOrWhiteSpace(highlighted))
         {
-            var where = await Questions.Choose("Add to reference", $"This page is already here, as \"{known.Name}\".", "Add the text to its notes", "Add another card");
+            var where = await questions.Choose("Add to reference", $"This page is already here, as \"{known.Name}\".", "Add the text to its notes", "Add another card");
             if (where < 0 || game?.FolderPath != to.FolderPath) return false;
             if (where == 0) return Do(f => f.Set(known.Item, known.Item with { Notes = known.Item.Notes is { } notes ? $"{notes}\n\n{highlighted.Trim()}" : highlighted }), $"Added the text to the notes of \"{known.Name}\"");
         }
         var form = new ReferenceForm("Add to reference", choices, title ?? choices[0].Suggestion ?? page?.Label ?? "", GroupToOffer(), page?.Url, Groups,
             known is null ? null : $"This page is already here, as \"{known.Name}\". You can add it again.") { HasSource = choices.Any(c => c.Url is null), Highlighted = highlighted, Tags = [.. tags], AllTags = Tags };
-        if (await ReferenceDialogs.EditReference(form) is not { } answer || game?.FolderPath != to.FolderPath) return false;
+        if (await referenceDialogs.EditReference(form) is not { } answer || game?.FolderPath != to.FolderPath) return false;
 
         var choice = choices[answer.Choice];
         if (!CanKeep(choice)) return false;
@@ -613,7 +622,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     [RelayCommand]
     private async Task AddAddress()
     {
-        if (Questions is null || await Questions.AskText("Add a web page", "Its address:", "https://") is not { } url) return;
+        if (await questions.AskText("Add a web page", "Its address:", "https://") is not { } url) return;
         if (!GameLibrary.IsWebUrl(url) || new Uri(url).Host.Length == 0) { status.Message = "An address starts with http:// or https://."; return; }
         await Add([new PasteChoice(ReferenceKind.Page, "", [], url)], LinkLabel.Short(url, ""), fromHere: false);
     }
@@ -621,8 +630,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     [RelayCommand]
     private async Task AddFiles()
     {
-        if (FilePickers is null) return;
-        foreach (var path in await FilePickers.PickReferenceFiles("Add to reference", several: true)) await AddFile(path);
+        foreach (var path in await filePickers.PickReferenceFiles("Add to reference", several: true)) await AddFile(path);
     }
 
     /// <summary>Adds a copy of a file; the one it came from stays where it is.</summary>
@@ -647,9 +655,9 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
 
     public async Task Edit(ReferenceItem item)
     {
-        if (ReferenceDialogs is null || game is not { } of) return;
+        if (game is not { } of) return;
         var form = new ReferenceForm("Edit", [], item.Name, string.Join(", ", item.Groups), (item as FileCard)?.Source, Groups) { CanGroup = item.Groups.Count < 2, HasSource = item is FileCard, Url = (item as WebPageCard)?.Url, Tags = item.Tags, AllTags = Tags };
-        if (await ReferenceDialogs.EditReference(form) is not { } answer || game?.FolderPath != of.FolderPath) return;
+        if (await referenceDialogs.EditReference(form) is not { } answer || game?.FolderPath != of.FolderPath) return;
         // Only a file has a source.
         var source = item is FileCard ? answer.Source : null;
         if (nowPlaying.Folder is null) Do(f => f.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags), $"Changed \"{Names.Clean(answer.Title)}\"");
@@ -682,8 +690,8 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
 
     public async Task ReplaceWithFile(ReferenceItem item)
     {
-        if (FilePickers is null || game is not { } of) return;
-        var picked = await FilePickers.PickReferenceFiles($"Replace \"{item.Name}\"", several: false);
+        if (game is not { } of) return;
+        var picked = await filePickers.PickReferenceFiles($"Replace \"{item.Name}\"", several: false);
         if (picked.Count > 0 && game?.FolderPath == of.FolderPath) ReplaceWithFile(item, picked[0]);
     }
 
@@ -719,15 +727,15 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
 
     private async Task NewTag(ReferenceItem item)
     {
-        if (Questions is null || game is not { } of || await Questions.AskText("New tag", $"A tag for \"{item.Name}\":") is not { } typed || game?.FolderPath != of.FolderPath) return;
+        if (game is not { } of || await questions.AskText("New tag", $"A tag for \"{item.Name}\":") is not { } typed || game?.FolderPath != of.FolderPath) return;
         if (Names.Clean(typed) is { Length: > 0 } tag && !item.Tags.Any(t => Names.Same(t, tag))) SwitchTag(item, Tags.FirstOrDefault(t => Names.Same(t, tag)) ?? tag);
     }
 
     [RelayCommand]
     private async Task RenameTag()
     {
-        if (tags is not [var from] || Questions is null) return;
-        if (await Questions.AskText("Rename tag", "New name:", from) is not { } to || to == from) return;
+        if (tags is not [var from]) return;
+        if (await questions.AskText("Rename tag", "New name:", from) is not { } to || to == from) return;
         if (!Do(f => f.RenameTag(from, to), $"Renamed {from} to {Names.Clean(to)}")) return;
         tags.Clear();
         PickTag(Names.Clean(to));
@@ -736,9 +744,9 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     [RelayCommand]
     private async Task RenameGroup()
     {
-        if (string.IsNullOrEmpty(group) || Questions is null) return;
+        if (string.IsNullOrEmpty(group)) return;
         var from = group;
-        if (await Questions.AskText("Rename group", "New name:", from) is not { } to || to == from) return;
+        if (await questions.AskText("Rename group", "New name:", from) is not { } to || to == from) return;
         if (Do(f => f.RenameGroup(from, to), $"Renamed {from} to {Names.Clean(to)}")) Pick(Names.Clean(to), kind);
     }
 }

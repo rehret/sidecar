@@ -50,6 +50,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
 
     private readonly string folder = Directory.CreateTempSubdirectory("sidecar-goals").FullName;
     private readonly FakeDialogs dialogs = new();
+    private readonly FakeDesktop desktop = new();
     private readonly MainViewModel main;
     private ListsViewModel Lists => main.Lists;
     private string Game => Path.Combine(folder, "games", "one");
@@ -59,7 +60,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Write("game.yaml", "name: One\npages:\n  - title: A\n    url: https://x.example/a\n");
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
-        main = new MainViewModel(store, new AppLauncher(new NoApps()), () => new DateTime(2026, 12, 20), new Bin()) { Dialogs = dialogs.Set };
+        main = TestWindow.Build(store, new AppLauncher(new NoApps()), () => new DateTime(2026, 12, 20), new Bin(), dialogs: dialogs, desktop: desktop);
     }
 
     public void Dispose()
@@ -441,8 +442,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
         dialogs.Answers.Enqueue("");
         await Row("Long").Found.Single().EditCommand.ExecuteAsync(null);
         Assert.Equal("https://wiki.example/?s=Long", Row("Long").Found.Single().Url);
-        var opened = new List<Uri>();
-        Lists.OpenOutside = opened.Add;
+        var opened = desktop.Opened;
         Row("Long").Links.Single().OpenInBrowserCommand.Execute(null);
         Row("Long").Found.Single().OpenInBrowserCommand.Execute(null);
         Assert.Equal(["https://builds.example/long", "https://wiki.example/?s=Long"], opened.Select(u => u.AbsoluteUri));
@@ -560,7 +560,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
         await EditSite("shop.example", "Wiki", "https://shop.example/items/{some_name}");
         Assert.Equal([("Market", "https://else.example/bow"), ("Wiki", "https://else.example/buy")], Row("Long Bow").Found.Select(f => (f.Name, f.Url)));
         Assert.Contains("# main", Read("game.yaml"));
-        var settings = new SettingsViewModel(main.SettingsStore, "one") { Questions = dialogs, FilePickers = dialogs, SettingsDialogs = dialogs };
+        var settings = new SettingsViewModel(main.SettingsStore, "one", dialogs, dialogs, dialogs);
         Assert.Equal(["Market", "Wiki"], settings.Sites.Rows.Select(r => r.Name));
         dialogs.Answers.Enqueue(("", "https://wiki.example/find/{name}", ""));   // no name: it keeps the one it has
         await settings.Sites.EditCommand.ExecuteAsync(settings.Sites.Rows[0]);
@@ -727,10 +727,8 @@ public sealed partial class GoalsViewModelTests : IDisposable
         Assert.Equal((0, 1), (Row("One").Links.Count, Row("zeta").Links.Count));
         Lists.UndoCommand.Execute(null);
         Assert.Equal((1, 0), (Row("One").Links.Count, Row("zeta").Links.Count));
-        string? copied = null;
-        Lists.CopyText = text => copied = text;
         Row("One").Links.Single().CopyCommand.Execute(null);
-        Assert.Equal("https://x.example/1", copied);
+        Assert.Equal("https://x.example/1", Assert.Single(desktop.Copied));
     }
 
     [Fact]

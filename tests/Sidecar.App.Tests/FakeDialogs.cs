@@ -9,9 +9,6 @@ namespace Sidecar.App.Tests;
 /// <summary>Answers every kind of dialog from one queue.</summary>
 internal sealed class FakeDialogs : IQuestions, IFilePickers, IGoalDialogs, IReferenceDialogs, ISettingsDialogs, IJournalDialogs
 {
-    /// <summary>This fake as every kind of dialog, as a window would give them.</summary>
-    public DialogSet Set => new(this, this, this, this, this, this);
-
     public Queue<object?> Answers { get; } = new();
     public Task<string?> AskText(string title, string prompt, string initial = "") => Task.FromResult((string?)Answers.Dequeue());
     public Task<string?> EditText(string title, string prompt, string initial, int lines = 8) => Task.FromResult((string?)Answers.Dequeue());

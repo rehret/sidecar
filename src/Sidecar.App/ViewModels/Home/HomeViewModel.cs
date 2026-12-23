@@ -24,9 +24,6 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
 {
     private const int FewEntries = 3, MostListed = 3, ManyEntries = 8, MostGoals = 4, MostLately = 6, LongAwayDays = 14;
 
-    /// <summary>Asks for changes to a journal entry. Set by the main view model.</summary>
-    public IJournalDialogs? JournalDialogs { get; set; }
-
     private readonly ListsViewModel lists;
     private readonly NowPlaying nowPlaying;
     private readonly GamePages pages;
@@ -37,6 +34,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     private readonly ReferenceViewModel reference;
     private readonly PlaySessions plays;
     private readonly Func<DateTime> clock;
+    private readonly IJournalDialogs journalDialogs;
     private Journal journal = new([], []);
     private PlaySession? last;
     private string? shownFor;   // the playthrough the boxes and the Undo belong to
@@ -51,8 +49,9 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     /// <param name="messenger">The window's messages, for opening pages and notes.</param>
     /// <param name="notes">Read for whether there are notes, and the one edited last.</param>
     /// <param name="reference">Read for whether there's reference material.</param>
-    public HomeViewModel(ListsViewModel lists, NowPlaying nowPlaying, GamePages pages, GameApps apps, StatusLine status, IMessenger messenger, NotesViewModel notes, ReferenceViewModel reference, PlaySessions plays, Func<DateTime> clock)
+    public HomeViewModel(ListsViewModel lists, NowPlaying nowPlaying, GamePages pages, GameApps apps, StatusLine status, IMessenger messenger, NotesViewModel notes, ReferenceViewModel reference, PlaySessions plays, Func<DateTime> clock, IJournalDialogs journalDialogs)
     {
+        this.journalDialogs = journalDialogs;
         (this.lists, this.nowPlaying, this.pages, this.apps, this.status, this.messenger, this.notes, this.reference, this.plays, this.clock) = (lists, nowPlaying, pages, apps, status, messenger, notes, reference, plays, clock);
         LastBox = new JournalBoxViewModel(box => Save(box, aboutLast: true), KeepDrafts);
         NowBox = new JournalBoxViewModel(box => Save(box, aboutLast: false), KeepDrafts);
@@ -336,7 +335,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     public async Task Edit(JournalEntry entry)
     {
         var (typed, problem) = ((entry.Happened, entry.Next), (string?)null);
-        while (JournalDialogs is not null && await JournalDialogs.EditJournal(typed.Happened, typed.Next, problem) is { } text)
+        while (await journalDialogs.EditJournal(typed.Happened, typed.Next, problem) is { } text)
         {
             var changed = entry with { Happened = JournalEntry.Clean(text.Happened), Next = JournalEntry.Clean(text.Next) };
             if (changed == entry || Do(j => j.Update(entry, changed), "Changed the entry", j => j.Update(changed, entry))) break;

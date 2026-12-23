@@ -14,12 +14,17 @@ public sealed partial class NoticeLineViewModel : ObservableObject
     private ITellsWhatHappened? last;   // whose change Undo takes back
     private string? lastSaid;
 
-    public NoticeLineViewModel() => timer.Tick += (_, _) => Hide();
+    /// <param name="parts">Every part of the window that says what it did.</param>
+    public NoticeLineViewModel(IEnumerable<ITellsWhatHappened> parts)
+    {
+        timer.Tick += (_, _) => Hide();
+        foreach (var part in parts) Follow(part);
+    }
 
     [ObservableProperty] private string? text;
     [ObservableProperty] private bool offersUndo;
 
-    public void Follow(ITellsWhatHappened part)
+    private void Follow(ITellsWhatHappened part)
     {
         part.Said += (said, undoes) =>
         {

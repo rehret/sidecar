@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using Autofac;
 using CommunityToolkit.Mvvm.Messaging;
 using Sidecar.App.Services.Dialogs;
 using Sidecar.App.ViewModels;
@@ -52,7 +53,7 @@ public sealed class ReferenceViewModelTests : IDisposable
     private readonly FakeDialogs dialogs = new();
     private readonly List<string> reports = [];
     private readonly List<ListLink> opened = [];
-    private readonly GamePages pages = new();
+    private GamePages pages = new();   // the window's, once a test opens Reference
 
     public void Dispose() => Directory.Delete(folder, true);
 
@@ -70,13 +71,13 @@ public sealed class ReferenceViewModelTests : IDisposable
 
     private async Task<ReferenceViewModel> Open()
     {
-        var status = new StatusLine();
+        // The window's parts without the window itself: in its place, links that are opened are kept.
+        var window = TestWindow.Open(new SettingsStore(Path.Combine(folder, "settings.yaml")), new AppLauncher(new Host()), () => new DateTime(2026, 12, 18), bin, dialogs: dialogs);
+        var status = window.Resolve<StatusLine>();
         status.PropertyChanged += (_, _) => { if (status.Message is { } message) reports.Add(message); };
-        // In place of the window: links that are opened are kept, and a change reads the cards again as the lists would.
-        var (nowPlaying, messenger) = (new NowPlaying(), new WeakReferenceMessenger());
-        messenger.Register<LinkWanted>(this, (_, m) => opened.Add(m.Link.Link));
-        messenger.Register<CardsChanged>(this, (_, _) => nowPlaying.ReportReloaded());
-        var reference = new ReferenceViewModel(nowPlaying, pages, status, messenger, bin, () => new DateTime(2026, 12, 18)) { Questions = dialogs, FilePickers = dialogs, ReferenceDialogs = dialogs, GoalDialogs = dialogs };
+        window.Resolve<IMessenger>().Register<LinkWanted>(this, (_, m) => opened.Add(m.Link.Link));
+        pages = window.Resolve<GamePages>();
+        var reference = window.Resolve<ReferenceViewModel>();
         reference.Show(GameLibrary.LoadGame(Game("one")));
         await reference.Reading;
         return reference;
@@ -341,7 +342,7 @@ public sealed class ReferenceViewModelTests : IDisposable
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
         var host = new Host();
-        var main = new MainViewModel(store, new AppLauncher(host), recycleBin: new Bin()) { Dialogs = dialogs.Set };
+        var main = TestWindow.Build(store, new AppLauncher(host), recycleBin: new Bin(), dialogs: dialogs);
         main.Reload(launchAutostart: false, selectFolder: "two");
 
         var search = main.NewSearch();
@@ -377,7 +378,7 @@ public sealed class ReferenceViewModelTests : IDisposable
         Write();
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
-        var main = new MainViewModel(store, new AppLauncher(new Host()), recycleBin: new Bin()) { Dialogs = dialogs.Set };
+        var main = TestWindow.Build(store, new AppLauncher(new Host()), recycleBin: new Bin(), dialogs: dialogs);
         main.Reload(launchAutostart: false, selectFolder: "one");
         (bool Home, bool Page, bool Reference) Shown() => (main.ShowsHome, main.ShowsPage, main.Reference.IsOpen);
 

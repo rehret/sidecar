@@ -13,8 +13,8 @@ namespace Sidecar.App.ViewModels.Lists;
 public sealed partial class ListScreenViewModel(ListsViewModel owner, GoalList list) : ObservableObject
 {
     public ListsViewModel Owner => owner;
-    public IQuestions? Questions => owner.Questions;
-    public IGoalDialogs? GoalDialogs => owner.GoalDialogs;
+    public IQuestions Questions => owner.Questions;
+    public IGoalDialogs GoalDialogs => owner.GoalDialogs;
     public GoalList List { get; private set; } = list;
     public string File => List.Definition.File;
     public string Name => List.Definition.Name;
@@ -117,7 +117,6 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GoalList l
     [RelayCommand]
     private async Task Group()
     {
-        if (Questions is null || GoalDialogs is null) return;
         var plain = List.Definition.Goals.Where(e => e.Needs.Count == 0).Select(e => e.Title).ToList();
         if (plain.Count == 0) { await Questions.Inform("Group entries under a goal", "Only entries without needs of their own can be grouped, and this list has none."); return; }
         // A list made for one goal tends to be named after it.
@@ -143,13 +142,13 @@ public sealed partial class ListScreenViewModel(ListsViewModel owner, GoalList l
     [RelayCommand]
     private async Task Rename()
     {
-        if (Questions is not null && await Questions.AskText("Rename list", "New name:", Name) is { } name && name != Name) owner.Do(() => owner.ListEditor.RenameList(List.Definition, name));
+        if (await Questions.AskText("Rename list", "New name:", Name) is { } name && name != Name) owner.Do(() => owner.ListEditor.RenameList(List.Definition, name));
     }
 
     [RelayCommand]
     private async Task Delete()
     {
-        if (Questions is null || !await Questions.Confirm("Delete list", $"Move \"{Name}\" to the Recycle Bin? What you've ticked is kept, in case you restore it.", "Delete")) return;
+        if (!await Questions.Confirm("Delete list", $"Move \"{Name}\" to the Recycle Bin? What you've ticked is kept, in case you restore it.", "Delete")) return;
         owner.Do(() => owner.ListEditor.DeleteList(List.Definition));
     }
 

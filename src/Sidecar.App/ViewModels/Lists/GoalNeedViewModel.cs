@@ -56,7 +56,7 @@ public sealed partial class GoalNeedViewModel(ListScreenViewModel screen, Goal g
     [RelayCommand]
     private async Task MoveToGoal()
     {
-        if (screen.Questions is not { } questions) return;
+        var questions = screen.Questions;
         var others = Names.InOrder(list.Goals.Select(e => e.Title).Where(t => !Names.Same(t, title)), t => t);
         if (others.Count == 0) await questions.Inform("Move to another goal", "This list has no other goal.");
         else if (await questions.Pick("Move to another goal", $"Which goal needs \"{Name}\"?", others) is { } at) Owner.Do(() => Owner.ListEditor.MoveNeedTo(list, title, Name, others[at]));
@@ -75,7 +75,7 @@ public sealed partial class GoalNeedViewModel(ListScreenViewModel screen, Goal g
     private async Task Edit()
     {
         var now = new RequirementChange(Name, need.Amount, UsedUp, need.GoalSpecific, need.Optional);
-        if (screen.Questions is not { } questions || screen.GoalDialogs is not { } goalDialogs) return;
+        var (questions, goalDialogs) = (screen.Questions, screen.GoalDialogs);
         if (await goalDialogs.EditNeed(now) is not { } to || to == now) return;
         var (inList, goalTitle, everywhere) = (list, title, true);
         if (!now.GoalSpecific && !to.GoalSpecific && !Names.Same(to.Name, now.Name) && Owner.Everywhere.Goals.Select(g => g.Definition).Count(e => e.Needs.Any(n => !n.GoalSpecific && Names.Same(n.Name, now.Name))) is var users and > 1)
@@ -90,7 +90,7 @@ public sealed partial class GoalNeedViewModel(ListScreenViewModel screen, Goal g
     [RelayCommand]
     private async Task AddLink()
     {
-        if (screen.GoalDialogs is not null && await screen.GoalDialogs.EditLink(Name) is { } link) Owner.Do(() => Owner.ListEditor.AddLink(list, title, Name, link));
+        if (await screen.GoalDialogs.EditLink(Name) is { } link) Owner.Do(() => Owner.ListEditor.AddLink(list, title, Name, link));
     }
 
     /// <summary>Moves it among the needs it's shown with: the required ones, or the nice to have.</summary>

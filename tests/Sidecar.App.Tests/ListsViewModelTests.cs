@@ -53,7 +53,7 @@ public sealed class ListsViewModelTests : IDisposable
             Write(name, "game.yaml", $"name: {name}\npages:\n  - title: A\n    url: https://x.example/a\n  - title: B\n    url: https://x.example/b\n");
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
-        main = new MainViewModel(store, new AppLauncher(new NoApps())) { Dialogs = dialogs.Set };
+        main = TestWindow.Build(store, new AppLauncher(new NoApps()), dialogs: dialogs);
     }
 
     public void Dispose()
@@ -178,7 +178,7 @@ public sealed class ListsViewModelTests : IDisposable
     public async Task Undo_never_reaches_another_playthrough_or_a_changed_list()
     {
         Open();
-        var settings = new SettingsViewModel(main.SettingsStore, "one") { Questions = dialogs, FilePickers = dialogs, SettingsDialogs = dialogs };
+        var settings = new SettingsViewModel(main.SettingsStore, "one", dialogs, dialogs, dialogs);
         dialogs.Answers.Enqueue("Two");
         await settings.AddPlaythroughCommand.ExecuteAsync(null);
         main.Reload();
@@ -511,7 +511,7 @@ public sealed class ListsViewModelTests : IDisposable
         Open();
         Assert.False(Lists.HasSeveral);
         Lists.Needs[0].ToggleCommand.Execute(null);
-        var settings = new SettingsViewModel(main.SettingsStore, "one") { Questions = dialogs, FilePickers = dialogs, SettingsDialogs = dialogs };
+        var settings = new SettingsViewModel(main.SettingsStore, "one", dialogs, dialogs, dialogs);
         dialogs.Answers.Enqueue("Second run");
         await settings.AddPlaythroughCommand.ExecuteAsync(null);
         Assert.Null(settings.Error);

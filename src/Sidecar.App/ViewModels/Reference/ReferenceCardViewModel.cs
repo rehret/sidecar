@@ -41,8 +41,9 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
 
     private void ReadGoal()
     {
-        (Standing, Share, IsFinished, CanStart, HasGoal) = (null, 0, false, owner.Lists is not null, false);
-        if (owner.Lists is not { } lists || Item.Id is not { } id) return;
+        (Standing, Share, IsFinished, CanStart, HasGoal) = (null, 0, false, true, false);
+        var lists = owner.Lists;
+        if (Item.Id is not { } id) return;
         if (lists.Playthrough.FindCard(id) is not { } card) return;
         var included = card.Goal is { } connected ? IncludedViewModel.For(lists, connected) : IncludedViewModel.For(lists, card);
         var inside = included.Select(row => row.Name).ToList();

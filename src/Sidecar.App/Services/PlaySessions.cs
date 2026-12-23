@@ -3,9 +3,10 @@ using Sidecar.Core.Config;
 namespace Sidecar.App.Services;
 
 /// <summary>When each playthrough was played, kept while Sidecar runs. The window saves it in window.json.</summary>
-public sealed class PlaySessions(Func<DateTime> clock)
+/// <param name="layout">The window as it was left, with the sessions it saved.</param>
+public sealed class PlaySessions(Func<DateTime> clock, WindowLayout layout)
 {
-    private Dictionary<string, PlayRecord> records = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, PlayRecord> records = Keep(layout.Sessions ?? new Dictionary<string, PlayRecord>());
 
     /// <summary>Something changed; true when it's worth saving at once, such as a new session.</summary>
     public event Action<bool>? Changed;
@@ -13,8 +14,12 @@ public sealed class PlaySessions(Func<DateTime> clock)
     public IReadOnlyDictionary<string, PlayRecord> Records
     {
         get => new Dictionary<string, PlayRecord>(records);
-        set => records = value.Where(r => r.Value is not null).ToDictionary(r => r.Key, r => r.Value, StringComparer.OrdinalIgnoreCase);
+        set => records = Keep(value);
     }
+
+    /// <summary>The records that hold something, a file being able to hold nulls.</summary>
+    private static Dictionary<string, PlayRecord> Keep(IReadOnlyDictionary<string, PlayRecord> saved) =>
+        saved.Where(r => r.Value is not null).ToDictionary(r => r.Key, r => r.Value, StringComparer.OrdinalIgnoreCase);
 
     public static string BuildKey(string game, string playthrough) => $"{game}/{playthrough}";
 

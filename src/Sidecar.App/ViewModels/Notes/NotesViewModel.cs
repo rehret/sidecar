@@ -33,19 +33,18 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
     /// <param name="nowPlaying">The open game and playthrough, which say what notes can link to.</param>
     /// <param name="status">The line at the bottom of the window, for what went wrong.</param>
     /// <param name="messenger">The window's messages: what this asks of the others, and what they ask of it.</param>
-    public NotesViewModel(NowPlaying nowPlaying, StatusLine status, IMessenger messenger, IRecycleBin? recycleBin = null, string? rescueFolder = null)
+    public NotesViewModel(NowPlaying nowPlaying, StatusLine status, IMessenger messenger, IQuestions questions, IRecycleBin recycleBin, string? rescueFolder = null)
     {
         this.rescueFolder = rescueFolder ?? AppSettings.RescuedNotesFolder;
-        (this.nowPlaying, this.status, this.messenger) = (nowPlaying, status, messenger);
+        (this.nowPlaying, this.status, this.messenger, this.questions, this.recycleBin) = (nowPlaying, status, messenger, questions, recycleBin);
         messenger.RegisterAll(this);
         nowPlaying.Reloaded += () => ShowLinks(nowPlaying.Map, nowPlaying.FindLinkChoices());
-        this.recycleBin = recycleBin ?? new WindowsRecycleBin();
         Picker = new NotePickerViewModel(() => Notes, () => SelectedNote, note => { back.Clear(); SelectedNote = note; OnPropertyChanged(nameof(CanGoBack)); messenger.Send(new ScreenUsed()); });
         saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         saveTimer.Tick += (_, _) => { saveTimer.Stop(); Flush(); };
     }
 
-    public IQuestions? Questions { get; set; }
+    private readonly IQuestions questions;
 
     /// <summary>Raised to put text in the editor, with a number the editor sends back with each change.</summary>
     public event Action<string, EditorLoad, int>? EditorLoadRequested;
@@ -290,8 +289,8 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
     [RelayCommand]
     private async Task NewNote()
     {
-        if (Game is null || Questions is null) return;
-        var title = await Questions.AskText("New note", "Note title:");
+        if (Game is null) return;
+        var title = await questions.AskText("New note", "Note title:");
         if (title is null) return;
         try
         {
@@ -307,8 +306,8 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
     [RelayCommand]
     private async Task RenameNote()
     {
-        if (SelectedNote is not { } note || Questions is null) return;
-        var title = await Questions.AskText("Rename note", "New title:", note.Title);
+        if (SelectedNote is not { } note) return;
+        var title = await questions.AskText("Rename note", "New title:", note.Title);
         if (title is null || title == note.Title || Rename(note.Path, title) is not { } path) return;
         renamed = (path, note.Title);
         (Notice, CanUndo) = ($"{note.Title} is called {NoteFiles.Title(path)} now", true);
@@ -357,8 +356,8 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
     [RelayCommand]
     private async Task DeleteNote()
     {
-        if (SelectedNote is not { } note || Questions is null) return;
-        if (!await Questions.Confirm("Delete note", $"Move \"{note.Title}\" to the Recycle Bin?", "Delete")) return;
+        if (SelectedNote is not { } note) return;
+        if (!await questions.Confirm("Delete note", $"Move \"{note.Title}\" to the Recycle Bin?", "Delete")) return;
         try
         {
             FlushOrCopy();
@@ -394,12 +393,12 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
 
     private async Task ResolveConflict(NoteSession note)
     {
-        if (Questions is null || resolvingConflict) return;
+        if (resolvingConflict) return;
         resolvingConflict = true;
         try
         {
             saveTimer.Stop();
-            var choice = await Questions.Choose("Note changed",
+            var choice = await questions.Choose("Note changed",
                 $"\"{NoteFiles.Title(note.Path)}\" changed outside Sidecar while you had unsaved edits here. " +
                 "Keeping yours moves the other version to the Recycle Bin.",
                 "Keep my version", "Load the version on disk");

@@ -131,7 +131,7 @@ public partial class HomeView : UserControl
     {
         var icon = name == GamePicture.Icon;
         var title = icon ? $"An icon for {game.DisplayName}: a picture, or the game's own program" : $"A picture for {game.DisplayName}";
-        if (main.Dialogs is not null && await main.Dialogs.FilePickers.PickPicture(title, icon) is { } path) main.SetPicture(game.FolderPath, () => icon ? GameIcons.ReadIcon(path) : File.ReadAllBytes(path), name);
+        if (await main.PickPicture(title, icon) is { } path) main.SetPicture(game.FolderPath, () => icon ? GameIcons.ReadIcon(path) : File.ReadAllBytes(path), name);
     }
 
     private async Task Paste(MainViewModel main, GameEntry game, string name)

@@ -44,6 +44,7 @@ public sealed class GoalCardTests : IDisposable
 
     private readonly string folder = Directory.CreateTempSubdirectory("sidecar-cards").FullName;
     private readonly FakeDialogs dialogs = new();
+    private readonly FakeDesktop desktop = new();
     private readonly MainViewModel main;
     private ListsViewModel Lists => main.Lists;
     private ReferenceViewModel Reference => main.Reference;
@@ -56,7 +57,7 @@ public sealed class GoalCardTests : IDisposable
         Write("reference/keys.csv", "Key,Chance\nDock,10%\n");
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
-        main = new MainViewModel(store, new AppLauncher(new NoApps()), () => new DateTime(2026, 12, 20), new Bin()) { Dialogs = dialogs.Set };
+        main = TestWindow.Build(store, new AppLauncher(new NoApps()), () => new DateTime(2026, 12, 20), new Bin(), dialogs: dialogs, desktop: desktop, pictures: new PagePictures(Path.Combine(folder, "pictures")));
         main.Reload(selectFolder: "one");
     }
 
@@ -107,6 +108,16 @@ public sealed class GoalCardTests : IDisposable
         Lists.ShowList("goals");
         Lists.OpenList = null;
         Assert.True(main.ShowsHome);   // no page was open behind the list
+    }
+
+    [Fact]
+    public void A_card_copies_its_link_and_opens_its_page_or_file_outside_Sidecar()
+    {
+        Reference.CopyLink(Card("Boss").Item);
+        Assert.Equal("https://b.example/boss", Assert.Single(desktop.Copied));
+        Reference.OpenInBrowser(Card("Boss").Item);
+        Reference.OpenFile(Card("Keys").Item);
+        Assert.Equal(["https://b.example/boss", Path.Combine(Game, "reference", "keys.csv")], desktop.Opened.Select(u => u.IsFile ? u.LocalPath : u.AbsoluteUri));
     }
 
     [Fact]
@@ -445,7 +456,6 @@ public sealed class GoalCardTests : IDisposable
     [Fact]
     public async Task A_picture_is_wanted_for_a_web_page_card_unless_one_was_chosen_or_none_is_wanted()
     {
-        Reference.Pictures = new PagePictures(Path.Combine(folder, "pictures"));
         Assert.Null(Reference.PictureWanted("https://b.example/else"));
         Assert.Equal(0, Reference.PictureWanted("https://b.example/boss"));
         Card("Boss").RemovePictureCommand.Execute(null);

@@ -66,7 +66,7 @@ public sealed class HomeViewModelTests : IDisposable
         Write("one", "lists/goals.yaml", Goals);
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
         store.SaveConfigFolder(folder);
-        main = new MainViewModel(store, new AppLauncher(host), () => now, new Bin(), new SteamLibrary(null)) { Dialogs = dialogs.Set };
+        main = TestWindow.Build(store, new AppLauncher(host), () => now, new Bin(), new SteamLibrary(null), dialogs: dialogs);
         main.Reload(selectFolder: "one");
     }
 
@@ -226,6 +226,7 @@ public sealed class HomeViewModelTests : IDisposable
         Assert.Equal(["Two", "One"], Saved.Select(e => e.Happened));
         Home.Earlier[0].DeleteCommand.Execute(null);
         Assert.Single(Saved);
+        Assert.Equal(("Deleted the entry", true), (main.Notices.Text, main.Notices.OffersUndo));   // said on the window's notice line
         Home.UndoCommand.Execute(null);
         Assert.Equal(["Two", "One"], Saved.Select(e => e.Happened));
         Assert.Null(Home.Notice);
@@ -433,9 +434,9 @@ public sealed class HomeViewModelTests : IDisposable
         main.Plays.RecordUse("two/main");
         Directory.Delete(Path.Combine(game, "playthroughs", hard), true);
         Directory.Delete(Path.Combine(folder, "games", "two"), true);
-        main.FollowSettings(new SettingsViewModel(main.SettingsStore, "one"), "another folder");
+        main.FollowSettings(new SettingsViewModel(main.SettingsStore, "one", dialogs, dialogs, dialogs), "another folder");
         Assert.Equal(3, main.Plays.Records.Count);
-        main.FollowSettings(new SettingsViewModel(main.SettingsStore, "one"), main.ConfigFolder);
+        main.FollowSettings(new SettingsViewModel(main.SettingsStore, "one", dialogs, dialogs, dialogs), main.ConfigFolder);
         Assert.Equal("one/main", Assert.Single(main.Plays.Records).Key);
     }
 
