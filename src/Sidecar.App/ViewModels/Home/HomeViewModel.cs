@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Sidecar.App.Services;
 using Sidecar.App.Services.Dialogs;
 using Sidecar.App.ViewModels.Lists;
+using Sidecar.App.ViewModels.Messages;
 using Sidecar.App.ViewModels.Notes;
 using Sidecar.App.ViewModels.Reference;
 using Sidecar.Core.Config;
@@ -30,6 +32,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     private readonly GamePages pages;
     private readonly GameApps apps;
     private readonly StatusLine status;
+    private readonly IMessenger messenger;
     private readonly NotesViewModel notes;
     private readonly ReferenceViewModel reference;
     private readonly PlaySessions plays;
@@ -44,12 +47,13 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     public bool CanUndo => undo is not null;
     public event Action<string, bool>? Said;
 
-    /// <param name="main">For opening pages and notes, and the lists' goals.</param>
+    /// <param name="main">For the lists' goals.</param>
+    /// <param name="messenger">The window's messages, for opening pages and notes.</param>
     /// <param name="notes">Read for whether there are notes, and the one edited last.</param>
     /// <param name="reference">Read for whether there's reference material.</param>
-    public HomeViewModel(MainViewModel main, NowPlaying nowPlaying, GamePages pages, GameApps apps, StatusLine status, NotesViewModel notes, ReferenceViewModel reference, PlaySessions plays, Func<DateTime> clock)
+    public HomeViewModel(MainViewModel main, NowPlaying nowPlaying, GamePages pages, GameApps apps, StatusLine status, IMessenger messenger, NotesViewModel notes, ReferenceViewModel reference, PlaySessions plays, Func<DateTime> clock)
     {
-        (this.main, this.nowPlaying, this.pages, this.apps, this.status, this.notes, this.reference, this.plays, this.clock) = (main, nowPlaying, pages, apps, status, notes, reference, plays, clock);
+        (this.main, this.nowPlaying, this.pages, this.apps, this.status, this.messenger, this.notes, this.reference, this.plays, this.clock) = (main, nowPlaying, pages, apps, status, messenger, notes, reference, plays, clock);
         LastBox = new JournalBoxViewModel(box => Save(box, aboutLast: true), KeepDrafts);
         NowBox = new JournalBoxViewModel(box => Save(box, aboutLast: false), KeepDrafts);
     }
@@ -242,7 +246,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     {
         var from = last?.PageUrl is not null ? last : now?.PageUrl is not null ? now : null;
         var first = pages.Pages.FirstOrDefault(p => !p.IsLinked);
-        opens = from is not null ? () => main.OpenAddress(from.PageTitle, from.PageUrl!, from.PageHome) : first is not null ? () => main.OpenPage(first) : null;
+        opens = from is not null ? () => messenger.Send(new AddressWanted(from.PageTitle, from.PageUrl!, from.PageHome)) : first is not null ? () => messenger.Send(new PageWanted(first)) : null;
         var title = from is not null ? from.PageTitle : first?.Title;
         LastPage = opens is null ? null : "Open " + (string.IsNullOrWhiteSpace(title) ? "the last page" : title);
         note = notes.Notes.OrderByDescending(n => Edited(n.Path)).FirstOrDefault();
@@ -254,7 +258,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     /// <summary>The note edited last, which opens beside home.</summary>
     public string? LatestNote => note?.Title;
     public bool HasApps => apps.HasApps;
-    [RelayCommand] private void OpenLatestNote() { if (note is not null) main.OpenNote(note); }
+    [RelayCommand] private void OpenLatestNote() { if (note is not null) messenger.Send(new NoteWanted(note.Path)); }
     [RelayCommand] private Task StartApps() => apps.LaunchAllAsync();
     [RelayCommand] private Task NewList() => Lists.NewListWith(null);
 

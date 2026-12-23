@@ -95,6 +95,61 @@ public sealed class GoalCardTests : IDisposable
     }
 
     [Fact]
+    public void The_center_shows_a_list_or_the_reference_material_and_goes_home_when_both_close()
+    {
+        Write("lists/goals.yaml", "name: Goals\nentries:\n  - title: Boss\n");
+        Lists.Reload();
+        Reference.Open();
+        Lists.ShowList("goals");
+        Assert.False(Reference.IsOpen);
+        Reference.Open();
+        Assert.False(Lists.IsListOpen);
+        Lists.ShowList("goals");
+        Lists.OpenList = null;
+        Assert.True(main.ShowsHome);   // no page was open behind the list
+    }
+
+    [Fact]
+    public void Opening_a_card_counts_as_playing()
+    {
+        Write("lists/goals.yaml", "name: Goals\nentries:\n  - title: Boss\n");
+        Lists.Reload();
+        Assert.Empty(main.Plays.Records);
+        Card("Keys").OpenCommand.Execute(null);
+        Assert.Equal("one/main", Assert.Single(main.Plays.Records).Key);
+    }
+
+    [Fact]
+    public async Task Starting_a_card_whose_goal_is_for_later_starts_that_goal()
+    {
+        Pinned();
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: goals\n    title: Boss\n    place: later\n");
+        Lists.Reload();
+        await Card("Boss").StartCommand.ExecuteAsync(null);
+        Assert.Equal("Boss", Assert.Single(Lists.Playthrough.ActiveGoals).Definition.Title);
+    }
+
+    [Fact]
+    public async Task A_card_with_a_goal_includes_as_its_goal_with_the_other_goals_on_offer()
+    {
+        Pinned();
+        Write("lists/goals.yaml", "name: Goals\nentries:\n  - title: Boss\n    card: boss\n  - title: Gate\n");
+        Lists.Reload();
+        dialogs.Answers.Enqueue("Gate");
+        await Card("Boss").IncludeCommand.ExecuteAsync(null);
+        Assert.Contains("Gate", dialogs.Pickable);
+    }
+
+    [Fact]
+    public void A_goal_whose_card_is_gone_opens_in_its_list()
+    {
+        Write("lists/goals.yaml", "name: Goals\nentries:\n  - title: Boss\n    card: gone\n");
+        Lists.Reload();
+        Lists.OpenGoal(Lists.Playthrough.Goals.Single());
+        Assert.True(Row("Boss").IsOpen);
+    }
+
+    [Fact]
     public void Only_the_last_change_in_the_window_can_be_undone()
     {
         Write("lists/goals.yaml", "name: Goals\nentries:\n  - title: Boss\n");

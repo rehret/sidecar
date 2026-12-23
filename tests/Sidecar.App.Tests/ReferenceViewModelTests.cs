@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Text;
+using CommunityToolkit.Mvvm.Messaging;
 using Sidecar.App.Services.Dialogs;
 using Sidecar.App.ViewModels;
+using Sidecar.App.ViewModels.Messages;
 using Sidecar.App.ViewModels.Reference;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
@@ -70,7 +72,11 @@ public sealed class ReferenceViewModelTests : IDisposable
     {
         var status = new StatusLine();
         status.PropertyChanged += (_, _) => { if (status.Message is { } message) reports.Add(message); };
-        var reference = new ReferenceViewModel(new NowPlaying(), pages, status, opened.Add, bin, () => new DateTime(2026, 12, 18)) { Questions = dialogs, FilePickers = dialogs, ReferenceDialogs = dialogs, GoalDialogs = dialogs };
+        // In place of the window: links that are opened are kept, and a change reads the cards again as the lists would.
+        var (nowPlaying, messenger) = (new NowPlaying(), new WeakReferenceMessenger());
+        messenger.Register<LinkWanted>(this, (_, m) => opened.Add(m.Link.Link));
+        messenger.Register<CardsChanged>(this, (_, _) => nowPlaying.ReportReloaded());
+        var reference = new ReferenceViewModel(nowPlaying, pages, status, messenger, bin, () => new DateTime(2026, 12, 18)) { Questions = dialogs, FilePickers = dialogs, ReferenceDialogs = dialogs, GoalDialogs = dialogs };
         reference.Show(GameLibrary.LoadGame(Game("one")));
         await reference.Reading;
         return reference;

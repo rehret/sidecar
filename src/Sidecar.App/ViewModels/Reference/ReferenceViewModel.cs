@@ -2,9 +2,11 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Sidecar.App.Services.Dialogs;
 using Sidecar.App.Services.Pictures;
 using Sidecar.App.ViewModels.Lists;
+using Sidecar.App.ViewModels.Messages;
 using Sidecar.Core.Config;
 using Sidecar.Core.IO;
 using Sidecar.Core.Lists;
@@ -21,12 +23,12 @@ namespace Sidecar.App.ViewModels.Reference;
 /// The game's reference material: the cards, what narrows them, and the item that's open.
 /// Every change is written right away, then everything is read again and the cards are updated in place.
 /// </summary>
-public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHappened
+public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHappened, IRecipient<CardWanted>
 {
     private readonly NowPlaying nowPlaying;
     private readonly GamePages pages;
     private readonly StatusLine status;
-    private readonly Action<ListLink> openLink;
+    private readonly IMessenger messenger;
     private readonly IRecycleBin recycleBin;
     private readonly Func<DateTime> clock;
     private readonly Dictionary<string, (DateTime Changed, long Size, FilePreview Preview)> previews = new(StringComparer.OrdinalIgnoreCase);
@@ -43,10 +45,12 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     /// <param name="nowPlaying">The open game and playthrough, where the goals for cards are. This reads again whenever they do.</param>
     /// <param name="pages">The game's pages, whose picked one is likely where something copied came from.</param>
     /// <param name="status">The line at the bottom of the window, for what went wrong.</param>
-    public ReferenceViewModel(NowPlaying nowPlaying, GamePages pages, StatusLine status, Action<ListLink> openLink, IRecycleBin recycleBin, Func<DateTime> clock)
+    /// <param name="messenger">The window's messages: what this asks of the others, and what they ask of it.</param>
+    public ReferenceViewModel(NowPlaying nowPlaying, GamePages pages, StatusLine status, IMessenger messenger, IRecycleBin recycleBin, Func<DateTime> clock)
     {
-        (this.nowPlaying, this.pages, this.status, this.openLink, this.recycleBin, this.clock) = (nowPlaying, pages, status, openLink, recycleBin, clock);
+        (this.nowPlaying, this.pages, this.status, this.messenger, this.recycleBin, this.clock) = (nowPlaying, pages, status, messenger, recycleBin, clock);
         nowPlaying.Reloaded += Reload;   // it watches the whole game folder
+        messenger.RegisterAll(this);
     }
 
     public IQuestions? Questions { get; set; }
@@ -57,13 +61,8 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     /// <summary>The game's lists, where the goals for cards are.</summary>
     public ListsViewModel? Lists { get; set; }
 
-    /// <summary>The game's own settings were changed, such as what's in the sidebar.</summary>
-    public event Action? SettingsChanged;
-
     public event Action<string, bool>? Said;
 
-    /// <summary>Something was opened or changed here.</summary>
-    public event Action? Used;
 
     public ObservableCollection<ReferenceCardViewModel> Cards { get; } = [];
     /// <summary>The same cards under headings. One in several groups is under each.</summary>
@@ -81,7 +80,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
             if (game is null) return;
             SectionsOf[game.FolderName] = value.ToString();
             ShowCards();
-            Used?.Invoke();
+            messenger.Send(new ScreenUsed());
         }
     }
     public string ByText => By switch { SectionsBy.Kind => "By kind", SectionsBy.None => "No sections", _ => "By group" };
@@ -376,7 +375,20 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     {
         if (item is not WebPageCard page) return;
         var address = page.Text is { } text ? TextFragment.For(page.Url, text) : page.Url;
-        openLink(new ListLink(page.Name, address));
+        messenger.Send(new LinkWanted(new OpenedLink(new ListLink(page.Name, address))));
+    }
+
+    public void Receive(CardWanted message)
+    {
+        if (!OpenCard(message.Id) && message.OrElse is { } place) messenger.Send(place);
+    }
+
+    /// <summary>The window is told when this comes into the center or leaves it, before the views are, as it always was.</summary>
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(IsOpen) && IsOpen) messenger.Send(new CardOpened());
+        else if (e.PropertyName == nameof(IsOpen)) messenger.Send(new CardClosed());
+        base.OnPropertyChanged(e);
     }
 
     /// <summary>Opens a card's own page. False when there's no such card.</summary>
@@ -397,7 +409,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         {
             if (inside) OpenOwnPage(card.Item); else OpenItem(card.Item);
         }
-        else openLink(new ListLink(title, url));
+        else messenger.Send(new LinkWanted(new OpenedLink(new ListLink(title, url))));
     }
 
     public void OpenOwnPage(ReferenceItem item, int? at = null)
@@ -408,7 +420,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         openedCard = all.FirstOrDefault(c => ReferenceEquals(c.Item, item)) ?? all.FirstOrDefault(c => c.Item.IsSameEntry(item));
         var screen = new ReferenceItemViewModel(this, item, files.PathOf((item as FileCard)?.File ?? ""));
         Opened = screen;
-        Used?.Invoke();
+        messenger.Send(new ScreenUsed());
         if (at is not { } place) return;
         if (screen.Table is { } table) table.Show(place); else screen.Line = place;
     }
@@ -435,9 +447,9 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     public bool CanOpenFile(ReferenceItem item) => item is FileCard { IsMissing: false, Kind: not ReferenceKind.Other };
     public void OpenFile(ReferenceItem item) { if (CanOpenFile(item) && item is FileCard file && Files is { } files) Lists?.OpenOutside?.Invoke(new Uri(files.PathOf(file.File))); }
 
-    public void ShowInList(ReferenceItem item) { if (Lists is { } lists && nowPlaying.Playthrough.FindCard(item.Id)?.Goal is { } goal) lists.ShowList(goal.List.Definition.File, goal.Definition.Title); }
+    public void ShowInList(ReferenceItem item) { if (nowPlaying.Playthrough.FindCard(item.Id)?.Goal is { } goal) messenger.Send(new ListWanted(goal.List.Definition.File, goal.Definition.Title)); }
 
-    public void OpenAddress(string url) { if (GameLibrary.IsWebUrl(url)) openLink(new ListLink(null, url)); }
+    public void OpenAddress(string url) { if (GameLibrary.IsWebUrl(url)) messenger.Send(new LinkWanted(new OpenedLink(new ListLink(null, url)))); }
 
     // ---- changing ----
 
@@ -457,10 +469,9 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         catch (GameChangedException) { status.Message = "That changed outside Sidecar, so nothing was done. It's been read again; try again."; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or YamlPatchException or OperationCanceledException or Win32Exception) { status.Message = e.Message; }
         // The lists go first: what a card shows of its goal comes from there, and they tell this to read again.
-        if (settings) SettingsChanged?.Invoke();   // which reads everything
-        else if (Lists is { } lists) lists.Reload();
-        else Reload();
-        if (worked) Used?.Invoke();
+        if (settings) messenger.Send(new GameSettingsChanged());   // which reads everything
+        else messenger.Send(new CardsChanged());
+        if (worked) messenger.Send(new ScreenUsed());
         if (worked && said is not null) Said?.Invoke(said, true);
         return worked;
     }
@@ -475,10 +486,10 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     /// <summary>Makes a goal for a card and starts it, or takes one that's there already.</summary>
     public async Task StartGoal(ReferenceItem item)
     {
-        if (Questions is null || GoalDialogs is null || Lists is not { } lists || game is not { } of) return;
+        if (Questions is null || GoalDialogs is null || game is not { } of) return;
         if (nowPlaying.Playthrough.FindCard(item.Id)?.Goal is { } goal)
         {
-            lists.Start(goal.List.Definition, goal.Definition.Title);
+            messenger.Send(new GoalStartWanted(goal.List.Definition, goal.Definition.Title));
             return;
         }
         var like = nowPlaying.Playthrough.Goals
@@ -515,8 +526,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         if (item is WebPageCard page) Do(f => f.Set(page, page with { Text = null }), $"Took the highlighted text off \"{page.Name}\"");
     }
 
-    public Task Include(ReferenceItem item) => Lists is not { } lists ? Task.CompletedTask
-        : nowPlaying.Playthrough.FindCard(item.Id) is { } card ? lists.Include(card) : lists.Include(item);
+    public Task Include(ReferenceItem item) => messenger.Send(new IncludeWanted(item)).Done;
 
     public bool IsPinned(ReferenceItem item) => item.Id is not null && game?.Config.Pages.Any(p => Same(p.Card, item.Id)) == true;
 
@@ -539,7 +549,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     {
         if (undo is not { } done) return;
         Flush();
-        Lists?.Notes?.Flush();
+        messenger.Send(new GameFilesChanging());
         undoing = done;
         Do(f =>
         {
@@ -547,7 +557,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
             return [];
         }, null);
         undoing = [];
-        Lists?.Notes?.TakeChanges();
+        messenger.Send(new GameFilesChanged());
     }
 
     private void ClearNotice() => (undo, undoRename, CanUndo, Notice) = (null, null, false, null);
@@ -645,7 +655,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         if (nowPlaying.Folder is null) Do(f => f.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags), $"Changed \"{Names.Clean(answer.Title)}\"");
         else
         {
-            Lists?.Notes?.Flush();
+            messenger.Send(new GameFilesChanging());
             var links = Names.Clean(answer.Title) == item.Name ? null : nowPlaying.Open?.CreateNoteLinkEditor(recycleBin);
             LinkedRename? renamed = null;
             if (DoCards(c => links is null ? c.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags)
@@ -654,7 +664,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
                     c.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags);
                     return Names.Clean(answer.Title);
                 })).Done, () => $"Changed \"{Names.Clean(answer.Title)}\"") && renamed is { } known && CanUndo) undoRename = () => links!.Undo(known);
-            Lists?.Notes?.TakeChanges();
+            messenger.Send(new GameFilesChanged());
         }
     }
 

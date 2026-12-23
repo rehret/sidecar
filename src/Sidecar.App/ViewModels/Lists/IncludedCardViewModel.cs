@@ -40,5 +40,5 @@ public sealed class IncludedCardViewModel(ListsViewModel owner, GoalOrCard bigge
         OnPropertyChanged(string.Empty);
     }
 
-    protected override void OpenIt() => Owner.OpenCard?.Invoke(card.Id);
+    protected override void OpenIt() => Owner.OpenCard(card.Id);
 }

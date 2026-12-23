@@ -3,6 +3,8 @@ using System.Text.Json;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
+using Sidecar.App.ViewModels.Messages;
 using Sidecar.App.Services;
 using Sidecar.App.Services.Dialogs;
 using Sidecar.Core.Config;
@@ -14,10 +16,11 @@ namespace Sidecar.App.ViewModels.Notes;
 /// The notes panel: the game's notes, the open note, autosave, and changes other programs make.
 /// Edits save one second after typing stops, and whenever the note, the game or the window changes.
 /// </summary>
-public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappened, IDisposable
+public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappened, IDisposable, IRecipient<GameFilesChanging>, IRecipient<GameFilesChanged>
 {
     private readonly NowPlaying nowPlaying;
     private readonly StatusLine status;
+    private readonly IMessenger messenger;
     private readonly IRecycleBin recycleBin;
     private readonly string rescueFolder;
     private readonly DispatcherTimer saveTimer;
@@ -29,21 +32,20 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
 
     /// <param name="nowPlaying">The open game and playthrough, which say what notes can link to.</param>
     /// <param name="status">The line at the bottom of the window, for what went wrong.</param>
-    public NotesViewModel(NowPlaying nowPlaying, StatusLine status, IRecycleBin? recycleBin = null, string? rescueFolder = null)
+    /// <param name="messenger">The window's messages: what this asks of the others, and what they ask of it.</param>
+    public NotesViewModel(NowPlaying nowPlaying, StatusLine status, IMessenger messenger, IRecycleBin? recycleBin = null, string? rescueFolder = null)
     {
         this.rescueFolder = rescueFolder ?? AppSettings.RescuedNotesFolder;
-        (this.nowPlaying, this.status) = (nowPlaying, status);
+        (this.nowPlaying, this.status, this.messenger) = (nowPlaying, status, messenger);
+        messenger.RegisterAll(this);
         nowPlaying.Reloaded += () => ShowLinks(nowPlaying.Map, nowPlaying.FindLinkChoices());
         this.recycleBin = recycleBin ?? new WindowsRecycleBin();
-        Picker = new NotePickerViewModel(() => Notes, () => SelectedNote, note => { back.Clear(); SelectedNote = note; OnPropertyChanged(nameof(CanGoBack)); Used?.Invoke(); });
+        Picker = new NotePickerViewModel(() => Notes, () => SelectedNote, note => { back.Clear(); SelectedNote = note; OnPropertyChanged(nameof(CanGoBack)); messenger.Send(new ScreenUsed()); });
         saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         saveTimer.Tick += (_, _) => { saveTimer.Stop(); Flush(); };
     }
 
     public IQuestions? Questions { get; set; }
-
-    /// <summary>A note was picked or typed in.</summary>
-    public event Action? Used;
 
     /// <summary>Raised to put text in the editor, with a number the editor sends back with each change.</summary>
     public event Action<string, EditorLoad, int>? EditorLoadRequested;
@@ -59,9 +61,7 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
     private NoteMap map = NoteMap.Empty;
 
     /// <summary>A link in the note was followed: its text, and the line it's on.</summary>
-    public event Action<string, int>? LinkFollowed;
-
-    public void OnLink(string text, int line) => LinkFollowed?.Invoke(text, line);
+    public void OnLink(string text, int line) => messenger.Send(new NoteLinkFollowed(text, line));
 
     /// <summary>What "[[" can link to, the way the editor takes it.</summary>
     [ObservableProperty] private string linkChoices = "[]";
@@ -104,7 +104,7 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
         }
         SelectedNote = note;
         if (line is { } at) GoToLine(at);
-        Used?.Invoke();
+        messenger.Send(new ScreenUsed());
     }
 
     [RelayCommand]
@@ -138,6 +138,10 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
 
     /// <summary>Sidecar itself just changed notes: shows the open one as it is now, before more is typed in it.</summary>
     public void TakeChanges() => _ = RefreshFromDisk();
+
+    public void Receive(GameFilesChanging message) => Flush();
+
+    public void Receive(GameFilesChanged message) => TakeChanges();
 
     private int loadId;
 
@@ -235,7 +239,7 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
         session.Edit(text);
         saveTimer.Stop();
         saveTimer.Start();
-        Used?.Invoke();
+        messenger.Send(new ScreenUsed());
     }
 
     /// <summary>Saves any pending edit now; asks the user when the file changed outside Sidecar meanwhile.</summary>

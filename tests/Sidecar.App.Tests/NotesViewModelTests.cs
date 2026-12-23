@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.Messaging;
 using Sidecar.App.ViewModels;
 using Sidecar.App.ViewModels.Notes;
 using Sidecar.Core.Config;
@@ -15,7 +16,7 @@ public sealed class NotesViewModelTests : IDisposable
 
     public NotesViewModelTests()
     {
-        notes = new NotesViewModel(new NowPlaying(), status, rescueFolder: rescue);
+        notes = new NotesViewModel(new NowPlaying(), status, new WeakReferenceMessenger(), rescueFolder: rescue);
         Directory.CreateDirectory(Path.Combine(folder, "notes"));
         foreach (var name in new[] { "alpha", "beta" }) File.WriteAllText(PathOf(name), name);
         notes.EditorLoadRequested += (_, _, load) => lastLoad = load;

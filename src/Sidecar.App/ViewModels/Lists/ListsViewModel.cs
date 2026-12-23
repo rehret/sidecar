@@ -2,9 +2,10 @@ using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Sidecar.App.Services;
 using Sidecar.App.Services.Dialogs;
-using Sidecar.App.ViewModels.Notes;
+using Sidecar.App.ViewModels.Messages;
 using Sidecar.App.ViewModels.Settings;
 using Sidecar.Core.Config;
 using Sidecar.Core.IO;
@@ -23,10 +24,14 @@ namespace Sidecar.App.ViewModels.Lists;
 /// The game's lists: the sidebar section, the panel with what's still needed, and the list that's open.
 /// Every change is written right away, then everything is read again and the rows are updated in place.
 /// </summary>
-/// <param name="nowPlaying">Where what's read here is shown to the other screens.</param>
-/// <param name="status">The line at the bottom of the window, for what went wrong.</param>
-public sealed partial class ListsViewModel(NowPlaying nowPlaying, StatusLine status, Action<OpenedLink> openLink, IRecycleBin recycleBin, Func<DateTime> clock) : ObservableObject, ITellsWhatHappened, IDisposable
+public sealed partial class ListsViewModel : ObservableObject, ITellsWhatHappened, IDisposable,
+    IRecipient<ListWanted>, IRecipient<GoalStartWanted>, IRecipient<IncludeWanted>, IRecipient<CardsChanged>
 {
+    private readonly NowPlaying nowPlaying;
+    private readonly StatusLine status;
+    private readonly IMessenger messenger;
+    private readonly IRecycleBin recycleBin;
+    private readonly Func<DateTime> clock;
     private readonly Dictionary<string, GoalId> focusOf = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> chosen = new(StringComparer.OrdinalIgnoreCase);
     private FolderWatcher? watcher;
@@ -35,12 +40,18 @@ public sealed partial class ListsViewModel(NowPlaying nowPlaying, StatusLine sta
     private Action? undo;
     private string? shownFor;   // the playthrough the rows, the strip and the form belong to
 
+    /// <param name="nowPlaying">Where what's read here is shown to the other screens.</param>
+    /// <param name="status">The line at the bottom of the window, for what went wrong.</param>
+    /// <param name="messenger">The window's messages: what this asks of the others, and what they ask of it.</param>
+    public ListsViewModel(NowPlaying nowPlaying, StatusLine status, IMessenger messenger, IRecycleBin recycleBin, Func<DateTime> clock)
+    {
+        (this.nowPlaying, this.status, this.messenger, this.recycleBin, this.clock) = (nowPlaying, status, messenger, recycleBin, clock);
+        messenger.RegisterAll(this);
+    }
+
     public IQuestions? Questions { get; set; }
     public IGoalDialogs? GoalDialogs { get; set; }
     public ISettingsDialogs? SettingsDialogs { get; set; }
-
-    /// <summary>Something was changed here.</summary>
-    public event Action? Changed;
 
     public string? PlaythroughFolder => ChosenFolder?.Folder;
 
@@ -101,8 +112,8 @@ public sealed partial class ListsViewModel(NowPlaying nowPlaying, StatusLine sta
     public bool HasLookups => lookups.Count > 0;
     public string? OfferedLookup => game is null || lookups.Count > 0 || NoLookup.Contains(game.FolderName) ? null : LookUps.Detect(Everywhere.Lists.Select(list => list.Definition));
 
-    /// <summary>Opens a card's own page. False when there's no such card.</summary>
-    public Func<string, bool>? OpenCard { get; set; }
+    /// <summary>Opens a card's own page.</summary>
+    public void OpenCard(string id) => messenger.Send(new CardWanted(id));
 
     /// <summary>The playthrough last used in each game, by folder, to come back to.</summary>
     public IReadOnlyDictionary<string, string> Chosen
@@ -357,7 +368,7 @@ public sealed partial class ListsViewModel(NowPlaying nowPlaying, StatusLine sta
     {
         if (game is not null) NoLookup.Add(game.FolderName);
         ShowAll();
-        Changed?.Invoke();
+        messenger.Send(new ListsChanged());
     }
 
     /// <summary>Keeps a page as the one for a name, instead of what a site finds for it.</summary>
@@ -412,12 +423,6 @@ public sealed partial class ListsViewModel(NowPlaying nowPlaying, StatusLine sta
     /// <summary>How the game's notes are linked.</summary>
     public NoteMap Map => nowPlaying.Map;
 
-    /// <summary>The notes panel, whose note can be one that a change reaches.</summary>
-    public NotesViewModel? Notes { get; set; }
-
-    /// <summary>Opens a note at a line.</summary>
-    public Action<NoteMention>? OpenMention { get; set; }
-
     private NoteMap MapOf(GameEntry of, IReadOnlyList<ReferenceItem> cards, Playthrough playthrough)
     {
         var paths = NoteFiles.List(of.NotesPath);
@@ -431,7 +436,7 @@ public sealed partial class ListsViewModel(NowPlaying nowPlaying, StatusLine sta
     public IReadOnlyList<MentionViewModel> MentionsOf(ReferenceItem card) =>
         Show(Map.Mentions([NoteTargets.Of(card), .. Playthrough.FindCard(card.Id)?.Goal is { } goal ? new[] { NoteTargets.Of(goal.List.Definition, goal.Definition) } : []]));
 
-    private IReadOnlyList<MentionViewModel> Show(IReadOnlyList<NoteMention> mentions) => MentionViewModel.For(mentions, m => OpenMention?.Invoke(m));
+    private IReadOnlyList<MentionViewModel> Show(IReadOnlyList<NoteMention> mentions) => MentionViewModel.For(mentions, m => messenger.Send(new NoteWanted(m.Path, m.Line)));
 
     public NoteLinkEditor? NoteLinks => nowPlaying.Open?.CreateNoteLinkEditor(recycleBin);
 
@@ -440,7 +445,7 @@ public sealed partial class ListsViewModel(NowPlaying nowPlaying, StatusLine sta
     {
         if (NoteLinks is not { } links || list.Goals.FirstOrDefault(e => Names.Same(e.Title, title)) is not { } goal) return false;
         LinkedRename? done = null;
-        Notes?.Flush();
+        messenger.Send(new GameFilesChanging());
         var worked = Do(() => done = links.Rename(NoteTargets.Of(list, goal), () =>
         {
             var editor = ListEditor;
@@ -453,7 +458,7 @@ public sealed partial class ListsViewModel(NowPlaying nowPlaying, StatusLine sta
             Say($"{title} is called {newTitle.Trim()} now", () => links.Undo(renamed));
             undoing = renamed.Done;
         }
-        Notes?.TakeChanges();
+        messenger.Send(new GameFilesChanged());
         return worked;
     }
 
@@ -480,7 +485,7 @@ public sealed partial class ListsViewModel(NowPlaying nowPlaying, StatusLine sta
         if (failed is not null) ClearRows();   // a tick that didn't take has to come off again, so draw the rows afresh
         else ClearNotice();   // its Undo was for the state before this change
         Reload();
-        if (failed is null) Changed?.Invoke();
+        if (failed is null) messenger.Send(new ListsChanged());
         return failed;
     }
 
@@ -515,12 +520,9 @@ public sealed partial class ListsViewModel(NowPlaying nowPlaying, StatusLine sta
         undoing = done;
     }
 
-    /// <summary>The game's own file changed, so its pages have to be read again too.</summary>
-    public event Action? SettingsChanged;
-
     private void TellSettings(IReadOnlyList<FileChange> done)
     {
-        if (done.Any(c => Path.GetFileName(c.Path).Equals("game.yaml", StringComparison.OrdinalIgnoreCase))) SettingsChanged?.Invoke();
+        if (done.Any(c => Path.GetFileName(c.Path).Equals("game.yaml", StringComparison.OrdinalIgnoreCase))) messenger.Send(new GameSettingsChanged());
     }
 
     // ---- working on, later ----
@@ -618,8 +620,9 @@ public sealed partial class ListsViewModel(NowPlaying nowPlaying, StatusLine sta
     /// <summary>Goes to a goal: its card's page, or its place in its list.</summary>
     public void OpenGoal(Goal goal)
     {
-        var card = goal.Definition.Card;
-        if (card is null || OpenCard?.Invoke(card) != true) ShowList(goal.List.Definition.File, goal.Definition.Title);
+        var place = new ListWanted(goal.List.Definition.File, goal.Definition.Title);
+        if (goal.Definition.Card is { } card) messenger.Send(new CardWanted(card, OrElse: place));
+        else Receive(place);
     }
 
     /// <summary>Ticking means having enough, and using it on the finished goals that take it. Unticking means having none.</summary>
@@ -703,14 +706,33 @@ public sealed partial class ListsViewModel(NowPlaying nowPlaying, StatusLine sta
     {
         if (undo is not { } back) return;
         var done = undoing;
-        if (done.Count > 0) Notes?.Flush();
+        if (done.Count > 0) messenger.Send(new GameFilesChanging());
         if (Do(back)) TellSettings(done);
-        if (done.Count > 0) Notes?.TakeChanges();
+        if (done.Count > 0) messenger.Send(new GameFilesChanged());
     }
 
     private void ClearNotice() => (undo, CanUndo, Notice) = (null, false, null);
 
     // ---- lists and pages ----
+
+    public void Receive(ListWanted message) => ShowList(message.File, message.Title);
+
+    public void Receive(GoalStartWanted message) => Start(message.List, message.Title);
+
+    /// <summary>A card that's in this playthrough is taken with its goal.</summary>
+    public void Receive(IncludeWanted message) =>
+        message.Done = Playthrough.FindCard(message.Card.Id) is { } card ? Include(card) : Include(message.Card);
+
+    /// <summary>The reference material reads again with everything else.</summary>
+    public void Receive(CardsChanged message) => Reload();
+
+    /// <summary>The window is told when a list comes into the center or leaves it, before the views are, as it always was.</summary>
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(IsListOpen) && IsListOpen) messenger.Send(new ListOpened());
+        else if (e.PropertyName == nameof(IsListOpen)) messenger.Send(new ListClosed());
+        base.OnPropertyChanged(e);
+    }
 
     /// <summary>Opens a list, with one of its entries opened up if given.</summary>
     public void ShowList(string file, string? title = null)
@@ -722,10 +744,10 @@ public sealed partial class ListsViewModel(NowPlaying nowPlaying, StatusLine sta
         OpenList = screen;
     }
 
-    public void Open(ListLink link) => openLink(Look.Open(link));
+    public void Open(ListLink link) => messenger.Send(new LinkWanted(Look.Open(link)));
 
     /// <summary>Opens a page that was found by name, to go to the right one from there.</summary>
-    public void Fix(ListLink link) => openLink(Look.Open(link) with { IsWrong = true });
+    public void Fix(ListLink link) => messenger.Send(new LinkWanted(Look.Open(link) with { IsWrong = true }));
 
     /// <summary>Puts text on the clipboard.</summary>
     public Action<string>? CopyText { get; set; }

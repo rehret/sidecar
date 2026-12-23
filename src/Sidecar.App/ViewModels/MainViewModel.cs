@@ -2,12 +2,14 @@ using Sidecar.Core.Notes;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Sidecar.App.Controls;
 using Sidecar.App.Services.Dialogs;
 using Sidecar.App.Services.Pictures;
 using Sidecar.App.Services;
 using Sidecar.App.ViewModels.Home;
 using Sidecar.App.ViewModels.Lists;
+using Sidecar.App.ViewModels.Messages;
 using Sidecar.App.ViewModels.Notes;
 using Sidecar.App.ViewModels.Reference;
 using Sidecar.App.ViewModels.Search;
@@ -21,12 +23,18 @@ using Sidecar.Core.Search;
 
 namespace Sidecar.App.ViewModels;
 
-public sealed partial class MainViewModel : ObservableObject
+public sealed partial class MainViewModel : ObservableObject,
+    IRecipient<ListOpened>, IRecipient<ListClosed>, IRecipient<CardOpened>, IRecipient<CardClosed>,
+    IRecipient<GameSettingsChanged>, IRecipient<ListsChanged>, IRecipient<ScreenUsed>, IRecipient<NoteLinkFollowed>,
+    IRecipient<LinkWanted>, IRecipient<NoteWanted>, IRecipient<PageWanted>, IRecipient<AddressWanted>
 {
     private readonly SettingsStore settingsStore;
     private readonly StatusLine status = new();
     private readonly GamePages pages = new();
     private readonly GameApps apps;
+
+    /// <summary>The window's messages between its screens.</summary>
+    private readonly IMessenger messenger = new WeakReferenceMessenger();
 
     public MainViewModel(SettingsStore settingsStore, AppLauncher launcher, Func<DateTime>? clock = null, IRecycleBin? recycleBin = null, SteamLibrary? steam = null)
     {
@@ -37,53 +45,16 @@ public sealed partial class MainViewModel : ObservableObject
         apps = new GameApps(launcher, status);
         status.PropertyChanged += (_, _) => OnPropertyChanged(nameof(StatusMessage));
         pages.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(GamePages.Selected)) FollowSelectedPage(); };
-        Notes = new NotesViewModel(NowPlaying, status);
-        Lists = new ListsViewModel(NowPlaying, status, OpenLink, this.recycleBin, clock);
-        Reference = new ReferenceViewModel(NowPlaying, pages, status, link => OpenLink(new OpenedLink(link)), this.recycleBin, clock);
+        Notes = new NotesViewModel(NowPlaying, status, messenger);
+        Lists = new ListsViewModel(NowPlaying, status, messenger, this.recycleBin, clock);
+        Reference = new ReferenceViewModel(NowPlaying, pages, status, messenger, this.recycleBin, clock);
         Reference.Lists = Lists;
-        Lists.OpenCard = Reference.OpenCard;
-        Lists.Notes = Notes;
-        Lists.OpenMention = m =>
-        {
-            if (Notes.Notes.FirstOrDefault(n => string.Equals(n.Path, m.Path, StringComparison.OrdinalIgnoreCase)) is not { } note) return;
-            OpenNote(note);
-            Notes.GoToLine(m.Line);
-        };
-        Notes.LinkFollowed += (text, line) => _ = FollowLink(text, line);
-        Reference.SettingsChanged += () => Reload(SelectedGame?.FolderName, launchAutostart: false);
-        Lists.SettingsChanged += () => Reload(SelectedGame?.FolderName, launchAutostart: false);
         Plays = new PlaySessions(clock);
-        Home = new HomeViewModel(this, NowPlaying, pages, apps, status, Notes, Reference, Plays, clock);
+        Home = new HomeViewModel(this, NowPlaying, pages, apps, status, messenger, Notes, Reference, Plays, clock);
         foreach (var part in new ITellsWhatHappened[] { Lists, Reference, Home, Notes }) Notices.Follow(part);
-        Lists.Changed += () => Notices.ChangedBy(Lists);
-        Notes.Used += () => Used();
-        Lists.Changed += () => Used();
-        Reference.Used += () => Used();
         NowPlaying.Reloaded += () => { if (ShowsHome) Home.Refresh(); };
         NowPlaying.Reloaded += () => { if (SelectedGame is { } game) GameIcons.ReportChanged(game.FolderPath); };   // its icon file may be what changed
-        Lists.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName != nameof(ListsViewModel.IsListOpen)) return;
-            if (Lists.IsListOpen)
-            {
-                atHome = false;
-                Reference.Close();
-                Used();
-            }
-            else if (!HasPageBehind) atHome = true;   // there's no page behind the list to come back to
-            CenterChanged();
-        };
-        Reference.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName != nameof(ReferenceViewModel.IsOpen)) return;
-            if (Reference.IsOpen)
-            {
-                Lists.OpenList = null;
-                atHome = false;
-            }
-            else if (!HasPageBehind && !Lists.IsListOpen) atHome = true;
-            CenterChanged();
-        };
+        messenger.RegisterAll(this);
         Reload();
     }
 
@@ -241,6 +212,60 @@ public sealed partial class MainViewModel : ObservableObject
         Reference.CloseItem();
         Reference.Open();
     }
+
+    // ---- what the screens tell the window ----
+
+    public void Receive(ListOpened message)
+    {
+        atHome = false;
+        Reference.Close();
+        Used();
+        CenterChanged();
+    }
+
+    public void Receive(ListClosed message)
+    {
+        if (!HasPageBehind) atHome = true;   // there's no page behind the list to come back to
+        CenterChanged();
+    }
+
+    public void Receive(CardOpened message)
+    {
+        Lists.OpenList = null;
+        atHome = false;
+        CenterChanged();
+    }
+
+    public void Receive(CardClosed message)
+    {
+        if (!HasPageBehind && !Lists.IsListOpen) atHome = true;
+        CenterChanged();
+    }
+
+    public void Receive(GameSettingsChanged message) => Reload(SelectedGame?.FolderName, launchAutostart: false);
+
+    public void Receive(ListsChanged message)
+    {
+        Notices.ChangedBy(Lists);
+        Used();
+    }
+
+    public void Receive(ScreenUsed message) => Used();
+
+    public void Receive(NoteLinkFollowed message) => _ = FollowLink(message.Text, message.Line);
+
+    public void Receive(LinkWanted message) => OpenLink(message.Link);
+
+    public void Receive(NoteWanted message)
+    {
+        if (Notes.Notes.FirstOrDefault(n => string.Equals(n.Path, message.Path, StringComparison.OrdinalIgnoreCase)) is not { } note) return;
+        OpenNote(note);
+        if (message.Line is { } line) Notes.GoToLine(line);
+    }
+
+    public void Receive(PageWanted message) => OpenPage(message.Page);
+
+    public void Receive(AddressWanted message) => OpenAddress(message.Title, message.Address, message.Home);
 
     // ---- searching everything ----
 

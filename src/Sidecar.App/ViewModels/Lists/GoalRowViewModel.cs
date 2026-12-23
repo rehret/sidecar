@@ -114,7 +114,7 @@ public sealed partial class GoalRowViewModel(ListScreenViewModel screen, Goal go
     public bool HasCardPage => Owner.CardPage(entry) is not null;
     public string DoneText => IsFinished ? "Not finished after all" : "Done";
 
-    [RelayCommand] private void OpenCard() => Owner.OpenCard?.Invoke(entry.Card!);
+    [RelayCommand] private void OpenCard() => Owner.OpenCard(entry.Card!);
     [RelayCommand] private void OpenCardPage() { if (Owner.CardPage(entry) is { } page) Owner.Open(page); }
     [RelayCommand] private Task EditCardPage() => Owner.CardPage(entry) is { } page ? Owner.EditAddress(page, Owner.CardOf(entry)) : Task.CompletedTask;
     [RelayCommand] private void CopyName() => Owner.CopyName(Title);
