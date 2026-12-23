@@ -611,7 +611,7 @@ public sealed partial class GoalsViewModelTests : IDisposable
     {
         WriteSites(("Wiki", WikiSite), ("Shop", ShopSite));
         var game = GameLibrary.LoadGame(Path.Combine(folder, "games", "one"));
-        LookupSites.Change(new GameEditor(folder), game, game.Config!.Lookup, [new LookupConfig { Name = "Wiki", Url = ShopSite }], [1]);
+        LookupSites.Change(new GameEditor(folder), game, Assert.IsType<ReadableGame>(game).Config.Lookup, [new LookupConfig { Name = "Wiki", Url = ShopSite }], [1]);
         Lists.Reload();
         Lists.ShowList("goals");
         Assert.Equal("Wiki=https://kept.example/Shop", BowLinks());

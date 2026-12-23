@@ -35,7 +35,7 @@ public class GameLibraryTests
         var games = GameLibrary.Load(dir.Path);
 
         Assert.Equal(["A Link to the Past", "Elden Ring"], games.Select(g => g.DisplayName));
-        var elden = games[1].Config!;
+        var elden = Assert.IsType<ReadableGame>(games[1]).Config;
         Assert.Equal("eldenring.exe", elden.Process);
         Assert.Equal("https://example.com/wiki", elden.Pages.Single().Url);
         Assert.Equal(["--x", "y"], elden.Apps.Single().Args);
@@ -56,7 +56,7 @@ public class GameLibraryTests
         using var dir = new TempDir();
         WriteGame(dir, "broken", "name: [unclosed\n");
         var game = Assert.Single(GameLibrary.Load(dir.Path));
-        Assert.Null(game.Config);
+        Assert.IsType<UnreadableGame>(game);
         Assert.Equal("broken", game.DisplayName);
         Assert.Contains("game.yaml line", Assert.Single(game.Problems));
     }
@@ -67,7 +67,7 @@ public class GameLibraryTests
         using var dir = new TempDir();
         WriteGame(dir, "bad", "name: [A\npages: }");
         var game = Assert.Single(GameLibrary.Load(dir.Path));
-        Assert.Null(game.Config);
+        Assert.IsType<UnreadableGame>(game);
         Assert.Contains("game.yaml", Assert.Single(game.Problems));
 
         File.WriteAllText(dir.Combine("settings.yaml"), "configFolder: [A\nx: }");
@@ -81,7 +81,7 @@ public class GameLibraryTests
         WriteGame(dir, "a", "name: A\npages:\napps:\n");
         WriteGame(dir, "b", "");
         var games = GameLibrary.Load(dir.Path);
-        Assert.All(games, g => { Assert.NotNull(g.Config); Assert.Empty(g.Config!.Pages); Assert.Empty(g.Config.Apps); });
+        Assert.All(games, g => { var config = Assert.IsType<ReadableGame>(g).Config; Assert.Empty(config.Pages); Assert.Empty(config.Apps); });
         Assert.Contains(games, g => g.DisplayName == "b");
     }
 
@@ -112,10 +112,10 @@ public class GameLibraryEmptyItemTests
 
         var game = Assert.Single(GameLibrary.Load(dir.Path));
 
-        Assert.NotNull(game.Config);
-        Assert.Equal(["", "B"], game.Config!.Pages.Select(p => p.Title));   // index 1 is still B, so edits hit the right item
-        Assert.Equal(2, game.Config.Apps.Count);
-        Assert.Equal(["a"], game.Config.Apps[1].Args);
+        var config = Assert.IsType<ReadableGame>(game).Config;
+        Assert.Equal(["", "B"], config.Pages.Select(p => p.Title));   // index 1 is still B, so edits hit the right item
+        Assert.Equal(2, config.Apps.Count);
+        Assert.Equal(["a"], config.Apps[1].Args);
         Assert.Contains(game.Problems, p => p.StartsWith("Page 1"));
         Assert.Contains(game.Problems, p => p.StartsWith("App 1"));
     }

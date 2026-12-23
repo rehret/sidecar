@@ -28,7 +28,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     private readonly Dictionary<string, GoalId> focusOf = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> chosen = new(StringComparer.OrdinalIgnoreCase);
     private FolderWatcher? watcher;
-    private GameEntry? game;
+    private ReadableGame? game;
     private bool loading;
     private Action? undo;
     private string? shownFor;   // the playthrough the rows, the strip and the form belong to
@@ -52,7 +52,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     private OpenPlaythrough? OpenNow => game is null || ChosenFolder is null ? null : new(game, ChosenFolder);
 
     /// <summary>The open game. Only for use inside a change, where a game is open.</summary>
-    private GameEntry RequireGame() => game ?? throw new InvalidOperationException("No game is open.");
+    private ReadableGame RequireGame() => game ?? throw new InvalidOperationException("No game is open.");
 
     /// <summary>The open playthrough. Only for use inside a change, where one is open.</summary>
     private OpenPlaythrough RequireOpen() => OpenNow ?? throw new InvalidOperationException("No playthrough is open.");
@@ -129,9 +129,10 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     public void Show(GameEntry? entry)
     {
-        entry = entry?.Config is null ? null : entry;
-        var same = entry is not null && string.Equals(entry.FolderPath, game?.FolderPath, StringComparison.OrdinalIgnoreCase);
-        game = entry;
+        // A game whose game.yaml can't be read shows as no game.
+        var shown = entry as ReadableGame;
+        var same = shown is not null && string.Equals(shown.FolderPath, game?.FolderPath, StringComparison.OrdinalIgnoreCase);
+        game = shown;
         if (!same)
             OpenList = null;
         if (!same || watcher is null)
@@ -163,7 +164,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
             }
             ChosenFolder = game is null ? null : InUse(game, Playthroughs);
             Cards = game is null ? [] : new ReferenceFiles(game.FolderPath, recycleBin).Load().Items;
-            sites = game is null ? [] : GameLibrary.LoadGame(game.FolderPath).Config?.Lookup ?? [];
+            sites = game is not null && GameLibrary.LoadGame(game.FolderPath) is ReadableGame read ? read.Config.Lookup : [];
             lookups = LookupSites.Usable(sites).Where(s => LookupConfig.IsUsable(s.Url)).ToList();
             Look = new LookUps(lookups, game is null ? [] : new TermFile(game.FolderPath).Load().Terms);
             Everywhere = game is null ? Empty : new Playthrough(ListFiles.AllLists(game.FolderPath), Empty.Progress);

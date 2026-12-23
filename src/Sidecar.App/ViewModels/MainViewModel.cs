@@ -358,9 +358,9 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>What to say where the pages would be, when there are none to show.</summary>
     public string? PagesHint => HasPages || HasNoGames || ShowsHome ? null
         : SelectedGame is null ? "Pick a game to get started."
-        : SelectedGame.Config is null ? "This game's settings couldn't be read."
+        : SelectedGame is UnreadableGame ? "This game's settings couldn't be read."
         : "No pages for this game yet. Add one with + in the sidebar.";
-    public bool HasGame => SelectedGame?.Config is not null;
+    public bool HasGame => SelectedGame is ReadableGame;
     public SettingsStore SettingsStore => settingsStore;
 
     /// <summary>
@@ -404,7 +404,7 @@ public sealed partial class MainViewModel : ObservableObject
         ShowPages(game);
         var oldApps = Apps.ToList();
         Apps.Clear();
-        foreach (var app in game?.Config?.Apps.Where(a => !string.IsNullOrWhiteSpace(a.Path)) ?? []) Apps.Add(new AppButtonViewModel(app, LaunchApp));
+        foreach (var app in (game as ReadableGame)?.Config.Apps.Where(a => !string.IsNullOrWhiteSpace(a.Path)) ?? []) Apps.Add(new AppButtonViewModel(app, LaunchApp));
         foreach (var failed in oldApps.Where(a => a.StartError is not null))
         {
             // The message stays with its app; once that app is changed or gone, it's out of date.
@@ -415,7 +415,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (!HasPageBehind && !Lists.IsListOpen && !Reference.IsOpen) atHome = true;
         CenterChanged();
         if (ShowsHome) Home.Refresh();
-        if (launchAutostart && game?.Config is { } config) _ = LaunchAutostartAsync(config);
+        if (launchAutostart && game is ReadableGame { Config: var config }) _ = LaunchAutostartAsync(config);
     }
 
     /// <summary>Lists the game's pages. When the same game is re-read, pages that didn't change stay loaded, where they were.</summary>
@@ -439,7 +439,7 @@ public sealed partial class MainViewModel : ObservableObject
         shownFolder = game?.FolderPath;
         var place = selected is null ? 0 : Pages.IndexOf(selected);
         var old = Pages.Where(p => p != linked).ToList();
-        var listed = game?.Config?.Pages.Where(p => GameLibrary.IsWebUrl(p.Url) || p is { Card: not null, Url: "" }).ToList() ?? [];
+        var listed = (game as ReadableGame)?.Config.Pages.Where(p => GameLibrary.IsWebUrl(p.Url) || p is { Card: not null, Url: "" }).ToList() ?? [];
         var kept = new PageViewModel?[listed.Count];
         // Exact matches first, then a page that only got a new title: neither needs loading again.
         foreach (var match in new Func<PageViewModel, PageConfig, bool>[] { (o, p) => o.IsFor(p), (o, p) => o.TakeTitle(p) })

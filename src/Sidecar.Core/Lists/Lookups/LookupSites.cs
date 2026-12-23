@@ -33,7 +33,8 @@ public static class LookupSites
     /// <param name="was">For each of them, its place in <paramref name="now"/>. Null for a new one.</param>
     public static void Change(GameEditor editor, GameEntry game, IReadOnlyList<LookupConfig> now, IReadOnlyList<LookupConfig> sites, IReadOnlyList<int?> was)
     {
-        if (!(GameLibrary.LoadGame(game.FolderPath).Config?.Lookup ?? []).Select(Shown).SequenceEqual(now.Select(Shown))) throw new GameChangedException();
+        var kept = GameLibrary.LoadGame(game.FolderPath) is ReadableGame read ? read.Config.Lookup : [];
+        if (!kept.Select(Shown).SequenceEqual(now.Select(Shown))) throw new GameChangedException();
         var known = Usable(now);   // by the names their links have, which kept pages go by
         sites = sites.Select((s, i) => new LookupConfig { Url = s.Url.Trim(), Name = s.Name.Trim() is { Length: > 0 } given ? given : was[i] is { } at ? known[at].Name : "" }).ToList();
         if (sites.Where(s => s.Name.Length > 0).GroupBy(s => Names.Key(s.Name)).FirstOrDefault(g => g.Count() > 1) is { } twice)

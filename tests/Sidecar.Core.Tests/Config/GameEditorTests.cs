@@ -12,7 +12,7 @@ public class GameEditorTests
         public void DeleteFolder(string path) => Deleted.Add(path);
     }
 
-    private static GameConfig Read(TempDir dir, string folder) => GameLibrary.LoadGame(dir.Combine("games", folder)).Config!;
+    private static GameConfig Read(TempDir dir, string folder) => Assert.IsType<ReadableGame>(GameLibrary.LoadGame(dir.Combine("games", folder))).Config;
 
     [Fact]
     public void Create_then_add_edit_move_and_remove_pages_and_apps()

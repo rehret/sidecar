@@ -44,7 +44,7 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
             if (!list.Readable) return true;
             if (list.Goals.Any(goal => IsSame(goal.Card, id))) return true;
         }
-        return GameLibrary.LoadGame(game).Config?.Pages.Any(page => IsSame(page.Card, id)) == true;
+        return LoadPages().Any(page => IsSame(page.Card, id));
     }
 
     private GoalListDefinition FindList(string file) =>
@@ -272,7 +272,7 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
         if (card is not WebPageCard { Id: { } id, Url: var old }) return;
         var now = url?.Trim();
         if (now is null || now == old) return;
-        var pages = GameLibrary.LoadGame(game).Config?.Pages ?? [];
+        var pages = LoadPages();
         for (var i = 0; i < pages.Count; i++)
         {
             if (!IsSame(pages[i].Card, id) || pages[i].Url != old) continue;
@@ -347,7 +347,7 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     {
         if (card.Id is null) RequireReadable(); // a list that can't be read may mention any id
         var id = EnsureId(card);
-        if (GameLibrary.LoadGame(game).Config?.Pages.Any(page => IsSame(page.Card, id)) == true) return;
+        if (LoadPages().Any(page => IsSame(page.Card, id))) return;
         // A card for a file has no address; the sidebar opens it through the card.
         var url = card is WebPageCard page ? page.Url : "";
         Sidebar.AddPage(Folder, new PageConfig { Title = card.Name, Url = url, Card = id });
@@ -359,9 +359,12 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     });
 
     /// <summary>Takes every sidebar page for the card away.</summary>
+    /// <summary>The game's pages as game.yaml has them now: none when it can't be read.</summary>
+    private List<PageConfig> LoadPages() => GameLibrary.LoadGame(game) is ReadableGame read ? read.Config.Pages : [];
+
     private void RemovePins(string id)
     {
-        var pages = GameLibrary.LoadGame(game).Config?.Pages ?? [];
+        var pages = LoadPages();
         for (var i = pages.Count - 1; i >= 0; i--)
         {
             if (IsSame(pages[i].Card, id)) Sidebar.RemovePage(Folder, i, pages[i]);
@@ -371,8 +374,8 @@ public sealed class CardEditor(string game, string playthrough, IRecycleBin recy
     /// <summary>Makes a page that's only in the sidebar a card instead.</summary>
     public IReadOnlyList<FileChange> MoveToReference(PageConfig page) => GameFiles.Change(game, () =>
     {
-        var pages = GameLibrary.LoadGame(game).Config?.Pages;
-        var at = pages?.FindIndex(each => each.Title == page.Title && each.Url == page.Url && each.Card == page.Card) ?? -1;
+        var pages = LoadPages();
+        var at = pages.FindIndex(each => each.Title == page.Title && each.Url == page.Url && each.Card == page.Card);
         if (at < 0) throw new GameChangedException();
         var title = string.IsNullOrWhiteSpace(page.Title) ? new Uri(page.Url).Host : page.Title;
         files.AddPage(title, null, page.Url, today);

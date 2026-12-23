@@ -18,7 +18,7 @@ public sealed class NotesViewModelTests : IDisposable
         Directory.CreateDirectory(Path.Combine(folder, "notes"));
         foreach (var name in new[] { "alpha", "beta" }) File.WriteAllText(PathOf(name), name);
         notes.EditorLoadRequested += (_, _, load) => lastLoad = load;
-        notes.Show(new GameEntry("g", folder, new GameConfig { Name = "G" }, []));
+        notes.Show(new ReadableGame("g", folder, new GameConfig { Name = "G" }, []));
     }
 
     private string PathOf(string name) => Path.Combine(folder, "notes", name + ".md");

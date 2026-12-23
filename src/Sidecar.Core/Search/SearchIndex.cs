@@ -59,8 +59,7 @@ public sealed class SearchIndex(IReadOnlyList<SearchItem> items)
 
     private static IEnumerable<SearchItem> ItemsIn(SearchGame searched)
     {
-        var game = searched.Game;
-        if (game.Config is null) return [];
+        if (searched.Game is not ReadableGame game) return [];
         return Kept(() => ReferenceItems(game)).Concat(Kept(() => Notes(game))).Concat(Kept(() => Lists(searched))).Concat(Kept(() => Pages(game))).Concat(Kept(() => Journal(searched)));
     }
 
@@ -134,9 +133,9 @@ public sealed class SearchIndex(IReadOnlyList<SearchItem> items)
         }
     }
 
-    private static IEnumerable<SearchItem> Pages(GameEntry game)
+    private static IEnumerable<SearchItem> Pages(ReadableGame game)
     {
-        foreach (var page in game.Config!.Pages.Where(p => GameLibrary.IsWebUrl(p.Url) && p.Card is null))
+        foreach (var page in game.Config.Pages.Where(p => GameLibrary.IsWebUrl(p.Url) && p.Card is null))
         {
             var site = LinkLabel.Short(page.Url, "");
             yield return new SearchItem(game.FolderName, SearchKind.Page, string.IsNullOrWhiteSpace(page.Title) ? site : page.Title, site, site) { Url = page.Url };

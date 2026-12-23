@@ -79,6 +79,18 @@ public sealed class ListsViewModelTests : IDisposable
     private string Shown => string.Join(", ", Lists.Ready.Select(r => $"[{r.Title}]").Concat(Lists.Needs.Select(n => $"{n.Name} {n.CountText}{n.TotalText[1..]}")).Concat(Lists.Plain.Select(p => p.Title)));
 
     [Fact]
+    public void A_game_whose_settings_cannot_be_read_shows_as_no_game()
+    {
+        Write("two", "game.yaml", "name: [unclosed\n");
+        main.Reload(selectFolder: "two");
+        Assert.IsType<UnreadableGame>(main.SelectedGame);
+        Assert.False(main.HasGame);
+        Assert.Equal("This game's settings couldn't be read.", main.PagesHint);
+        Assert.Null(Lists.Key);
+        Assert.False(main.Notes.HasGame);
+    }
+
+    [Fact]
     public void Editing_with_no_playthrough_open_says_so()
     {
         Assert.Null(Lists.Key);

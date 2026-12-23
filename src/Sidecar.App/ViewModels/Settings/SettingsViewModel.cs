@@ -48,7 +48,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>The General page is open instead of a game. It's also what's left when there are no games.</summary>
     [ObservableProperty] private bool generalOpen;
 
-    public bool HasSelection => SelectedGame?.Config is not null;
+    public bool HasSelection => SelectedGame is ReadableGame;
     public string Version => $"Sidecar {AppVersion.Text}";
     public string Heading => SelectedGame?.DisplayName ?? "General";
     public bool NoPages => Pages.Count == 0;
@@ -56,8 +56,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool CanRemovePlaythrough => Playthroughs.Count > 1;
 
     // A Save button shows only while there's something to save.
-    public bool NameChanged => HasSelection && GameName.Trim() != SelectedGame!.Config!.Name;
-    public bool ProcessChanged => HasSelection && GameProcess.Trim() != (SelectedGame!.Config!.Process ?? "");
+    public bool NameChanged => SelectedGame is ReadableGame { Config: var config } && GameName.Trim() != config.Name;
+    public bool ProcessChanged => SelectedGame is ReadableGame { Config: var config } && GameProcess.Trim() != (config.Process ?? "");
 
     /// <summary>The game added last, so the main window can open it.</summary>
     public string? AddedFolder { get; private set; }
@@ -105,11 +105,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         Pages.Clear();
         Apps.Clear();
         Playthroughs.Clear();
-        GameName = value?.Config?.Name ?? "";
-        GameProcess = value?.Config?.Process ?? "";
-        foreach (var page in value?.Config?.Pages ?? []) Pages.Add(page);
-        foreach (var app in value?.Config?.Apps ?? []) Apps.Add(app);
-        if (value?.Config is not null) foreach (var p in ListFiles.Playthroughs(value.FolderPath)) Playthroughs.Add(p);
+        var config = (value as ReadableGame)?.Config;
+        GameName = config?.Name ?? "";
+        GameProcess = config?.Process ?? "";
+        foreach (var page in config?.Pages ?? []) Pages.Add(page);
+        foreach (var app in config?.Apps ?? []) Apps.Add(app);
+        if (value is ReadableGame) foreach (var p in ListFiles.Playthroughs(value.FolderPath)) Playthroughs.Add(p);
         if (value is not null) GeneralOpen = false;
         Sites.Refresh();
         foreach (var name in new[] { nameof(HasSelection), nameof(SelectedProblems), nameof(Heading), nameof(NoPages), nameof(NoApps), nameof(CanRemovePlaythrough), nameof(NameChanged), nameof(ProcessChanged) })
@@ -141,7 +142,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private SitesViewModel? sites;
     /// <summary>Where goals and needs get their links by name.</summary>
-    public SitesViewModel Sites => sites ??= new SitesViewModel(() => SelectedGame?.Config?.Lookup ?? [], SetSites, () => ListsViewModel.SampleName(ListsOfGame()), () => LookUps.Detect(ListsOfGame()), () => Questions, () => SettingsDialogs);
+    public SitesViewModel Sites => sites ??= new SitesViewModel(() => (SelectedGame as ReadableGame)?.Config.Lookup ?? [], SetSites, () => ListsViewModel.SampleName(ListsOfGame()), () => LookUps.Detect(ListsOfGame()), () => Questions, () => SettingsDialogs);
 
     private IReadOnlyList<GoalListDefinition> ListsOfGame()
     {
@@ -151,7 +152,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private bool SetSites(IReadOnlyList<LookupConfig> now, IReadOnlyList<LookupConfig> wanted, IReadOnlyList<int?> was)
     {
-        if (SelectedGame is not { Config: not null } game) return false;
+        if (SelectedGame is not ReadableGame game) return false;
         Apply(() => LookupSites.Change(Editor, game, now, wanted, was));
         return Error is null;
     }
@@ -209,7 +210,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void SaveName()
     {
-        if (SelectedGame is not { } game || GameName.Trim() == game.Config?.Name) return;
+        if (SelectedGame is not { } game || GameName.Trim() == (game as ReadableGame)?.Config.Name) return;
         var folder = game.FolderName;
         Apply(() =>
         {
@@ -222,7 +223,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void SaveProcess()
     {
-        if (SelectedGame is not { } game || GameProcess.Trim() == (game.Config?.Process ?? "")) return;
+        if (SelectedGame is not { } game || GameProcess.Trim() == ((game as ReadableGame)?.Config.Process ?? "")) return;
         Apply(() => Editor.SetProcess(game.FolderName, GameProcess));
     }
 

@@ -26,7 +26,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 {
     private readonly Dictionary<string, (DateTime Changed, long Size, FilePreview Preview)> previews = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<ReferenceCardViewModel> all = [];
-    private GameEntry? game;
+    private ReadableGame? game;
     private string? group;   // the one picked: null is all of them, "" is no group
     private ReferenceKind? kind;
     private readonly List<string> tags = [];   // the ones picked: a card has to have them all
@@ -108,8 +108,9 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
     public void Show(GameEntry? entry)
     {
-        entry = entry?.Config is null ? null : entry;
-        if (!string.Equals(entry?.FolderPath, game?.FolderPath, StringComparison.OrdinalIgnoreCase))
+        // A game whose game.yaml can't be read shows as no game.
+        var shown = entry as ReadableGame;
+        if (!string.Equals(shown?.FolderPath, game?.FolderPath, StringComparison.OrdinalIgnoreCase))
         {
             Close();
             ClearNotice();
@@ -120,7 +121,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
             Filter = "";
             openedUp.Clear();
         }
-        game = entry;
+        game = shown;
         Reload();
     }
 
@@ -500,7 +501,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     public Task Include(ReferenceItem item) => Lists is not { } lists ? Task.CompletedTask
         : lists.Playthrough.FindCard(item.Id) is { } card ? lists.Include(card) : lists.Include(item);
 
-    public bool IsPinned(ReferenceItem item) => item.Id is not null && game?.Config?.Pages.Any(p => Same(p.Card, item.Id)) == true;
+    public bool IsPinned(ReferenceItem item) => item.Id is not null && game?.Config.Pages.Any(p => Same(p.Card, item.Id)) == true;
 
     public void SwitchPin(ReferenceItem item)
     {

@@ -37,15 +37,15 @@ public static class GameLibrary
         var folderName = Path.GetFileName(folderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
         string text;
         try { text = File.ReadAllText(Path.Combine(folderPath, GameFileName)); }
-        catch (IOException e) { return new(folderName, folderPath, null, [$"Can't read {GameFileName}: {e.Message}"]); }
-        catch (UnauthorizedAccessException e) { return new(folderName, folderPath, null, [$"Can't read {GameFileName}: {e.Message}"]); }
+        catch (IOException e) { return new UnreadableGame(folderName, folderPath, [$"Can't read {GameFileName}: {e.Message}"]); }
+        catch (UnauthorizedAccessException e) { return new UnreadableGame(folderName, folderPath, [$"Can't read {GameFileName}: {e.Message}"]); }
 
         GameConfig? config;
         try { config = Parse(text); }
-        catch (YamlException e) { return new(folderName, folderPath, null, [$"{GameFileName}{(e.Start.Line > 0 ? $" line {e.Start.Line}" : "")}: {e.Message}"]); }
+        catch (YamlException e) { return new UnreadableGame(folderName, folderPath, [$"{GameFileName}{(e.Start.Line > 0 ? $" line {e.Start.Line}" : "")}: {e.Message}"]); }
 
         config ??= new GameConfig();
-        return new(folderName, folderPath, config, Validate(config));
+        return new ReadableGame(folderName, folderPath, config, Validate(config));
     }
 
     public static GameConfig? Parse(string yaml)

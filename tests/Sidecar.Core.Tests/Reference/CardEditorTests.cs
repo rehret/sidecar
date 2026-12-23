@@ -57,6 +57,7 @@ public sealed class CardEditorTests : IDisposable
     private Playthrough Load() => new(ListFiles.Lists(Game, "main"), ListFiles.LoadProgress(Game, "main"), Files.Load().Items);
     private Goal FindGoal(GoalListDefinition list, int index) => Load().FindGoal(new GoalId(list.File, list.Goals[index].Title))!;
     private GoalListDefinition List(string file = "goals") => ListFiles.Lists(Game, "main").Single(l => l.File == file);
+    private List<PageConfig> Pages => Assert.IsType<ReadableGame>(GameLibrary.LoadGame(Game)).Config.Pages;
     private static GoalOrCard Goal(GoalListDefinition list, string title) => new GoalSide(list, title);
     private WebPageCard Page(string name) => Assert.IsType<WebPageCard>(Card(name));
 
@@ -100,7 +101,7 @@ public sealed class CardEditorTests : IDisposable
         Cards.Pin(Card("Keys"));
         Assert.Equal("keys-2", Card("Keys").Id);
         Cards.Pin(Card("Keys"));
-        Assert.Equal(["", "keys-2"], GameLibrary.LoadGame(Game).Config!.Pages.Select(p => p.Card ?? ""));
+        Assert.Equal(["", "keys-2"], Pages.Select(p => p.Card ?? ""));
         Assert.Empty(GameLibrary.LoadGame(Game).Problems);   // no address, and that's fine
     }
 
@@ -179,7 +180,7 @@ public sealed class CardEditorTests : IDisposable
         Assert.Equal(["Night"], List().Goals[2].Includes);
         Assert.Equal(["Key"], List().Goals[0].Includes);
         Assert.Empty(Card("Dock: day route").Includes);
-        Assert.Single(GameLibrary.LoadGame(Game).Config!.Pages);
+        Assert.Single(Pages);
         Assert.False(File.Exists(Path.Combine(Game, "reference", "keys.csv")));
         Files.Undo(done);
         Assert.Equal(before, All());
@@ -227,8 +228,8 @@ public sealed class CardEditorTests : IDisposable
     [Fact]
     public void A_page_from_the_sidebar_becomes_a_card()
     {
-        Cards.MoveToReference(GameLibrary.LoadGame(Game).Config!.Pages[0]);
-        Assert.Empty(GameLibrary.LoadGame(Game).Config!.Pages);
+        Cards.MoveToReference(Pages[0]);
+        Assert.Empty(Pages);
         Assert.Equal("https://x.example/map", Page("Map").Url);
     }
 

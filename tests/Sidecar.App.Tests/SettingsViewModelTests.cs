@@ -95,6 +95,18 @@ public class SettingsNavigationTests : IDisposable
     }
 
     [Fact]
+    public void A_game_whose_settings_cannot_be_read_can_be_picked_but_not_edited()
+    {
+        Directory.CreateDirectory(Path.Combine(root, "games", "broken"));
+        File.WriteAllText(Path.Combine(root, "games", "broken", "game.yaml"), "name: [unclosed\n");
+        var vm = Open();
+        vm.SelectedGame = Assert.Single(vm.Games);
+        Assert.False(vm.HasSelection);
+        Assert.Equal("broken", vm.Heading);
+        Assert.False(vm.NameChanged);
+    }
+
+    [Fact]
     public void General_opens_when_there_are_no_games() => Assert.True(Open().GeneralOpen);
 
     [Fact]
@@ -136,7 +148,7 @@ public class SettingsNavigationTests : IDisposable
         vm.GameName = "Again";
         vm.SaveProcessCommand.Execute(null);
         Assert.Equal("Again", vm.GameName);
-        Assert.Equal("typed.exe", vm.SelectedGame!.Config!.Process);
+        Assert.Equal("typed.exe", Assert.IsType<ReadableGame>(vm.SelectedGame).Config.Process);
     }
 
     [Fact]

@@ -9,7 +9,7 @@ using Sidecar.Core.Reference;
 namespace Sidecar.App.ViewModels.Lists;
 
 /// <summary>The game and playthrough open on the Lists screen.</summary>
-public sealed record OpenPlaythrough(GameEntry Game, PlaythroughFolder Folder)
+public sealed record OpenPlaythrough(ReadableGame Game, PlaythroughFolder Folder)
 {
     /// <summary>The playthrough, for the record of when it was played.</summary>
     public string Key => PlaySessions.BuildKey(Game.FolderName, Folder.Folder);

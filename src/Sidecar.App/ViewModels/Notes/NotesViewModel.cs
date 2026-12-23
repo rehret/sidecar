@@ -122,7 +122,7 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
     /// <summary>Makes a note for a link that led nowhere, and opens it.</summary>
     public void CreateFrom(string title, int from)
     {
-        if (Game?.Config is null) return;
+        if (Game is null) return;
         try
         {
             Flush();
@@ -149,20 +149,22 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
 
     public ObservableCollection<NoteItem> Notes { get; } = [];
 
-    [ObservableProperty] private GameEntry? game;
+    [ObservableProperty] private ReadableGame? game;
     [ObservableProperty] private NoteItem? selectedNote;
 
-    public bool HasGame => Game?.Config is not null;
+    public bool HasGame => Game is not null;
     public bool HasNotes => Notes.Count > 0;
     public bool ShowEmptyHint => HasGame && !HasNotes;
 
     public void Show(GameEntry? entry)
     {
-        var sameGame = entry?.Config is not null && string.Equals(entry.FolderPath, Game?.FolderPath, StringComparison.OrdinalIgnoreCase);
+        // A game whose game.yaml can't be read shows as no game.
+        var shown = entry as ReadableGame;
+        var sameGame = shown is not null && string.Equals(shown.FolderPath, Game?.FolderPath, StringComparison.OrdinalIgnoreCase);
         if (sameGame && session is not null && watcher is not null)
         {
             // The game was only re-read: leave the open note, its cursor and any unsaved typing alone.
-            Game = entry;
+            Game = shown;
             ReloadList(selectPath: SelectedNote?.Path);
             return;
         }
@@ -177,12 +179,12 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
         watcher?.Dispose();
         watcher = null;
         session = null;
-        Game = entry;
+        Game = shown;
         Notes.Clear();
-        if (entry?.Config is not null)
+        if (shown is not null)
         {
-            foreach (var path in NoteFiles.List(entry.NotesPath)) Notes.Add(new NoteItem(path));
-            watcher = FolderWatcher.Start(entry.FolderPath, async () => await RefreshFromDisk(), e => report($"Won't notice notes changed outside Sidecar: {e}"));
+            foreach (var path in NoteFiles.List(shown.NotesPath)) Notes.Add(new NoteItem(path));
+            watcher = FolderWatcher.Start(shown.FolderPath, async () => await RefreshFromDisk(), e => report($"Won't notice notes changed outside Sidecar: {e}"));
         }
         NotifyListChanged();
         // Clear first: the new item can equal the old one (same path), and an equal value
@@ -283,7 +285,7 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
     [RelayCommand]
     private async Task NewNote()
     {
-        if (Game?.Config is null || Questions is null) return;
+        if (Game is null || Questions is null) return;
         var title = await Questions.AskText("New note", "Note title:");
         if (title is null) return;
         try
