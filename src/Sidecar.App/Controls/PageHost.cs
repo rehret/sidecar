@@ -7,6 +7,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Sidecar.App.Services;
+using Sidecar.App.Services.Pictures;
 using Sidecar.App.ViewModels;
 using Sidecar.Core.Config;
 

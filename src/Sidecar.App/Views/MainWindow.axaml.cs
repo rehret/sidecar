@@ -9,9 +9,16 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Sidecar.App.Controls;
-using Sidecar.App.Services;
+using Sidecar.App.Services.Dialogs;
+using Sidecar.App.ViewModels.Lists;
+using Sidecar.App.ViewModels.Notes;
+using Sidecar.App.ViewModels.Settings;
 using Sidecar.App.ViewModels;
+using Sidecar.App.Views.Search;
+using Sidecar.App.Views.Settings;
 using Sidecar.Core.Config;
+using Sidecar.Core.Lists.Goals;
+using Sidecar.Core.Lists.Lookups;
 using Sidecar.Core.Lists;
 using Sidecar.Core.Reference;
 

@@ -25,7 +25,7 @@ public partial class App : Application
             var layoutPath = WindowLayout.PathFor(store);
             viewModel.Lists.Chosen = WindowLayout.Load(layoutPath).Playthroughs ?? new Dictionary<string, string>();
             viewModel.Reference.SectionsOf = new(WindowLayout.Load(layoutPath).Sections ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
-            viewModel.Reference.Pictures = Services.PagePictures.ForThisMachine;
+            viewModel.Reference.Pictures = Services.Pictures.PagePictures.ForThisMachine;
             viewModel.Reference.ShowPictures();
             viewModel.Lists.NoLookup = new(WindowLayout.Load(layoutPath).NoLookup ?? [], StringComparer.OrdinalIgnoreCase);
             viewModel.Plays.Records = WindowLayout.Load(layoutPath).Sessions ?? new Dictionary<string, PlayRecord>();

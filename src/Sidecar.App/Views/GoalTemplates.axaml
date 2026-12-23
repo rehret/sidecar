@@ -1,9 +1,10 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:vm="using:Sidecar.App.ViewModels"
+                    xmlns:vmLists="using:Sidecar.App.ViewModels.Lists"
                     xmlns:c="using:Sidecar.App.Controls">
   <!-- Rows of a goal, also used on a card's own page -->
-  <DataTemplate x:Key="Link" x:DataType="vm:LinkRowViewModel">
+  <DataTemplate x:Key="Link" x:DataType="vmLists:LinkRowViewModel">
     <DockPanel Classes="acts" Background="Transparent" c:RowMenu.Opens="True">
       <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconGlobe}" Margin="0,0,8,0" />
       <Button DockPanel.Dock="Right" Classes="quiet small" ToolTip.Tip="Change this link" AutomationProperties.Name="Link actions">
@@ -59,7 +60,7 @@
     </Button>
   </DataTemplate>
   <ItemsPanelTemplate x:Key="Across"><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-  <DataTemplate x:Key="Need" x:DataType="vm:GoalNeedViewModel">
+  <DataTemplate x:Key="Need" x:DataType="vmLists:GoalNeedViewModel">
     <StackPanel>
       <DockPanel Classes="acts" Background="Transparent" c:RowMenu.Opens="True">
         <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsMet, Mode=OneWay}" Command="{Binding ToggleCommand}" IsEnabled="{Binding CanTick}" MinWidth="0" MinHeight="0" Padding="0" Margin="0,0,10,0"
@@ -93,7 +94,7 @@
       <ItemsControl ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Link}" Margin="28,0,0,0" c:DragToReorder.Command="{Binding ReorderLinksCommand}" />
     </StackPanel>
   </DataTemplate>
-  <DataTemplate x:Key="Included" x:DataType="vm:IncludedViewModel">
+  <DataTemplate x:Key="Included" x:DataType="vmLists:IncludedViewModel">
     <Border BorderThickness="2,0,0,0" BorderBrush="{DynamicResource StrongLineBrush}" Padding="12,2,0,2" Margin="0,2,0,6">
       <StackPanel Spacing="2">
         <DockPanel Background="Transparent" c:RowMenu.Opens="True">

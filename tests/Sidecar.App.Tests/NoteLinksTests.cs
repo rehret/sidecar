@@ -1,6 +1,7 @@
 using System.Diagnostics;
-using Sidecar.App.Services;
+using Sidecar.App.Services.Dialogs;
 using Sidecar.App.ViewModels;
+using Sidecar.App.ViewModels.Notes;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
 using Sidecar.Core.Notes;

@@ -1,4 +1,4 @@
-using Sidecar.App.ViewModels;
+using Sidecar.App.ViewModels.Notes;
 using Sidecar.Core.Config;
 
 namespace Sidecar.App.Tests;

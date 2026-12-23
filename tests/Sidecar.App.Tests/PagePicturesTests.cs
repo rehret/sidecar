@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using Sidecar.App.Services;
+using Sidecar.App.Services.Pictures;
 using SkiaSharp;
 
 namespace Sidecar.App.Tests;

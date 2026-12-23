@@ -1,3 +1,5 @@
+using Sidecar.Core.Lists.Goals;
+
 namespace Sidecar.Core.Lists;
 
 /// <summary>A list in a playthrough: what its file says, with its goals.</summary>

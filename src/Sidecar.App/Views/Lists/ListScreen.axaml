@@ -1,0 +1,158 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vmLists="using:Sidecar.App.ViewModels.Lists"
+             xmlns:vLists="using:Sidecar.App.Views.Lists"
+             xmlns:c="using:Sidecar.App.Controls"
+             x:Class="Sidecar.App.Views.Lists.ListScreen"
+             x:DataType="vmLists:ListScreenViewModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="Entry" x:DataType="vmLists:GoalRowViewModel">
+      <Border Classes="card" Padding="8,6" Margin="0,0,0,6">
+        <StackPanel>
+          <DockPanel Background="Transparent" c:RowMenu.Opens="True">
+            <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsFinished, Mode=OneWay}" Command="{Binding ToggleDoneCommand}"
+                      MinWidth="0" MinHeight="0" Padding="0" Margin="6,0,4,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding Title}" />
+            <Button DockPanel.Dock="Right" Classes="quiet" ToolTip.Tip="Change this entry" AutomationProperties.Name="Entry actions">
+              <Path Classes="icon dots" Data="{StaticResource IconMore}" />
+              <Button.Flyout>
+                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                  <MenuItem Header="Open its card" Command="{Binding OpenCardCommand}" IsVisible="{Binding HasCard}" />
+                  <MenuItem Header="Open its page" Command="{Binding OpenCardPageCommand}" IsVisible="{Binding HasCardPage}" />
+                  <MenuItem Header="Change its page's address..." Command="{Binding EditCardPageCommand}" IsVisible="{Binding HasCardPage}" />
+                  <Separator IsVisible="{Binding HasCard}" />
+                  <MenuItem Header="Add link..." Command="{Binding AddLinkCommand}" />
+                  <MenuItem Header="Add need" Command="{Binding AddNeedCommand}" />
+                  <MenuItem Header="Notes..." Command="{Binding EditNotesCommand}" />
+                  <MenuItem Header="Include another..." Command="{Binding IncludeCommand}" />
+                  <Separator />
+                  <MenuItem Header="Start working on this" Command="{Binding StartCommand}" IsVisible="{Binding CanStart}" />
+                  <MenuItem Header="Put in Later" Command="{Binding PutInLaterCommand}" IsVisible="{Binding IsWorking}" />
+                  <MenuItem Header="{Binding DoneText}" Command="{Binding ToggleDoneCommand}" />
+                  <Separator />
+                  <MenuItem Header="Connect to a card..." Command="{Binding ConnectCommand}" IsVisible="{Binding CanConnect}" />
+                  <MenuItem Header="Disconnect from its card" Command="{Binding DisconnectCommand}" IsVisible="{Binding HasCard}" />
+                  <MenuItem Header="Edit..." Command="{Binding EditCommand}" />
+                  <MenuItem Header="Copy name" Command="{Binding CopyNameCommand}" />
+                  <MenuItem Header="Move to another list..." Command="{Binding MoveToListCommand}" />
+                  <MenuItem Header="Move up" Command="{Binding MoveUpCommand}" />
+                  <MenuItem Header="Move down" Command="{Binding MoveDownCommand}" />
+                  <MenuItem Header="Delete..." Command="{Binding DeleteCommand}" />
+                </MenuFlyout>
+              </Button.Flyout>
+            </Button>
+            <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding OpenCardPageCommand}" IsVisible="{Binding HasCardPage}" ToolTip.Tip="Open its page" AutomationProperties.Name="Open its page">
+              <Path Classes="icon" Data="{StaticResource IconGlobe}" />
+            </Button>
+            <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding OpenCardCommand}" IsVisible="{Binding HasCard}" ToolTip.Tip="Open its card" AutomationProperties.Name="Open its card">
+              <Path Classes="icon" Data="{StaticResource IconBook}" />
+            </Button>
+            <Button DockPanel.Dock="Right" Padding="10,4" Margin="6,0,0,0" Content="Start" Command="{Binding StartCommand}" IsVisible="{Binding IsLater}" ToolTip.Tip="Work on it now" />
+            <Button DockPanel.Dock="Right" Classes="quiet" Padding="10,4" Margin="6,0,0,0" Content="Later" Command="{Binding PutInLaterCommand}" IsVisible="{Binding IsWorking}" ToolTip.Tip="Put it away for now" />
+            <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding CountText}" VerticalAlignment="Center" Margin="8,0" />
+            <Button Classes="quiet row" Padding="6,4" Command="{Binding ToggleOpenCommand}" AutomationProperties.Name="{Binding Title}">
+              <DockPanel>
+                <Path DockPanel.Dock="Left" Classes="icon turn" Classes.open="{Binding IsOpen}" Data="{StaticResource IconForward}" Margin="0,0,8,0" />
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Classes.finished="{Binding IsFinished}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Classes="hint" Text="{Binding Summary}" IsVisible="{Binding HasSummary}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DockPanel>
+            </Button>
+          </DockPanel>
+          <vLists:GoalBody Margin="30,6,8,6" IsVisible="{Binding IsOpen}" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+  <ScrollViewer Background="{DynamicResource FrameBrush}">
+    <StackPanel Margin="24,20" MaxWidth="720" Spacing="12">
+      <Border Classes="warning" CornerRadius="8" Padding="14,10" IsVisible="{Binding Problems, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <SelectableTextBlock Text="{Binding Problems}" TextWrapping="Wrap" />
+      </Border>
+      <ItemsControl ItemsSource="{Binding Disagreements}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vmLists:DisagreementViewModel">
+            <Border Classes="warning" CornerRadius="8" Padding="14,10" Margin="0,0,0,6">
+              <StackPanel Spacing="8">
+                <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Content="I keep it" Command="{Binding KeepCommand}" />
+                  <Button Content="It gets used up" Command="{Binding UseUpCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Border Classes="card" Padding="14,10" IsVisible="{Binding LookupOffer, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="{Binding LookupOffer}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button Classes="accent" Content="Look names up there" Command="{Binding Owner.UseLookupCommand}" />
+            <Button Classes="quiet" Content="No, thanks" Command="{Binding Owner.DeclineLookupCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <TextBlock Classes="hint" Text="{Binding UsedBy}" IsVisible="{Binding UsedBy, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+      <DockPanel IsVisible="{Binding Readable}">
+        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Add for later" Command="{Binding AddForLaterCommand}" />
+        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Add" Command="{Binding AddGoalCommand}" AutomationProperties.Name="Add entry" />
+        <TextBox Text="{Binding NewTitle}" PlaceholderText="Add a goal or a task, such as Unlock the last area" AutomationProperties.Name="New entry">
+          <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding AddGoalCommand}" /></TextBox.KeyBindings>
+        </TextBox>
+      </DockPanel>
+      <TextBlock Classes="hint" IsVisible="{Binding IsEmpty}"
+                 TextWrapping="Wrap"
+                 Text="Nothing here yet. Add something you want to reach or do. What it takes, such as keys or materials, goes inside it. You can also open a page and use &quot;Add to list&quot; in its bar." />
+
+      <DockPanel Margin="0,-4" IsVisible="{Binding HasSeveral}">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+          <Button Classes="quiet" Content="Expand all" Command="{Binding ExpandAllCommand}" />
+          <Button Classes="quiet" Content="Collapse all" Command="{Binding CollapseAllCommand}" />
+        </StackPanel>
+        <TextBlock Classes="hint" Margin="2,0" VerticalAlignment="Center" Text="Drag an entry to move it. Right-click one, or use its dots, for more." />
+      </DockPanel>
+      <StackPanel IsVisible="{Binding !IsEmpty}">
+        <TextBlock Classes="heading" Text="{Binding WorkingHeading}" Margin="2,8,0,8" />
+        <ItemsControl ItemsSource="{Binding Working}" ItemTemplate="{StaticResource Entry}" c:DragToReorder.Command="{Binding ReorderWorkingCommand}" />
+        <TextBlock Classes="hint" Text="Nothing right now. Start something from Later." Margin="2,0" IsVisible="{Binding NothingWorking}" />
+      </StackPanel>
+      <StackPanel IsVisible="{Binding HasLater}">
+        <TextBlock Classes="heading" Text="{Binding LaterHeading}" Margin="2,8,0,8" />
+        <ItemsControl ItemsSource="{Binding Later}" ItemTemplate="{StaticResource Entry}" c:DragToReorder.Command="{Binding ReorderLaterCommand}" />
+      </StackPanel>
+      <StackPanel IsVisible="{Binding HasFinished}">
+        <TextBlock Classes="heading" Text="{Binding FinishedHeading}" Margin="2,8,0,8" />
+        <ItemsControl ItemsSource="{Binding Finished}" ItemTemplate="{StaticResource Entry}" c:DragToReorder.Command="{Binding ReorderFinishedCommand}" />
+      </StackPanel>
+
+      <DockPanel IsVisible="{Binding OffersLookups}" Margin="2,12,0,0">
+        <Button DockPanel.Dock="Right" Classes="quiet" Margin="8,0,0,0" VerticalAlignment="Center" Content="Add a look-up site" Command="{Binding Owner.EditLookupCommand}" />
+        <TextBlock Classes="hint" TextWrapping="Wrap" VerticalAlignment="Center"
+                   Text="Want a link for each goal and need? Add a site where you look things up, such as a wiki, and each name links to its page there." />
+      </DockPanel>
+
+      <StackPanel Spacing="8" IsVisible="{Binding HasLeftovers}" Margin="0,12,0,0">
+        <TextBlock Classes="heading" Text="Doesn't match anything" />
+        <TextBlock Classes="hint" Text="Progress for names that aren't in your lists, usually because something was renamed outside Sidecar." />
+        <Border Classes="card" Padding="14,6">
+          <ItemsControl ItemsSource="{Binding Leftovers}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vmLists:LeftoverViewModel">
+                <DockPanel Margin="0,4">
+                  <Button DockPanel.Dock="Right" Classes="quiet" Content="Remove" Command="{Binding RemoveCommand}" />
+                  <Button DockPanel.Dock="Right" Classes="quiet" Content="Belongs to..." Click="OnBelongsTo" />
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="hint" Text="{Binding Detail}" />
+                  </StackPanel>
+                </DockPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

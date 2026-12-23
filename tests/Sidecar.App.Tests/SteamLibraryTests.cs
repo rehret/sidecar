@@ -1,4 +1,4 @@
-using Sidecar.App.Services;
+using Sidecar.App.Services.Pictures;
 
 namespace Sidecar.App.Tests;
 

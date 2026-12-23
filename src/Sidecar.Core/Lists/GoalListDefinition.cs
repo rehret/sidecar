@@ -1,3 +1,5 @@
+using Sidecar.Core.Lists.Goals;
+
 namespace Sidecar.Core.Lists;
 
 /// <summary>One list file. Its file name is its identity; Name is only what it's called.</summary>

@@ -1,3 +1,5 @@
+using Sidecar.Core.Lists.Goals;
+
 namespace Sidecar.Core.Lists;
 
 /// <summary>Lookups over a playthrough's lists.</summary>

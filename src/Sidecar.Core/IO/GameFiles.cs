@@ -1,5 +1,6 @@
 using Sidecar.Core.Config;
 using Sidecar.Core.Lists;
+using Sidecar.Core.Lists.Lookups;
 using Sidecar.Core.Reference;
 
 namespace Sidecar.Core.IO;

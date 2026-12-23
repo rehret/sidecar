@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vmLists="using:Sidecar.App.ViewModels.Lists"
+             xmlns:vLists="using:Sidecar.App.Views.Lists"
+             xmlns:c="using:Sidecar.App.Controls"
+             x:Class="Sidecar.App.Views.Lists.GoalBody"
+             x:DataType="vmLists:GoalRowViewModel">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries><ResourceInclude Source="/Views/GoalTemplates.axaml" /></ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel Spacing="10">
+    <SelectableTextBlock Text="{Binding Notes}" TextWrapping="Wrap" IsVisible="{Binding HasNotes}" />
+    <ItemsControl ItemsSource="{Binding Links}" ItemTemplate="{StaticResource Link}" IsVisible="{Binding HasLinks}" c:DragToReorder.Command="{Binding ReorderLinksCommand}" />
+    <ItemsControl ItemsSource="{Binding Found}" ItemTemplate="{StaticResource Found}" ItemsPanel="{StaticResource Across}" Margin="-6,0,0,0" IsVisible="{Binding HasFound}" />
+    <StackPanel IsVisible="{Binding HasNeeds}" Spacing="2">
+      <TextBlock Classes="hint" FontWeight="SemiBold" Text="{Binding NeedsHeading}" />
+      <ItemsControl ItemsSource="{Binding Needs}" ItemTemplate="{StaticResource Need}" c:DragToReorder.Command="{Binding ReorderNeedsCommand}" />
+    </StackPanel>
+    <StackPanel IsVisible="{Binding HasNiceNeeds}" Spacing="2">
+      <TextBlock Classes="hint" FontWeight="SemiBold" Text="{Binding NiceHeading}" />
+      <ItemsControl ItemsSource="{Binding NiceNeeds}" ItemTemplate="{StaticResource Need}" c:DragToReorder.Command="{Binding ReorderNeedsCommand}" />
+    </StackPanel>
+    <StackPanel IsVisible="{Binding HasIncludes}" Spacing="4">
+      <TextBlock Classes="hint" FontWeight="SemiBold" Text="Includes" />
+      <ItemsControl ItemsSource="{Binding Includes}" ItemTemplate="{StaticResource Included}" />
+    </StackPanel>
+    <StackPanel IsVisible="{Binding HasMentions}" Spacing="2">
+      <TextBlock Classes="hint" FontWeight="SemiBold" Text="Mentioned in" />
+      <ItemsControl ItemsSource="{Binding Mentions}" ItemTemplate="{StaticResource Mention}" Margin="-8,0,0,0" />
+    </StackPanel>
+    <TextBlock Classes="hint" TextWrapping="Wrap" IsVisible="{Binding ShowsNeedHint}"
+               Text="Does it take something first, such as three keys, some materials or a level? Add each as a need and tick it when you have it. If it's just something to do, leave it as it is." />
+    <WrapPanel ItemSpacing="4" Margin="-8,0,0,0" IsVisible="{Binding ShowsActions}">
+      <Button Classes="quiet" Command="{Binding AddNeedCommand}" AutomationProperties.Name="{Binding AddNeedText}">
+        <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="icon" Data="{StaticResource IconPlus}" /><TextBlock Text="{Binding AddNeedText}" /></StackPanel>
+      </Button>
+      <Button Classes="quiet" Command="{Binding AddLinkCommand}" AutomationProperties.Name="Add a link">
+        <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="icon" Data="{StaticResource IconPlus}" /><TextBlock Text="Add a link" /></StackPanel>
+      </Button>
+      <Button Classes="quiet" Command="{Binding IncludeCommand}" AutomationProperties.Name="Include another">
+        <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="icon" Data="{StaticResource IconPlus}" /><TextBlock Text="Include another" /></StackPanel>
+      </Button>
+      <Button Classes="quiet" Command="{Binding StartCommand}" IsVisible="{Binding CanStart}" AutomationProperties.Name="Start working on this">
+        <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="icon" Data="{StaticResource IconPlay}" /><TextBlock Text="Start working on this" /></StackPanel>
+      </Button>
+      <Button Classes="quiet" Command="{Binding PutInLaterCommand}" IsVisible="{Binding IsWorking}" AutomationProperties.Name="Put in Later">
+        <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="icon" Data="{StaticResource IconDown}" /><TextBlock Text="Put in Later" /></StackPanel>
+      </Button>
+      <Button Classes="quiet" Command="{Binding EditNotesCommand}" AutomationProperties.Name="Goal notes">
+        <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="icon" Data="{StaticResource IconNotes}" /><TextBlock Text="Goal notes" /></StackPanel>
+      </Button>
+      <Button Classes="quiet" Command="{Binding EditCommand}" AutomationProperties.Name="Edit goal">
+        <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="icon" Data="{StaticResource IconEdit}" /><TextBlock Text="Edit goal" /></StackPanel>
+      </Button>
+    </WrapPanel>
+    <vLists:NeedForm DataContext="{Binding Form}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
+  </StackPanel>
+</UserControl>

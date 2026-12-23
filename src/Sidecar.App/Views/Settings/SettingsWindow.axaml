@@ -1,0 +1,228 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vmSettings="using:Sidecar.App.ViewModels.Settings"
+        xmlns:core="using:Sidecar.Core.Config"
+        xmlns:lists="using:Sidecar.Core.Lists"
+        xmlns:c="using:Sidecar.App.Controls"
+        xmlns:vSettings="using:Sidecar.App.Views.Settings"
+        xmlns:chrome="using:Avalonia.Controls.Chrome"
+        x:Class="Sidecar.App.Views.Settings.SettingsWindow"
+        x:DataType="vmSettings:SettingsViewModel"
+        Title="Sidecar settings" Width="1000" Height="760" MinWidth="720" MinHeight="480" WindowStartupLocation="CenterOwner" Classes="framed"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="40"
+        chrome:WindowDrawnDecorations.TitleBarDecorations="MinimizeButton,MaximizeButton,CloseButton">
+  <!-- The same shape as the main window: a sidebar to pick from, and one bar over what was picked -->
+  <Grid ColumnDefinitions="232,*">
+    <Border BorderThickness="0,0,1,0" BorderBrush="{DynamicResource LineBrush}">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" Classes="bar" Padding="18,0">
+          <TextBlock Classes="heading" Text="Settings" VerticalAlignment="Center" />
+        </Border>
+        <StackPanel DockPanel.Dock="Top" Margin="8,0">
+          <Button Classes="quiet row" Classes.current="{Binding GeneralOpen}" Command="{Binding ShowGeneralCommand}" AutomationProperties.Name="General">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Path Classes="icon" Data="{StaticResource IconSettings}" />
+              <TextBlock Text="General" />
+            </StackPanel>
+          </Button>
+          <DockPanel Classes="section">
+            <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding AddGameCommand}" ToolTip.Tip="Add game" AutomationProperties.Name="Add game">
+              <Path Classes="icon" Data="{StaticResource IconPlus}" />
+            </Button>
+            <TextBlock Text="Games" />
+          </DockPanel>
+        </StackPanel>
+        <ListBox Margin="8,0,8,8" ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame}" AutomationProperties.Name="Games">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="core:GameEntry">
+              <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <DockPanel Grid.Column="1">
+      <Border DockPanel.Dock="Top" Classes="bar" Padding="24,0,140,0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="quiet" IsVisible="{Binding !GeneralOpen}" ToolTip.Tip="Open or delete this game" AutomationProperties.Name="Game actions">
+            <Path Classes="icon dots" Data="{StaticResource IconMore}" />
+            <Button.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuItem Header="Open folder" Command="{Binding OpenGameFolderCommand}" />
+                <MenuItem Header="Delete game..." Command="{Binding DeleteGameCommand}" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+          <TextBlock Classes="heading" Text="{Binding Heading}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+      </Border>
+      <Border DockPanel.Dock="Bottom" Classes="danger" Padding="24,10" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <SelectableTextBlock Text="{Binding Error}" TextWrapping="Wrap" />
+      </Border>
+
+      <ScrollViewer>
+        <StackPanel Margin="24,20" MaxWidth="720" Spacing="24">
+          <!-- General -->
+          <StackPanel Spacing="8" IsVisible="{Binding GeneralOpen}">
+            <TextBlock Classes="heading" Text="Config folder" />
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <SelectableTextBlock Text="{Binding ConfigFolder}" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Content="Change..." Command="{Binding ChangeConfigFolderCommand}" />
+                  <Button Content="Use default" Command="{Binding UseDefaultConfigFolderCommand}" />
+                  <Button Content="Open" Command="{Binding OpenConfigFolderCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+            <TextBlock Classes="hint" Text="Where every game and its notes are kept. Changing it points Sidecar at another folder; nothing is moved." />
+            <SelectableTextBlock Classes="hint" Text="{Binding Version}" Margin="0,16,0,0" />
+          </StackPanel>
+
+          <Border Classes="warning" CornerRadius="8" Padding="14,10" IsVisible="{Binding SelectedProblems, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <SelectableTextBlock Text="{Binding SelectedProblems}" TextWrapping="Wrap" />
+          </Border>
+
+          <!-- A game -->
+          <StackPanel Spacing="24" IsVisible="{Binding HasSelection}">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="heading" Text="Game" />
+              <Border Classes="card">
+                <Grid ColumnDefinitions="110,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="4">
+                  <TextBlock Grid.Row="0" Text="Name" VerticalAlignment="Center" />
+                  <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding GameName}" AutomationProperties.Name="Name">
+                    <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SaveNameCommand}" /></TextBox.KeyBindings>
+                  </TextBox>
+                  <Button Grid.Row="0" Grid.Column="2" Classes="accent" Content="Save" Command="{Binding SaveNameCommand}" IsVisible="{Binding NameChanged}" AutomationProperties.Name="Save name" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="hint"
+                             Text="{Binding SelectedGame.FolderName, StringFormat='Folder: games\\{0}. Renaming the game renames its folder to match.'}" />
+                  <!-- Program: hidden until something detects the game by it. -->
+                  <TextBlock Grid.Row="2" Text="Program" VerticalAlignment="Center" IsVisible="False" />
+                  <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding GameProcess}" IsVisible="False" AutomationProperties.Name="Program">
+                    <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SaveProcessCommand}" /></TextBox.KeyBindings>
+                  </TextBox>
+                  <Button Grid.Row="2" Grid.Column="2" Classes="accent" Content="Save" Command="{Binding SaveProcessCommand}" IsVisible="{Binding ProcessChanged}" AutomationProperties.Name="Save program" />
+                  <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Classes="hint" Text="For detecting the game later; not used yet." IsVisible="False" />
+                </Grid>
+              </Border>
+            </StackPanel>
+            <!-- Pages -->
+            <StackPanel Spacing="8">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding AddPageCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="icon" Data="{StaticResource IconPlus}" /><TextBlock Text="Add page" /></StackPanel>
+                </Button>
+                <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding MovePageDownCommand}" Click="OnMoved" IsEnabled="{Binding SelectedPage, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        ToolTip.Tip="Move the selected page down (Alt+Down)" AutomationProperties.Name="Move page down">
+                  <Path Classes="icon" Data="{StaticResource IconDown}" />
+                </Button>
+                <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding MovePageUpCommand}" Click="OnMoved" IsEnabled="{Binding SelectedPage, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        ToolTip.Tip="Move the selected page up (Alt+Up)" AutomationProperties.Name="Move page up">
+                  <Path Classes="icon" Data="{StaticResource IconUp}" />
+                </Button>
+                <TextBlock Classes="heading" Text="Pages" VerticalAlignment="Center" />
+              </DockPanel>
+              <Border Classes="card" Padding="6">
+                <Panel>
+                  <TextBlock Classes="hint" Text="No pages yet. Pages are websites you keep for this game, such as a wiki or a map, open inside Sidecar." TextWrapping="Wrap" Margin="10,8" IsVisible="{Binding NoPages}" />
+                  <ListBox x:Name="PageList" c:DragToReorder.Command="{Binding ReorderPagesCommand}" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" DoubleTapped="OnPageDoubleTapped" AutomationProperties.Name="Pages">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="core:PageConfig">
+                        <DockPanel Background="Transparent">
+                          <Panel DockPanel.Dock="Left" Margin="0,0,12,0">
+                            <Path Classes="icon" Data="{StaticResource IconGlobe}" IsVisible="{Binding Url, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <Path Classes="icon" Data="{StaticResource IconBook}" IsVisible="{Binding Url, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
+                          </Panel>
+                          <StackPanel DockPanel.Dock="Right" Classes="actions" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vmSettings:SettingsViewModel)DataContext).EditPageCommand}" CommandParameter="{Binding}" ToolTip.Tip="Edit (Enter)" AutomationProperties.Name="Edit"><Path Classes="icon" Data="{StaticResource IconEdit}" /></Button>
+                            <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vmSettings:SettingsViewModel)DataContext).RemovePageCommand}" CommandParameter="{Binding}" ToolTip.Tip="Remove (Delete)" AutomationProperties.Name="Remove"><Path Classes="icon" Data="{StaticResource IconTrash}" /></Button>
+                          </StackPanel>
+                          <StackPanel Spacing="1">
+                            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Classes="hint" Text="{Binding Url}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" IsVisible="{Binding Url, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <TextBlock Classes="hint" Text="A card from Reference" IsVisible="{Binding Url, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
+                          </StackPanel>
+                        </DockPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </Panel>
+              </Border>
+            </StackPanel>
+            <!-- Apps -->
+            <StackPanel Spacing="8">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding AddAppCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="icon" Data="{StaticResource IconPlus}" /><TextBlock Text="Add app" /></StackPanel>
+                </Button>
+                <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding MoveAppDownCommand}" Click="OnMoved" IsEnabled="{Binding SelectedApp, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        ToolTip.Tip="Move the selected app down (Alt+Down)" AutomationProperties.Name="Move app down">
+                  <Path Classes="icon" Data="{StaticResource IconDown}" />
+                </Button>
+                <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding MoveAppUpCommand}" Click="OnMoved" IsEnabled="{Binding SelectedApp, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        ToolTip.Tip="Move the selected app up (Alt+Up)" AutomationProperties.Name="Move app up">
+                  <Path Classes="icon" Data="{StaticResource IconUp}" />
+                </Button>
+                <TextBlock Classes="heading" Text="Apps" VerticalAlignment="Center" />
+              </DockPanel>
+              <Border Classes="card" Padding="6">
+                <Panel>
+                  <TextBlock Classes="hint" Text="No apps yet. Apps are programs that go with the game, such as a mod manager or voice chat, started from the sidebar or along with the game." TextWrapping="Wrap" Margin="10,8" IsVisible="{Binding NoApps}" />
+                  <ListBox x:Name="AppList" c:DragToReorder.Command="{Binding ReorderAppsCommand}" ItemsSource="{Binding Apps}" SelectedItem="{Binding SelectedApp}" DoubleTapped="OnAppDoubleTapped" AutomationProperties.Name="Apps">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="core:AppConfig">
+                        <DockPanel Background="Transparent">
+                          <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconPlay}" Margin="0,0,12,0" />
+                          <StackPanel DockPanel.Dock="Right" Classes="actions" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vmSettings:SettingsViewModel)DataContext).EditAppCommand}" CommandParameter="{Binding}" ToolTip.Tip="Edit (Enter)" AutomationProperties.Name="Edit"><Path Classes="icon" Data="{StaticResource IconEdit}" /></Button>
+                            <Button Classes="quiet small" Command="{Binding $parent[ListBox].((vmSettings:SettingsViewModel)DataContext).RemoveAppCommand}" CommandParameter="{Binding}" ToolTip.Tip="Remove (Delete)" AutomationProperties.Name="Remove"><Path Classes="icon" Data="{StaticResource IconTrash}" /></Button>
+                          </StackPanel>
+                          <StackPanel Spacing="1">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                              <TextBlock Text="{Binding Name}" />
+                              <TextBlock Classes="hint" Text="starts with the game" IsVisible="{Binding Autostart}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock Classes="hint" Text="{Binding Path}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                        </DockPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </Panel>
+              </Border>
+            </StackPanel>
+            <!-- Playthroughs -->
+            <StackPanel Spacing="8">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding AddPlaythroughCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="icon" Data="{StaticResource IconPlus}" /><TextBlock Text="Add playthrough" /></StackPanel>
+                </Button>
+                <TextBlock Classes="heading" Text="Playthroughs" VerticalAlignment="Center" />
+              </DockPanel>
+              <Border Classes="card" Padding="6">
+                <ItemsControl ItemsSource="{Binding Playthroughs}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="lists:PlaythroughFolder">
+                      <Border Classes="line" Padding="10,4">
+                        <DockPanel>
+                          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Classes="quiet small" Command="{Binding $parent[ItemsControl].((vmSettings:SettingsViewModel)DataContext).RenamePlaythroughCommand}" CommandParameter="{Binding}" ToolTip.Tip="Rename" AutomationProperties.Name="Rename playthrough"><Path Classes="icon" Data="{StaticResource IconEdit}" /></Button>
+                            <Button Classes="quiet small" IsVisible="{Binding $parent[ItemsControl].((vmSettings:SettingsViewModel)DataContext).CanRemovePlaythrough}" Command="{Binding $parent[ItemsControl].((vmSettings:SettingsViewModel)DataContext).RemovePlaythroughCommand}" CommandParameter="{Binding}" ToolTip.Tip="Delete" AutomationProperties.Name="Delete playthrough"><Path Classes="icon" Data="{StaticResource IconTrash}" /></Button>
+                          </StackPanel>
+                          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </DockPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Border>
+              <TextBlock Classes="hint" Text="For starting over, or a second character, without losing where the first one is. Each keeps its own progress in the game's lists, and can have lists of its own. With two or more, pick one under the game's name in the main window." />
+            </StackPanel>
+            <vSettings:SitesView DataContext="{Binding Sites}" />
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+  </Grid>
+</Window>

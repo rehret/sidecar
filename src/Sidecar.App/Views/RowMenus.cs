@@ -1,6 +1,9 @@
 using Avalonia.Controls;
 using Sidecar.App.ViewModels;
+using Sidecar.App.ViewModels.Lists;
 using Sidecar.Core.Lists;
+using Sidecar.Core.Lists.Goals;
+using Sidecar.Core.Lists.Needs;
 
 namespace Sidecar.App.Views;
 

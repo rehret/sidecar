@@ -1,11 +1,12 @@
 using System.Diagnostics;
 using System.Text;
-using Sidecar.App.Services;
+using Sidecar.App.Services.Dialogs;
 using Sidecar.App.ViewModels;
+using Sidecar.App.ViewModels.Reference;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
 using Sidecar.Core.IO;
-using Sidecar.Core.Lists;
+using Sidecar.Core.Lists.Goals;
 using Sidecar.Core.Notes;
 using Sidecar.Core.Reference;
 using Sidecar.Core.Search;

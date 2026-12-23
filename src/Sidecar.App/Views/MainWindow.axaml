@@ -1,8 +1,13 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Sidecar.App.ViewModels"
+        xmlns:vmLists="using:Sidecar.App.ViewModels.Lists"
         xmlns:c="using:Sidecar.App.Controls"
         xmlns:v="using:Sidecar.App.Views"
+        xmlns:vNotes="using:Sidecar.App.Views.Notes"
+        xmlns:vLists="using:Sidecar.App.Views.Lists"
+        xmlns:vReference="using:Sidecar.App.Views.Reference"
+        xmlns:vHome="using:Sidecar.App.Views.Home"
         xmlns:lists="using:Sidecar.Core.Lists"
         xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="Sidecar.App.Views.MainWindow"
@@ -101,7 +106,7 @@
             <TextBlock Classes="hint" FontSize="12" Margin="10,0,10,6" TextWrapping="Wrap" IsVisible="{Binding !Lists.Lists.Count}" Text="What you're working toward, and what each thing takes." />
             <ItemsControl ItemsSource="{Binding Lists.Lists}">
               <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:ListItemViewModel">
+                <DataTemplate x:DataType="vmLists:ListItemViewModel">
                   <Button Classes="quiet row acts" Classes.current="{Binding IsOpen}" Command="{Binding OpenCommand}" ContextRequested="OnListMenu" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
                     <DockPanel>
                       <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconList}" Margin="0,0,10,0" />
@@ -260,16 +265,16 @@
         </StackPanel>
         <TextBlock Classes="hint" FontSize="13" Text="{Binding PagesHint}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         <c:PageHost x:Name="Host" Pages="{Binding Pages}" SelectedPage="{Binding SelectedPage}" IsVisible="{Binding ShowsPage}" />
-        <v:HomeView x:Name="HomePart" IsVisible="{Binding ShowsHome}" />
-        <v:ReferenceScreen x:Name="ReferencePart" DataContext="{Binding Reference}" IsVisible="{Binding IsOpen}" />
-        <v:ListScreen DataContext="{Binding Lists.OpenList}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <vHome:HomeView x:Name="HomePart" IsVisible="{Binding ShowsHome}" />
+        <vReference:ReferenceScreen x:Name="ReferencePart" DataContext="{Binding Reference}" IsVisible="{Binding IsOpen}" />
+        <vLists:ListScreen DataContext="{Binding Lists.OpenList}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </Panel>
     </DockPanel>
 
     <GridSplitter x:Name="NotesSplitter" Grid.Column="2" ResizeDirection="Columns" Background="{DynamicResource FrameBrush}" />
     <DockPanel x:Name="NotesSide" Grid.Column="3">
-      <v:TrackerPanel x:Name="Tracker" DockPanel.Dock="Top" DataContext="{Binding Lists}" />
-      <v:NotesPanel x:Name="NotesPart" DataContext="{Binding Notes}" />
+      <vLists:TrackerPanel x:Name="Tracker" DockPanel.Dock="Top" DataContext="{Binding Lists}" />
+      <vNotes:NotesPanel x:Name="NotesPart" DataContext="{Binding Notes}" />
     </DockPanel>
   </Grid>
 </Window>

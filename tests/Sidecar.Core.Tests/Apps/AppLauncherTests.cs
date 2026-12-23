@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
+using Sidecar.Core.Lists.Tracking;
 
 namespace Sidecar.Core.Tests.Apps;
 

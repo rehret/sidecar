@@ -1,7 +1,8 @@
-using Sidecar.App.Services;
-using Sidecar.App.ViewModels;
+using Sidecar.App.Services.Dialogs;
+using Sidecar.App.ViewModels.Settings;
 using Sidecar.Core.Config;
-using Sidecar.Core.Lists;
+using Sidecar.Core.Lists.Goals;
+using Sidecar.Core.Lists.Needs;
 
 namespace Sidecar.App.Tests;
 

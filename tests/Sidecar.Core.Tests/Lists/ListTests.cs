@@ -1,4 +1,7 @@
 using Sidecar.Core.Lists;
+using Sidecar.Core.Lists.Goals;
+using Sidecar.Core.Lists.Needs;
+using Sidecar.Core.Lists.Tracking;
 using Sidecar.Core.Notes;
 using Sidecar.Core.Yaml;
 

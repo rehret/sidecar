@@ -1,5 +1,6 @@
 using Sidecar.App.Services;
-using Sidecar.App.ViewModels;
+using Sidecar.App.Services.Dialogs;
+using Sidecar.App.ViewModels.Settings;
 using Sidecar.Core.Config;
 
 namespace Sidecar.App.Tests;

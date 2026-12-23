@@ -1,9 +1,13 @@
+using Sidecar.App.Services.Pictures;
 using System.Diagnostics;
-using Sidecar.App.Services;
+using Sidecar.App.ViewModels.Home;
+using Sidecar.App.ViewModels.Lists;
+using Sidecar.App.ViewModels.Settings;
 using Sidecar.App.ViewModels;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
 using Sidecar.Core.Journals;
+using Sidecar.Core.Lists.Goals;
 using Sidecar.Core.Lists;
 using SkiaSharp;
 using Sidecar.Core.Notes;

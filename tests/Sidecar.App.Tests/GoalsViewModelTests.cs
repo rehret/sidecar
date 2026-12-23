@@ -1,10 +1,14 @@
 using System.Diagnostics;
 using Sidecar.App.Controls;
-using Sidecar.App.Services;
+using Sidecar.App.Services.Dialogs;
 using Sidecar.App.ViewModels;
+using Sidecar.App.ViewModels.Lists;
+using Sidecar.App.ViewModels.Settings;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
-using Sidecar.Core.Lists;
+using Sidecar.Core.Lists.Goals;
+using Sidecar.Core.Lists.Lookups;
+using Sidecar.Core.Lists.Needs;
 using Sidecar.Core.Notes;
 
 namespace Sidecar.App.Tests;

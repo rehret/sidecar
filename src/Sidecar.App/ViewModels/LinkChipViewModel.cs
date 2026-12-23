@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.Input;
-using Sidecar.Core.Lists;
+using Sidecar.App.ViewModels.Lists;
+using Sidecar.Core.Lists.Goals;
+using Sidecar.Core.Lists.Lookups;
 
 namespace Sidecar.App.ViewModels;
 

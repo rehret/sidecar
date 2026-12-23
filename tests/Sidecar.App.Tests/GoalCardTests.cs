@@ -1,6 +1,9 @@
 using System.Diagnostics;
-using Sidecar.App.Services;
+using Sidecar.App.Services.Dialogs;
+using Sidecar.App.Services.Pictures;
 using Sidecar.App.ViewModels;
+using Sidecar.App.ViewModels.Lists;
+using Sidecar.App.ViewModels.Reference;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
 using Sidecar.Core.Lists;

@@ -1,6 +1,7 @@
 using Avalonia.Headless.XUnit;
-using Sidecar.App.Services;
+using Sidecar.App.Services.Dialogs;
 using Sidecar.Core.Lists;
+using Sidecar.Core.Lists.Needs;
 
 namespace Sidecar.App.UiTests;
 

@@ -1,4 +1,6 @@
 using Sidecar.Core.Config;
+using Sidecar.Core.Lists.Goals;
+using Sidecar.Core.Lists.Needs;
 using Sidecar.Core.Yaml;
 
 namespace Sidecar.Core.Lists;

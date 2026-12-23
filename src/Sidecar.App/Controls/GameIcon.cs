@@ -3,7 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Sidecar.App.Services;
+using Sidecar.App.Services.Pictures;
 using Sidecar.Core.Config;
 
 namespace Sidecar.App.Controls;

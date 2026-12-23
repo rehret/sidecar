@@ -3,6 +3,7 @@ using Sidecar.Core.Config;
 using Sidecar.Core.IO;
 using Sidecar.Core.Journals;
 using Sidecar.Core.Lists;
+using Sidecar.Core.Lists.Lookups;
 using Sidecar.Core.Notes;
 using Sidecar.Core.Reference;
 

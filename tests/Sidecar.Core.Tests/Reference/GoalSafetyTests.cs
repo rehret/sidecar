@@ -1,6 +1,9 @@
 using Sidecar.Core.Config;
 using Sidecar.Core.IO;
 using Sidecar.Core.Lists;
+using Sidecar.Core.Lists.Goals;
+using Sidecar.Core.Lists.Lookups;
+using Sidecar.Core.Lists.Tracking;
 using Sidecar.Core.Notes;
 using Sidecar.Core.Reference;
 
