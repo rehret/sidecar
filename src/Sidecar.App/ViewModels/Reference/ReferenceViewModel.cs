@@ -21,9 +21,14 @@ namespace Sidecar.App.ViewModels.Reference;
 /// The game's reference material: the cards, what narrows them, and the item that's open.
 /// Every change is written right away, then everything is read again and the cards are updated in place.
 /// </summary>
-/// <param name="here">The web page open in Sidecar, which is likely where something copied came from.</param>
-public sealed partial class ReferenceViewModel(Action<string> report, Action<ListLink> openLink, Func<ListLink?> here, IRecycleBin recycleBin, Func<DateTime> clock) : ObservableObject, ITellsWhatHappened
+public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHappened
 {
+    private readonly NowPlaying nowPlaying;
+    private readonly GamePages pages;
+    private readonly StatusLine status;
+    private readonly Action<ListLink> openLink;
+    private readonly IRecycleBin recycleBin;
+    private readonly Func<DateTime> clock;
     private readonly Dictionary<string, (DateTime Changed, long Size, FilePreview Preview)> previews = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<ReferenceCardViewModel> all = [];
     private ReadableGame? game;
@@ -34,6 +39,15 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     private IReadOnlyList<FileChange>? undo;
     private Action? undoRename;   // in place of undo: links that were typed since follow too
     private int round;
+
+    /// <param name="nowPlaying">The open game and playthrough, where the goals for cards are. This reads again whenever they do.</param>
+    /// <param name="pages">The game's pages, whose picked one is likely where something copied came from.</param>
+    /// <param name="status">The line at the bottom of the window, for what went wrong.</param>
+    public ReferenceViewModel(NowPlaying nowPlaying, GamePages pages, StatusLine status, Action<ListLink> openLink, IRecycleBin recycleBin, Func<DateTime> clock)
+    {
+        (this.nowPlaying, this.pages, this.status, this.openLink, this.recycleBin, this.clock) = (nowPlaying, pages, status, openLink, recycleBin, clock);
+        nowPlaying.Reloaded += Reload;   // it watches the whole game folder
+    }
 
     public IQuestions? Questions { get; set; }
     public IFilePickers? FilePickers { get; set; }
@@ -102,7 +116,10 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
     private ReferenceFiles? Files => game is null ? null : new ReferenceFiles(game.FolderPath, recycleBin);
 
-    internal void Report(string text) => report(text);
+    internal void Report(string text) => status.Message = text;
+
+    /// <summary>The web page picked in the sidebar, which is likely where something copied came from.</summary>
+    private ListLink? FindPageHere() => pages.Selected is { IsCard: false } page ? new ListLink(page.Title, page.Current.AbsoluteUri) : null;
 
     // ---- reading ----
 
@@ -134,7 +151,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         try { found = Files?.Load() ?? new ReferenceCollection([], []); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            report($"Couldn't read this game's reference material: {e.Message}");   // keep showing what was read before
+            status.Message = $"Couldn't read this game's reference material: {e.Message}";   // keep showing what was read before
             return;
         }
         IsReadable = found.Readable;
@@ -205,10 +222,10 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         try { data = ReferenceFiles.Read(path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            report($"Couldn't read {Path.GetFileName(path)}: {e.Message}");
+            status.Message = $"Couldn't read {Path.GetFileName(path)}: {e.Message}";
             return;
         }
-        if (ImageFile.ExtensionOf(data) is not { } extension || !CanKeep(new PasteChoice(ReferenceKind.Picture, extension, data))) { report("That isn't a picture Sidecar can show."); return; }
+        if (ImageFile.ExtensionOf(data) is not { } extension || !CanKeep(new PasteChoice(ReferenceKind.Picture, extension, data))) { status.Message = "That isn't a picture Sidecar can show."; return; }
         Do(f => f.SetPicture(item, extension, data), $"Changed the picture of \"{item.Name}\"");
     }
 
@@ -418,7 +435,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     public bool CanOpenFile(ReferenceItem item) => item is FileCard { IsMissing: false, Kind: not ReferenceKind.Other };
     public void OpenFile(ReferenceItem item) { if (CanOpenFile(item) && item is FileCard file && Files is { } files) Lists?.OpenOutside?.Invoke(new Uri(files.PathOf(file.File))); }
 
-    public void ShowInList(ReferenceItem item) { if (Lists is { } lists && lists.Playthrough.FindCard(item.Id)?.Goal is { } goal) lists.ShowList(goal.List.Definition.File, goal.Definition.Title); }
+    public void ShowInList(ReferenceItem item) { if (Lists is { } lists && nowPlaying.Playthrough.FindCard(item.Id)?.Goal is { } goal) lists.ShowList(goal.List.Definition.File, goal.Definition.Title); }
 
     public void OpenAddress(string url) { if (GameLibrary.IsWebUrl(url)) openLink(new ListLink(null, url)); }
 
@@ -437,8 +454,8 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
             if (said is null) ClearNotice(); else (undo, undoRename, CanUndo, Notice) = (done, null, true, said);
             worked = true;
         }
-        catch (GameChangedException) { report("That changed outside Sidecar, so nothing was done. It's been read again; try again."); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or YamlPatchException or OperationCanceledException or Win32Exception) { report(e.Message); }
+        catch (GameChangedException) { status.Message = "That changed outside Sidecar, so nothing was done. It's been read again; try again."; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or YamlPatchException or OperationCanceledException or Win32Exception) { status.Message = e.Message; }
         // The lists go first: what a card shows of its goal comes from there, and they tell this to read again.
         if (settings) SettingsChanged?.Invoke();   // which reads everything
         else if (Lists is { } lists) lists.Reload();
@@ -451,7 +468,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     private IReadOnlyList<FileChange> undoing = [];
 
     private bool DoCards(Func<CardEditor, IReadOnlyList<FileChange>> change, Func<string> said) =>
-        game is { } of && Lists?.PlaythroughFolder is { } playthrough && Do(_ => change(new CardEditor(of.FolderPath, playthrough, recycleBin, DateOnly.FromDateTime(clock()))), null, said);
+        game is { } of && nowPlaying.Folder?.Folder is { } playthrough && Do(_ => change(new CardEditor(of.FolderPath, playthrough, recycleBin, DateOnly.FromDateTime(clock()))), null, said);
 
     // ---- what a card has to do with the rest ----
 
@@ -459,13 +476,13 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     public async Task StartGoal(ReferenceItem item)
     {
         if (Questions is null || GoalDialogs is null || Lists is not { } lists || game is not { } of) return;
-        if (lists.Playthrough.FindCard(item.Id)?.Goal is { } goal)
+        if (nowPlaying.Playthrough.FindCard(item.Id)?.Goal is { } goal)
         {
             lists.Start(goal.List.Definition, goal.Definition.Title);
             return;
         }
-        var like = lists.Playthrough.Goals
-            .FirstOrDefault(g => lists.CardOf(g.Definition) is null && (Names.Same(g.Definition.Title, item.Name) || item is WebPageCard page && g.Definition.Links.Any(l => l.Url == page.Url)));
+        var like = nowPlaying.Playthrough.Goals
+            .FirstOrDefault(g => nowPlaying.FindCardOf(g.Definition) is null && (Names.Same(g.Definition.Title, item.Name) || item is WebPageCard page && g.Definition.Links.Any(l => l.Url == page.Url)));
         if (like?.Definition is { } there)
         {
             var choice = await Questions.Choose("Start working on this", $"\"{there.Title}\" in {like.List.Definition.Name} looks like the same thing. Connect it to this card, with what it needs?", "Connect it", "Make a new goal");
@@ -480,7 +497,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
                 return;
             }
         }
-        var form = new StartForm(item.Name, LookUps.BeforeColon(item.Name), lists.Playthrough.Lists.Select(l => l.Definition).Where(l => l.Readable).ToList(), lists.Look.HasAddress);
+        var form = new StartForm(item.Name, LookUps.BeforeColon(item.Name), nowPlaying.Playthrough.Lists.Select(l => l.Definition).Where(l => l.Readable).ToList(), nowPlaying.Look.HasAddress);
         if (await GoalDialogs.StartGoal(form) is not { } answer || game?.FolderPath != of.FolderPath) return;
         CardStart? done = null;
         var lookup = string.IsNullOrWhiteSpace(answer.Lookup) || Names.Same(answer.Lookup, answer.Title) ? null : answer.Lookup.Trim();
@@ -499,7 +516,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     }
 
     public Task Include(ReferenceItem item) => Lists is not { } lists ? Task.CompletedTask
-        : lists.Playthrough.FindCard(item.Id) is { } card ? lists.Include(card) : lists.Include(item);
+        : nowPlaying.Playthrough.FindCard(item.Id) is { } card ? lists.Include(card) : lists.Include(item);
 
     public bool IsPinned(ReferenceItem item) => item.Id is not null && game?.Config.Pages.Any(p => Same(p.Card, item.Id)) == true;
 
@@ -540,7 +557,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     {
         if (game is not { } to || Questions is null || ReferenceDialogs is null || choices.Count == 0) return false;
         if (choices.Count == 1 && !CanKeep(choices[0])) return false;
-        var page = fromHere ? here() : null;
+        var page = fromHere ? FindPageHere() : null;
         var known = choices[0].Url is { } url ? all.FirstOrDefault(c => c.Item is WebPageCard page && SameAddress(page.Url, url)) : null;
         if (known is not null && !string.IsNullOrWhiteSpace(highlighted))
         {
@@ -574,8 +591,8 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     private bool CanKeep(PasteChoice choice)
     {
         if (choice.Kind != ReferenceKind.Picture) return true;
-        if (ImageSize.ReadSize(choice.Data) is not { } size) report("That isn't a picture Sidecar can show.");
-        else if (size.Width * size.Height > ImageSize.MostPixels) report($"That picture is too large ({size.Width} by {size.Height}).");
+        if (ImageSize.ReadSize(choice.Data) is not { } size) status.Message = "That isn't a picture Sidecar can show.";
+        else if (size.Width * size.Height > ImageSize.MostPixels) status.Message = $"That picture is too large ({size.Width} by {size.Height}).";
         else return true;
         return false;
     }
@@ -587,7 +604,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     private async Task AddAddress()
     {
         if (Questions is null || await Questions.AskText("Add a web page", "Its address:", "https://") is not { } url) return;
-        if (!GameLibrary.IsWebUrl(url) || new Uri(url).Host.Length == 0) { report("An address starts with http:// or https://."); return; }
+        if (!GameLibrary.IsWebUrl(url) || new Uri(url).Host.Length == 0) { status.Message = "An address starts with http:// or https://."; return; }
         await Add([new PasteChoice(ReferenceKind.Page, "", [], url)], LinkLabel.Short(url, ""), fromHere: false);
     }
 
@@ -612,9 +629,9 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
             var extension = ImageFile.ExtensionOf(data) ?? Path.GetExtension(path).ToLowerInvariant();   // a picture's name often lies
             var isPicture = ImageFile.ExtensionOf(data) is not null;
             if (ReferenceItem.KindOf(extension) is var found && found != ReferenceKind.Other && found == ReferenceKind.Picture == isPicture) return new PasteChoice(found, extension, data);
-            report($"Sidecar can't show {Path.GetFileName(path)}. Pictures, .csv, .md and .txt files work.");
+            status.Message = $"Sidecar can't show {Path.GetFileName(path)}. Pictures, .csv, .md and .txt files work.";
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report($"Couldn't read {Path.GetFileName(path)}: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { status.Message = $"Couldn't read {Path.GetFileName(path)}: {e.Message}"; }
         return null;
     }
 
@@ -625,11 +642,11 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         if (await ReferenceDialogs.EditReference(form) is not { } answer || game?.FolderPath != of.FolderPath) return;
         // Only a file has a source.
         var source = item is FileCard ? answer.Source : null;
-        if (Lists?.PlaythroughFolder is null) Do(f => f.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags), $"Changed \"{Names.Clean(answer.Title)}\"");
+        if (nowPlaying.Folder is null) Do(f => f.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags), $"Changed \"{Names.Clean(answer.Title)}\"");
         else
         {
-            Lists.Notes?.Flush();
-            var links = Names.Clean(answer.Title) == item.Name ? null : Lists.NoteLinks;
+            Lists?.Notes?.Flush();
+            var links = Names.Clean(answer.Title) == item.Name ? null : nowPlaying.Open?.CreateNoteLinkEditor(recycleBin);
             LinkedRename? renamed = null;
             if (DoCards(c => links is null ? c.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags)
                 : (renamed = links.Rename(NoteTargets.Of(item), () =>
@@ -637,14 +654,14 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
                     c.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags);
                     return Names.Clean(answer.Title);
                 })).Done, () => $"Changed \"{Names.Clean(answer.Title)}\"") && renamed is { } known && CanUndo) undoRename = () => links!.Undo(known);
-            Lists.Notes?.TakeChanges();
+            Lists?.Notes?.TakeChanges();
         }
     }
 
     public void Delete(ReferenceItem item)
     {
         if (openedCard?.Item.IsSameEntry(item) == true) CloseItem();
-        if (Lists?.PlaythroughFolder is null) Do(f => f.Delete(item), $"Deleted \"{item.Name}\"");
+        if (nowPlaying.Folder is null) Do(f => f.Delete(item), $"Deleted \"{item.Name}\"");
         else DoCards(c => c.Delete(item), () => $"Deleted \"{item.Name}\"");
     }
 
@@ -665,7 +682,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     /// <summary>Puts other contents in an item's place, keeping its title and group.</summary>
     public void Replace(ReferenceItem item, PasteChoice choice)
     {
-        if (choice.Url is not null) { report("A web address can't take the place of a file. Add it as an item of its own."); return; }
+        if (choice.Url is not null) { status.Message = "A web address can't take the place of a file. Add it as an item of its own."; return; }
         if (!CanKeep(choice)) return;
         Flush();
         IReadOnlyList<FileChange> done = [];

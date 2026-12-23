@@ -176,7 +176,7 @@ public sealed class NoteLinksTests : IDisposable
     {
         Write("reference.yaml", "items:\n  - title: Map\n    url: https://x.example/1\n  - title: Map\n    url: https://x.example/2\n");
         main.Lists.Reload();
-        Assert.Single(main.Lists.LinkChoices(), c => c.Name == "Map");
+        Assert.Single(main.NowPlaying.FindLinkChoices(), c => c.Name == "Map");
     }
 
     [Fact]

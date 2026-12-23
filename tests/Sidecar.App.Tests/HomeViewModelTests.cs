@@ -489,7 +489,7 @@ public sealed class HomeViewModelTests : IDisposable
     [Fact]
     public async Task Start_my_apps_skips_what_is_running()
     {
-        await main.LaunchAllAsync();
+        await Home.StartAppsCommand.ExecuteAsync(null);
         Assert.Equal(1, host.Starts);
         Assert.Null(main.StatusMessage);
     }
@@ -518,6 +518,15 @@ public sealed class HomeViewModelTests : IDisposable
         Lists.Reload();
         Assert.Contains("journal.yaml", Home.Problems);
         Assert.False(Home.ShowsNowBox || Home.ShowsLastBox);
+    }
+
+    [Fact]
+    public void A_list_that_cannot_be_read_is_reported_on_home()
+    {
+        Write("one", "lists/broken.yaml", "- just\n- a list");
+        Lists.Reload();
+        Assert.NotNull(Lists.Problem);
+        Assert.Equal(Lists.Problem, Home.Problems);
     }
 
     [Fact]

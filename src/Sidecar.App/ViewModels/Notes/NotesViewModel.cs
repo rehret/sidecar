@@ -16,7 +16,8 @@ namespace Sidecar.App.ViewModels.Notes;
 /// </summary>
 public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappened, IDisposable
 {
-    private readonly Action<string> report;
+    private readonly NowPlaying nowPlaying;
+    private readonly StatusLine status;
     private readonly IRecycleBin recycleBin;
     private readonly string rescueFolder;
     private readonly DispatcherTimer saveTimer;
@@ -26,10 +27,13 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
     private bool openingNewNote;   // a note just created is ready to type in
     private bool keepSession;   // set while re-selecting the note that's already open
 
-    public NotesViewModel(Action<string> report, IRecycleBin? recycleBin = null, string? rescueFolder = null)
+    /// <param name="nowPlaying">The open game and playthrough, which say what notes can link to.</param>
+    /// <param name="status">The line at the bottom of the window, for what went wrong.</param>
+    public NotesViewModel(NowPlaying nowPlaying, StatusLine status, IRecycleBin? recycleBin = null, string? rescueFolder = null)
     {
         this.rescueFolder = rescueFolder ?? AppSettings.RescuedNotesFolder;
-        this.report = report;
+        (this.nowPlaying, this.status) = (nowPlaying, status);
+        nowPlaying.Reloaded += () => ShowLinks(nowPlaying.Map, nowPlaying.FindLinkChoices());
         this.recycleBin = recycleBin ?? new WindowsRecycleBin();
         Picker = new NotePickerViewModel(() => Notes, () => SelectedNote, note => { back.Clear(); SelectedNote = note; OnPropertyChanged(nameof(CanGoBack)); Used?.Invoke(); });
         saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -71,11 +75,8 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
 
     public bool CanGoBack => back.Count > 0;
 
-    /// <summary>For renaming notes with the links to them.</summary>
-    public Func<NoteLinkEditor?>? Links { get; set; }
-
     /// <summary>The notes, or what they can link to, were read again.</summary>
-    public void ShowLinks(NoteMap now, IReadOnlyList<LinkChoice> choices)
+    private void ShowLinks(NoteMap now, IReadOnlyList<LinkChoice> choices)
     {
         map = now;
         LinkChoices = JsonSerializer.Serialize(choices, JsonSerializerOptions.Web);
@@ -132,7 +133,7 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
             try { Follow(path, null, from); }
             finally { openingNewNote = false; }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report($"Couldn't create the note: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { status.Message = $"Couldn't create the note: {e.Message}"; }
     }
 
     /// <summary>Sidecar itself just changed notes: shows the open one as it is now, before more is typed in it.</summary>
@@ -184,7 +185,7 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
         if (shown is not null)
         {
             foreach (var path in NoteFiles.List(shown.NotesPath)) Notes.Add(new NoteItem(path));
-            watcher = FolderWatcher.Start(shown.FolderPath, async () => await RefreshFromDisk(), e => report($"Won't notice notes changed outside Sidecar: {e}"));
+            watcher = FolderWatcher.Start(shown.FolderPath, async () => await RefreshFromDisk(), e => status.Message = $"Won't notice notes changed outside Sidecar: {e}");
         }
         NotifyListChanged();
         // Clear first: the new item can equal the old one (same path), and an equal value
@@ -207,7 +208,7 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            report($"Couldn't open {newValue.Title}: {e.Message}");
+            status.Message = $"Couldn't open {newValue.Title}: {e.Message}";
             LoadEditor("", EditorLoad.ReadOnly);
         }
     }
@@ -261,10 +262,10 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
             {
                 var copy = session.SaveCopy(folder);
                 copied = (session, session.EditorText);
-                report($"Saved your version as {(folder == beside ? NoteFiles.Title(copy) : copy)}; {why}.");
+                status.Message = $"Saved your version as {(folder == beside ? NoteFiles.Title(copy) : copy)}; {why}.";
                 return;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report($"Couldn't save a copy: {e.Message}"); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { status.Message = $"Couldn't save a copy: {e.Message}"; }
         }
     }
 
@@ -277,7 +278,7 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
         try { return session.Save(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            report($"Couldn't save {NoteFiles.Title(session.Path)}: {e.Message}");
+            status.Message = $"Couldn't save {NoteFiles.Title(session.Path)}: {e.Message}";
             return SaveResult.Failed;
         }
     }
@@ -296,7 +297,7 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
             try { ReloadList(selectPath: path); }
             finally { openingNewNote = false; }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report($"Couldn't create the note: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { status.Message = $"Couldn't create the note: {e.Message}"; }
     }
 
     [RelayCommand]
@@ -334,7 +335,8 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
         try
         {
             FlushOrCopy();
-            var newPath = Links?.Invoke() is { } links ? links.RenameNote(path, title) : NoteFiles.Rename(path, title);
+            // With a playthrough open, the links to the note follow it.
+            var newPath = nowPlaying.Open?.CreateNoteLinkEditor(recycleBin) is { } links ? links.RenameNote(path, title) : NoteFiles.Rename(path, title);
             var isOpen = string.Equals(SelectedNote?.Path, path, StringComparison.OrdinalIgnoreCase);
             if (isOpen) session?.MovedTo(newPath);
             ReloadList(selectPath: isOpen ? newPath : SelectedNote?.Path);
@@ -343,7 +345,7 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            report($"Couldn't rename the note: {e.Message}");
+            status.Message = $"Couldn't rename the note: {e.Message}";
             return null;
         }
     }
@@ -360,7 +362,7 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
             session = null;   // only once the file is gone; a failed delete leaves the note open and saving
             ReloadList(selectPath: null);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or OperationCanceledException) { report($"Couldn't delete the note: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or OperationCanceledException) { status.Message = $"Couldn't delete the note: {e.Message}"; }
     }
 
     public async Task RefreshFromDisk()
@@ -406,7 +408,7 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
             }
             // Closed without choosing: nothing is written; the next edit asks again.
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report(e.Message); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { status.Message = e.Message; }
         finally { resolvingConflict = false; }
     }
 

@@ -1,3 +1,4 @@
+using Sidecar.App.ViewModels;
 using Sidecar.App.ViewModels.Notes;
 using Sidecar.Core.Config;
 
@@ -9,12 +10,12 @@ public sealed class NotesViewModelTests : IDisposable
     private readonly string folder = Directory.CreateTempSubdirectory("sidecar-notes").FullName;
     private readonly string rescue = Path.Combine(Path.GetTempPath(), "sidecar-rescue-" + Guid.NewGuid().ToString("N"));
     private readonly NotesViewModel notes;
-    private string? reported;
+    private readonly StatusLine status = new();
     private int lastLoad;
 
     public NotesViewModelTests()
     {
-        notes = new NotesViewModel(m => reported = m, rescueFolder: rescue);
+        notes = new NotesViewModel(new NowPlaying(), status, rescueFolder: rescue);
         Directory.CreateDirectory(Path.Combine(folder, "notes"));
         foreach (var name in new[] { "alpha", "beta" }) File.WriteAllText(PathOf(name), name);
         notes.EditorLoadRequested += (_, _, load) => lastLoad = load;
@@ -63,7 +64,7 @@ public sealed class NotesViewModelTests : IDisposable
         Assert.Equal("alpha", File.ReadAllText(PathOf("alpha")));
         Assert.Equal("alpha!", File.ReadAllText(PathOf("alpha (Sidecar copy)")));
         Assert.Equal(3, Directory.GetFiles(Path.Combine(folder, "notes"), "*.md").Length);
-        Assert.Contains("alpha (Sidecar copy)", reported);
+        Assert.Contains("alpha (Sidecar copy)", status.Message);
     }
 
     [Fact]

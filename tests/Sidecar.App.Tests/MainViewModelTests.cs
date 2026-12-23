@@ -43,6 +43,23 @@ public sealed class MainViewModelTests : IDisposable
     }
 
     [Fact]
+    public void What_a_part_of_the_window_says_reaches_the_status_line()
+    {
+        var game = Directory.CreateDirectory(Path.Combine(folder, "games", "g")).FullName;
+        File.WriteAllText(Path.Combine(game, "game.yaml"), "name: G\napps:\n  - name: Map\n    path: C:\\map.exe\n");
+        var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
+        store.SaveConfigFolder(folder);
+        var main = new MainViewModel(store, new AppLauncher(new FakeHost { Fails = true }));
+        main.Reload(selectFolder: "g");
+        var told = new List<string?>();
+        main.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.StatusMessage)) told.Add(main.StatusMessage); };
+
+        Assert.Single(main.Apps).LaunchCommand.Execute(null);
+        Assert.Contains("Couldn't start Map", Assert.Single(told));
+        main.Notes.Dispose();
+    }
+
+    [Fact]
     public void The_first_game_is_added_where_there_are_none_yet()
     {
         var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));

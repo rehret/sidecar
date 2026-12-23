@@ -261,6 +261,32 @@ public sealed class ListTests : IDisposable
     }
 
     [Fact]
+    public void A_playthrough_is_idle_while_what_is_left_is_all_for_later()
+    {
+        Write("lists/builds.yaml", Builds);
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: builds\n    title: Long\n    place: later\n  - list: builds\n    title: Boss\n    place: working\n");
+        Assert.False(Load().IsIdle());
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: builds\n    title: Long\n    place: later\n  - list: builds\n    title: Boss\n    place: finished\n");
+        Assert.True(Load().IsIdle());
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: builds\n    title: Long\n    place: finished\n  - list: builds\n    title: Boss\n    place: finished\n");
+        Assert.False(Load().IsIdle());   // nothing is left at all
+    }
+
+    [Fact]
+    public void A_playthrough_describes_what_could_not_be_read_in_its_progress_and_unreadable_lists()
+    {
+        Write("lists/builds.yaml", Builds);
+        Assert.Null(Load().DescribeProblems());
+        Write("lists/odd.yaml", "entries:\n  - title: A\n    links: nope\n");   // read, with a mistake it says itself
+        Assert.Null(Load().DescribeProblems());
+        Write("playthroughs/main/progress.yaml", "entries:\n  - list: builds\n    title: Gone\n");
+        Write("lists/broken.yaml", "- just\n- a list");
+        var lines = Load().DescribeProblems()!.Split('\n');
+        Assert.Equal("\"Gone\" has no place. It can be working, later or finished.", lines[0]);
+        Assert.Equal(Load().Lists.Single(l => l.Definition.File == "broken").Definition.Problems, lines[1..]);
+    }
+
+    [Fact]
     public void One_mistake_is_reported_and_the_rest_loads()
     {
         Write("lists/odd.yaml", "entries:\n  - title: A\n    links: nope\n    needs:\n      - name: X\n        amount: 10k\n      - amount: 2\n  - notes: no title\n  - title: a\n  - B\n  - title: C\n");

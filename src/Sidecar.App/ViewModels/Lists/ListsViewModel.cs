@@ -23,7 +23,9 @@ namespace Sidecar.App.ViewModels.Lists;
 /// The game's lists: the sidebar section, the panel with what's still needed, and the list that's open.
 /// Every change is written right away, then everything is read again and the rows are updated in place.
 /// </summary>
-public sealed partial class ListsViewModel(Action<string> report, Action<OpenedLink> openLink, IRecycleBin recycleBin, Func<DateTime> clock) : ObservableObject, ITellsWhatHappened, IDisposable
+/// <param name="nowPlaying">Where what's read here is shown to the other screens.</param>
+/// <param name="status">The line at the bottom of the window, for what went wrong.</param>
+public sealed partial class ListsViewModel(NowPlaying nowPlaying, StatusLine status, Action<OpenedLink> openLink, IRecycleBin recycleBin, Func<DateTime> clock) : ObservableObject, ITellsWhatHappened, IDisposable
 {
     private readonly Dictionary<string, GoalId> focusOf = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> chosen = new(StringComparer.OrdinalIgnoreCase);
@@ -36,9 +38,6 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public IQuestions? Questions { get; set; }
     public IGoalDialogs? GoalDialogs { get; set; }
     public ISettingsDialogs? SettingsDialogs { get; set; }
-
-    /// <summary>Everything was read again.</summary>
-    public event Action? Reloaded;
 
     /// <summary>Something was changed here.</summary>
     public event Action? Changed;
@@ -58,14 +57,13 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     private OpenPlaythrough RequireOpen() => OpenNow ?? throw new InvalidOperationException("No playthrough is open.");
 
     /// <summary>The chosen playthrough as it was read last.</summary>
-    public Playthrough Playthrough { get; private set; } = Empty;
+    public Playthrough Playthrough => nowPlaying.Playthrough;
 
     /// <summary>Every list in the game, for what holds in all playthroughs: which needs there are, and their kind.</summary>
-    public Playthrough Everywhere { get; private set; } = Empty;
+    public Playthrough Everywhere { get; private set; } = NowPlaying.Empty;
 
     /// <summary>The game's reference material, which goals can be connected to.</summary>
-    public IReadOnlyList<ReferenceItem> Cards { get; private set; } = [];
-    private static Playthrough Empty => new([], new Progress("", new Dictionary<string, int>(), [], []));
+    public IReadOnlyList<ReferenceItem> Cards => nowPlaying.Cards;
 
     public ObservableCollection<PlaythroughFolder> Playthroughs { get; } = [];
     public ObservableCollection<ListItemViewModel> Lists { get; } = [];
@@ -77,7 +75,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     /// <summary>Goals for later, offered when nothing is being worked on.</summary>
     public ObservableCollection<StartRowViewModel> Startable { get; } = [];
-    public bool IsIdle => Startable.Count > 0;
+    public bool IsIdle => Playthrough.IsIdle();
     public ObservableCollection<FocusChoice> FocusChoices { get; } = [];
     /// <summary>The links of the entry the panel is narrowed to. Not once it's ready or without needs: then its title is there to click.</summary>
     public ObservableCollection<LinkChipViewModel> FocusLinks { get; } = [];
@@ -92,7 +90,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     [ObservableProperty] private string? problem;
 
     /// <summary>What's known about finding pages by name.</summary>
-    public LookUps Look { get; private set; } = new([], []);
+    public LookUps Look => nowPlaying.Look;
     private IReadOnlyList<LookupConfig> sites = [];     // as the file has them
     private IReadOnlyList<LookupConfig> lookups = [];   // the ones that work, by the names of their links
 
@@ -138,7 +136,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         if (!same || watcher is null)
         {
             watcher?.Dispose();
-            watcher = entry is null ? null : FolderWatcher.Start(entry.FolderPath, Reload, e => report($"Won't notice lists changed outside Sidecar: {e}"));
+            watcher = entry is null ? null : FolderWatcher.Start(entry.FolderPath, Reload, e => status.Message = $"Won't notice lists changed outside Sidecar: {e}");
         }
         Reload();
     }
@@ -152,6 +150,8 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     public void Reload()
     {
+        // What can't be read keeps showing as it was read before.
+        var (cards, look, playthrough, map) = (Cards, Look, Playthrough, Map);
         loading = true;
         try
         {
@@ -163,21 +163,25 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
                 foreach (var p in found) Playthroughs.Add(p);
             }
             ChosenFolder = game is null ? null : InUse(game, Playthroughs);
-            Cards = game is null ? [] : new ReferenceFiles(game.FolderPath, recycleBin).Load().Items;
+            cards = game is null ? [] : new ReferenceFiles(game.FolderPath, recycleBin).Load().Items;
             sites = game is not null && GameLibrary.LoadGame(game.FolderPath) is ReadableGame read ? read.Config.Lookup : [];
             lookups = LookupSites.Usable(sites).Where(s => LookupConfig.IsUsable(s.Url)).ToList();
-            Look = new LookUps(lookups, game is null ? [] : new TermFile(game.FolderPath).Load().Terms);
-            Everywhere = game is null ? Empty : new Playthrough(ListFiles.AllLists(game.FolderPath), Empty.Progress);
-            Playthrough = OpenNow?.LoadPlaythrough(Cards) ?? Empty;
-            Map = game is null ? NoteMap.Empty : MapOf(game);
+            look = new LookUps(lookups, game is null ? [] : new TermFile(game.FolderPath).Load().Terms);
+            Everywhere = game is null ? NowPlaying.Empty : new Playthrough(ListFiles.AllLists(game.FolderPath), NowPlaying.Empty.Progress);
+            playthrough = OpenNow?.LoadPlaythrough(cards) ?? NowPlaying.Empty;
+            map = game is null ? NoteMap.Empty : MapOf(game, cards, playthrough);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            report($"Couldn't read this game's lists: {e.Message}");   // keep showing what was read before
+            status.Message = $"Couldn't read this game's lists: {e.Message}";
         }
-        finally { loading = false; }
+        finally
+        {
+            loading = false;
+            nowPlaying.Show(game, Playthroughs, ChosenFolder, playthrough, cards, look, map);
+        }
         ShowAll();
-        Reloaded?.Invoke();
+        nowPlaying.ReportReloaded();
     }
 
     private PlaythroughFolder? InUse(GameEntry of, IReadOnlyCollection<PlaythroughFolder> among)
@@ -204,7 +208,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
             Form = null;
             ClearRows();
         }
-        Problem = string.Join("\n", Playthrough.Progress.Problems.Concat(Playthrough.Lists.Select(l => l.Definition).Where(l => !l.Readable).SelectMany(l => l.Problems))) is { Length: > 0 } text ? text : null;
+        Problem = Playthrough.DescribeProblems();
         var open = Playthrough.ActiveGoals.ToList();   // in the order of their lists
         Rows.Sync(Lists, Playthrough.Lists, (r, l) => r.List.Definition.Path == l.Definition.Path, l => new ListItemViewModel(this, l), (r, l) => r.Update(l, open.Count(o => o.List == l)));
         MarkOpen();
@@ -256,8 +260,8 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     // ---- links ----
 
     /// <summary>The card a goal is connected to, if it's there.</summary>
-    public ReferenceItem? CardOf(GoalDefinition entry) => CardWith(entry.Card);
-    public ReferenceItem? CardWith(string? id) => id is null ? null : Cards.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase));
+    public ReferenceItem? CardOf(GoalDefinition entry) => nowPlaying.FindCardOf(entry);
+    public ReferenceItem? CardWith(string? id) => nowPlaying.FindCardWith(id);
 
     /// <summary>A goal's card page, then its own links, then where its name leads.</summary>
     public IReadOnlyList<ListLink> GoalLinks(GoalDefinition entry)
@@ -308,7 +312,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         var wanted = sites.Select((l, i) => (Site: i == there ? new LookupConfig { Name = l.Name, Url = url } : l, Was: (int?)i)).ToList();
         if (there < 0) wanted.Add((made, null));
         if (SetSites(sites, wanted.Select(w => w.Site).ToList(), wanted.Select(w => w.Was).ToList()))
-            report($"Goals and needs {(first ? "now have a link" : there < 0 ? "now also have a link" : "now have their link")} to {LookupSites.HostOf(url)}, found by name. Its name and address are under \"Look-up sites\" in the game's settings.");
+            status.Message = $"Goals and needs {(first ? "now have a link" : there < 0 ? "now also have a link" : "now have their link")} to {LookupSites.HostOf(url)}, found by name. Its name and address are under \"Look-up sites\" in the game's settings.";
     }
 
     /// <summary>The address to look names up at, as a page shows it. Asks what the page is about when its address doesn't show that by itself.</summary>
@@ -317,7 +321,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         if (page?.Form is { } form && LookupConfig.IsUsable(form)) return form;
         if (page?.At is not { } address || !Uri.TryCreate(address, UriKind.Absolute, out var at) || at.PathAndQuery == "/" && at.Fragment.Length < 2)
         {
-            report("Sidecar can't tell from this page how the site is searched. Open the site's page for something with a name of two words or more, or its search results for it. Then right-click the search box there.");
+            status.Message = "Sidecar can't tell from this page how the site is searched. Open the site's page for something with a name of two words or more, or its search results for it. Then right-click the search box there.";
             return null;
         }
         var found = new[] { page.Text, page.Heading }.Select(t => LookUps.FormOf(address, t ?? "")).ToList();
@@ -330,8 +334,8 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
             found = [LookUps.FormOf(address, name)];
             if (found[0].Url is { } typed) return await IsRight(typed) ? typed : null;
         }
-        report(found.Any(f => f.IsUnclear) ? "This page's name is one word, which doesn't show how the site writes longer names. Do the same on the page of something with a name of two words or more."
-            : "That name isn't in this page's address, so Sidecar can't tell how the site writes names. Try it on a page about one thing, with that thing's name in the address.");
+        status.Message = found.Any(f => f.IsUnclear) ? "This page's name is one word, which doesn't show how the site writes longer names. Do the same on the page of something with a name of two words or more."
+            : "That name isn't in this page's address, so Sidecar can't tell how the site writes names. Try it on a page about one thing, with that thing's name in the address.";
         return null;
     }
 
@@ -406,7 +410,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     private readonly NoteReader noteReader = new();
 
     /// <summary>How the game's notes are linked.</summary>
-    public NoteMap Map { get; private set; } = NoteMap.Empty;
+    public NoteMap Map => nowPlaying.Map;
 
     /// <summary>The notes panel, whose note can be one that a change reaches.</summary>
     public NotesViewModel? Notes { get; set; }
@@ -414,10 +418,10 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     /// <summary>Opens a note at a line.</summary>
     public Action<NoteMention>? OpenMention { get; set; }
 
-    private NoteMap MapOf(GameEntry of)
+    private NoteMap MapOf(GameEntry of, IReadOnlyList<ReferenceItem> cards, Playthrough playthrough)
     {
         var paths = NoteFiles.List(of.NotesPath);
-        return new NoteMap(NoteTargets.Of(paths, Cards, ListDefinitions), noteReader.Read(paths));
+        return new NoteMap(NoteTargets.Of(paths, cards, playthrough.Lists.Select(list => list.Definition)), noteReader.Read(paths));
     }
 
     /// <summary>The notes that link to a goal or to its card, which are one thing to the player.</summary>
@@ -429,17 +433,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     private IReadOnlyList<MentionViewModel> Show(IReadOnlyList<NoteMention> mentions) => MentionViewModel.For(mentions, m => OpenMention?.Invoke(m));
 
-    /// <summary>What a note can link to. A goal that's called the same as its card is there once.</summary>
-    public IReadOnlyList<LinkChoice> LinkChoices() =>
-        Map.Targets.All.Select(t => (Target: t, Text: Map.Targets.TextFor(t))).Where(t => Map.Targets.Resolve(t.Text)?.Target == t.Target)   // of two with one name, only the first can be meant
-            .Select(t => t.Target.Kind == NoteTargetKind.Note ? new LinkChoice(t.Target.Name, t.Text, "note", Map.Note(t.Target.Where)?.Headings.Select(h => h.Text).ToList())
-                : new LinkChoice(t.Target.Name, t.Text, t.Target.Kind == NoteTargetKind.Card ? "card" : "goal", null) { Hidden = IsCalledLikeItsCard(t.Target) })
-            .OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-
-    private bool IsCalledLikeItsCard(NoteTarget target) => target.Kind == NoteTargetKind.Goal
-        && Find(target.Where)?.FindGoal(target.Name) is { } goal && CardOf(goal.Definition) is { } card && Names.Same(card.Name, target.Name);
-
-    public NoteLinkEditor? NoteLinks => OpenNow?.CreateNoteLinkEditor(recycleBin);
+    public NoteLinkEditor? NoteLinks => nowPlaying.Open?.CreateNoteLinkEditor(recycleBin);
 
     /// <summary>Renames a goal, also in the notes that link to it.</summary>
     public bool RenameGoal(GoalListDefinition list, string title, string newTitle, string? lookup = null)
@@ -500,7 +494,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     private bool Told(string failed)
     {
-        report(failed);
+        status.Message = failed;
         return false;
     }
 

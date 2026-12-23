@@ -50,7 +50,7 @@ public sealed class ReferenceViewModelTests : IDisposable
     private readonly FakeDialogs dialogs = new();
     private readonly List<string> reports = [];
     private readonly List<ListLink> opened = [];
-    private ListLink? here;
+    private readonly GamePages pages = new();
 
     public void Dispose() => Directory.Delete(folder, true);
 
@@ -68,7 +68,9 @@ public sealed class ReferenceViewModelTests : IDisposable
 
     private async Task<ReferenceViewModel> Open()
     {
-        var reference = new ReferenceViewModel(reports.Add, opened.Add, () => here, bin, () => new DateTime(2026, 12, 18)) { Questions = dialogs, FilePickers = dialogs, ReferenceDialogs = dialogs, GoalDialogs = dialogs };
+        var status = new StatusLine();
+        status.PropertyChanged += (_, _) => { if (status.Message is { } message) reports.Add(message); };
+        var reference = new ReferenceViewModel(new NowPlaying(), pages, status, opened.Add, bin, () => new DateTime(2026, 12, 18)) { Questions = dialogs, FilePickers = dialogs, ReferenceDialogs = dialogs, GoalDialogs = dialogs };
         reference.Show(GameLibrary.LoadGame(Game("one")));
         await reference.Reading;
         return reference;
@@ -113,7 +115,7 @@ public sealed class ReferenceViewModelTests : IDisposable
     {
         Write();
         var reference = await Open();
-        here = new ListLink("Wiki", "https://x.example/wiki");
+        pages.Selected = new PageViewModel("Wiki", new Uri("https://x.example/wiki"));
         dialogs.Answers.Enqueue(new ReferenceAnswer(0, "Drops", "Bosses", "https://x.example/wiki"));
         await reference.Add([Table("A,B\n1,2\n")]);
         Assert.Equal("https://x.example/wiki", dialogs.Reference!.Source);

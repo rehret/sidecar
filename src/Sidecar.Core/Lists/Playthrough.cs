@@ -51,6 +51,13 @@ public sealed class Playthrough
     /// <summary>Every goal that isn't finished or in Later.</summary>
     public IEnumerable<Goal> ActiveGoals => Goals.Where(goal => goal.Place == GoalPlace.Working);
 
+    /// <summary>Nothing is being worked on, but some goals are left for later.</summary>
+    public bool IsIdle() => !ActiveGoals.Any() && UnfinishedGoals.Any();
+
+    /// <summary>What couldn't be read in the progress file and the lists, a line each. Null when everything could.</summary>
+    public string? DescribeProblems() =>
+        string.Join("\n", Progress.Problems.Concat(Lists.Select(l => l.Definition).Where(l => !l.Readable).SelectMany(l => l.Problems))) is { Length: > 0 } text ? text : null;
+
     public ReferenceCard? FindCard(string? id) =>
         id is not null && cardsById.TryGetValue(id, out var card) ? card : null;
 

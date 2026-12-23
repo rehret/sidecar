@@ -5,6 +5,7 @@ using Sidecar.App.Services;
 using Sidecar.App.Services.Dialogs;
 using Sidecar.App.ViewModels.Lists;
 using Sidecar.App.ViewModels.Notes;
+using Sidecar.App.ViewModels.Reference;
 using Sidecar.Core.Config;
 using Sidecar.Core.Journals;
 using Sidecar.Core.Lists.Goals;
@@ -25,6 +26,12 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     public IJournalDialogs? JournalDialogs { get; set; }
 
     private readonly MainViewModel main;
+    private readonly NowPlaying nowPlaying;
+    private readonly GamePages pages;
+    private readonly GameApps apps;
+    private readonly StatusLine status;
+    private readonly NotesViewModel notes;
+    private readonly ReferenceViewModel reference;
     private readonly PlaySessions plays;
     private readonly Func<DateTime> clock;
     private Journal journal = new([], []);
@@ -37,9 +44,12 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     public bool CanUndo => undo is not null;
     public event Action<string, bool>? Said;
 
-    public HomeViewModel(MainViewModel main, PlaySessions plays, Func<DateTime> clock)
+    /// <param name="main">For opening pages and notes, and the lists' goals.</param>
+    /// <param name="notes">Read for whether there are notes, and the one edited last.</param>
+    /// <param name="reference">Read for whether there's reference material.</param>
+    public HomeViewModel(MainViewModel main, NowPlaying nowPlaying, GamePages pages, GameApps apps, StatusLine status, NotesViewModel notes, ReferenceViewModel reference, PlaySessions plays, Func<DateTime> clock)
     {
-        (this.main, this.plays, this.clock) = (main, plays, clock);
+        (this.main, this.nowPlaying, this.pages, this.apps, this.status, this.notes, this.reference, this.plays, this.clock) = (main, nowPlaying, pages, apps, status, notes, reference, plays, clock);
         LastBox = new JournalBoxViewModel(box => Save(box, aboutLast: true), KeepDrafts);
         NowBox = new JournalBoxViewModel(box => Save(box, aboutLast: false), KeepDrafts);
     }
@@ -108,7 +118,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
 
     public void Refresh()
     {
-        if (Lists.Key is not { } key || Lists.PlaythroughFolder is not { } playthrough || main.SelectedGame is not { } game) return;
+        if (nowPlaying.Key is not { } key || nowPlaying.Folder?.Folder is not { } playthrough || nowPlaying.Game is not { } game) return;
         var record = plays.FindRecord(key);
         if (shownFor != key)
         {
@@ -133,7 +143,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
         }
 
         Title = game.DisplayName;
-        Played = string.Join(" · ", new[] { (last ?? now) is { } played ? $"Last played {When.Ago(played.Day, Today)}" : null, Lists.HasSeveral ? Lists.ChosenFolder?.Name : null }.Where(s => s is not null));
+        Played = string.Join(" · ", new[] { (last ?? now) is { } played ? $"Last played {When.Ago(played.Day, Today)}" : null, nowPlaying.HasSeveral ? nowPlaying.Folder?.Name : null }.Where(s => s is not null));
         var row = covered && latest is not null ? Row(latest) : null;
         if (row is null || Latest?.Shows.Equals(row.Shows) != true) Latest = row;
         Recap = covered || !journal.Readable ? null : Told(last!);
@@ -155,10 +165,10 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
         Rows.Keep(PersonLines, people.FirstOrDefault(p => Same(p.Name, person))?.Entries.Select(Row).ToList() ?? [], r => r.Shows);
         var named = Recap is null ? [] : Named(last!).ToHashSet();   // not Except, which also merges two rows that are alike
         Rows.Keep(Lately, (last?.Day ?? latest?.Date) is { } since ? Reached(since, DateOnly.MaxValue).Select(r => r.Row).Where(r => !named.Contains(r)).Take(MostLately).ToList() : [], r => r);
-        (NoLists, NoPages, NoReference, NoNotes) = (Lists.Playthrough.Lists.Count == 0, !main.HasPages, !main.Reference.HasItems, !main.Notes.HasNotes);
-        (NoApps, NoLookups) = (!main.HasApps, !Lists.HasLookups);
+        (NoLists, NoPages, NoReference, NoNotes) = (nowPlaying.Playthrough.Lists.Count == 0, !pages.HasPages, !reference.HasItems, !notes.HasNotes);
+        (NoApps, NoLookups) = (!apps.HasApps, !nowPlaying.Look.HasAddress);
         ShowsParts = new[] { NoLists, NoPages, NoReference, NoNotes }.Count(none => !none) < 3;
-        Problems = string.Join("\n", new[] { Lists.Problem }.Concat(journal.Problems).Where(p => p is not null)) is { Length: > 0 } text ? text : null;
+        Problems = string.Join("\n", new[] { nowPlaying.Playthrough.DescribeProblems() }.Concat(journal.Problems).Where(p => p is not null)) is { Length: > 0 } text ? text : null;
         OnPropertyChanged(string.Empty);
     }
 
@@ -171,7 +181,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     /// <summary>Without a record of when it was played, the dates in the files say something.</summary>
     private PlaySession? Guess(DateOnly before)
     {
-        var state = Lists.Playthrough.Progress;
+        var state = nowPlaying.Playthrough.Progress;
         var day = state.Dates.Values.Concat(state.Entries.Select(e => e.Date).Concat(journal.Entries.Select(e => e.Date)).OfType<DateOnly>())
             .Where(d => d < before).DefaultIfEmpty(DateOnly.MinValue).Max();
         return day == DateOnly.MinValue ? null : new PlaySession(day.ToDateTime(TimeOnly.MinValue), day.ToDateTime(TimeOnly.MaxValue), Written: journal.Entries.Any(e => e.Date == day));
@@ -180,7 +190,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     /// <summary>What was finished and got in some days, latest first.</summary>
     private IEnumerable<(LatelyRow Row, bool Finished)> Reached(DateOnly from, DateOnly to)
     {
-        var playthrough = Lists.Playthrough;
+        var playthrough = nowPlaying.Playthrough;
         var finished = playthrough.FinishedGoals.Select(goal => (Name: goal.Definition.Title, goal.Progress?.Date, Finished: true));
         var got = playthrough.Progress.Held.Select(n => (Name: n.Label, Date: playthrough.Progress.DateOf(n), Finished: false));
         return finished.Concat(got).Where(x => x.Date >= from && x.Date <= to).OrderByDescending(x => x.Date)
@@ -210,7 +220,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
 
     private void ShowGoals(string game)
     {
-        var playthrough = Lists.Playthrough;
+        var playthrough = nowPlaying.Playthrough;
         var goals = playthrough.ActiveGoals.Select(goal => (Goal: goal, Share: goal.GetCompletion())).OrderByDescending(g => g.Share ?? -1).ToList();
         // The one opened up stays while it's being ticked off, also when another gets closer.
         var at = Top is null ? -1 : goals.FindIndex(g => g.Goal.Id == Top.Id);
@@ -223,19 +233,19 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
             goals.RemoveAt(Math.Max(0, at));
         }
         Rows.Keep(Goals, goals.Take(MostGoals - 1).Select(g => new GoalViewModel(g.Goal.List.Definition.File, g.Goal.Definition.Title, Detail(g.Goal), g.Share ?? 0, () => Lists.OpenGoal(g.Goal))).ToList(), g => g.Shows);
-        (NoGoalsHeading, NoGoalsText) = Lists.IsIdle ? ("What do you want to work on?", "Everything on your lists is for later. Start one and it shows here, with what it still needs.") : playthrough.Goals.Count > 0 ? ("Nothing left to work toward", "Everything on your lists is done.")
-            : ("What are you after?", "A list keeps track of it: a build, an unlock, a quest. " + (main.HasPages ? "" : "A page keeps a guide or a map one click away."));
+        (NoGoalsHeading, NoGoalsText) = playthrough.IsIdle() ? ("What do you want to work on?", "Everything on your lists is for later. Start one and it shows here, with what it still needs.") : playthrough.Goals.Count > 0 ? ("Nothing left to work toward", "Everything on your lists is done.")
+            : ("What are you after?", "A list keeps track of it: a build, an unlock, a quest. " + (pages.HasPages ? "" : "A page keeps a guide or a map one click away."));
     }
 
     /// <summary>What to open first: where the last page was, else the game's first page.</summary>
     private void ShowOpenButton(PlaySession? now)
     {
         var from = last?.PageUrl is not null ? last : now?.PageUrl is not null ? now : null;
-        var first = main.Pages.FirstOrDefault(p => !p.IsLinked);
+        var first = pages.Pages.FirstOrDefault(p => !p.IsLinked);
         opens = from is not null ? () => main.OpenAddress(from.PageTitle, from.PageUrl!, from.PageHome) : first is not null ? () => main.OpenPage(first) : null;
         var title = from is not null ? from.PageTitle : first?.Title;
         LastPage = opens is null ? null : "Open " + (string.IsNullOrWhiteSpace(title) ? "the last page" : title);
-        note = main.Notes.Notes.OrderByDescending(n => Edited(n.Path)).FirstOrDefault();
+        note = notes.Notes.OrderByDescending(n => Edited(n.Path)).FirstOrDefault();
     }
 
     private Action? opens;
@@ -243,9 +253,9 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
 
     /// <summary>The note edited last, which opens beside home.</summary>
     public string? LatestNote => note?.Title;
-    public bool HasApps => main.HasApps;
+    public bool HasApps => apps.HasApps;
     [RelayCommand] private void OpenLatestNote() { if (note is not null) main.OpenNote(note); }
-    [RelayCommand] private Task StartApps() => main.LaunchAllAsync();
+    [RelayCommand] private Task StartApps() => apps.LaunchAllAsync();
     [RelayCommand] private Task NewList() => Lists.NewListWith(null);
 
     private static DateTime Edited(string path) => File.GetLastWriteTime(path);   // a file that's gone gives a date long ago
@@ -328,8 +338,8 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
             var changed = entry with { Happened = JournalEntry.Clean(text.Happened), Next = JournalEntry.Clean(text.Next) };
             if (changed == entry || Do(j => j.Update(entry, changed), "Changed the entry", j => j.Update(changed, entry))) break;
             // Ask again with what was typed, rather than losing it.
-            (typed, problem) = (text, main.StatusMessage);
-            main.StatusMessage = null;
+            (typed, problem) = (text, status.Message);
+            status.Message = null;
         }
         Refresh();
     }
@@ -343,10 +353,10 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
 
     private bool Do(Action<JournalFile> change, string said, Action<JournalFile>? undoWith)
     {
-        if (main.SelectedGame is not { } game || Lists.PlaythroughFolder is not { } playthrough || Lists.Key != shownFor) return false;
+        if (nowPlaying.Game is not { } game || nowPlaying.Folder?.Folder is not { } playthrough || nowPlaying.Key != shownFor) return false;
         try { change(new JournalFile(game.FolderPath, playthrough)); }
-        catch (GameChangedException) { main.StatusMessage = "That entry changed outside Sidecar, so nothing was done. Open it again to see how it is now."; return false; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or YamlPatchException) { main.StatusMessage = e.Message; return false; }
+        catch (GameChangedException) { status.Message = "That entry changed outside Sidecar, so nothing was done. Open it again to see how it is now."; return false; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or YamlPatchException) { status.Message = e.Message; return false; }
         (Notice, undo) = (said, undoWith);
         if (said.Length > 0) Said?.Invoke(said, CanUndo);
         return true;

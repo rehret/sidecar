@@ -24,7 +24,9 @@ namespace Sidecar.App.ViewModels;
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly SettingsStore settingsStore;
-    private readonly AppLauncher launcher;
+    private readonly StatusLine status = new();
+    private readonly GamePages pages = new();
+    private readonly GameApps apps;
 
     public MainViewModel(SettingsStore settingsStore, AppLauncher launcher, Func<DateTime>? clock = null, IRecycleBin? recycleBin = null, SteamLibrary? steam = null)
     {
@@ -32,10 +34,12 @@ public sealed partial class MainViewModel : ObservableObject
         this.recycleBin = recycleBin ?? new WindowsRecycleBin();
         this.steam = new Lazy<SteamLibrary>(() => steam ?? SteamLibrary.ForThisMachine());
         this.settingsStore = settingsStore;
-        this.launcher = launcher;
-        Notes = new NotesViewModel(msg => StatusMessage = msg);
-        Lists = new ListsViewModel(msg => StatusMessage = msg, OpenLink, this.recycleBin, clock);
-        Reference = new ReferenceViewModel(msg => StatusMessage = msg, link => OpenLink(new OpenedLink(link)), () => SelectedPage is { IsCard: false } page ? new ListLink(page.Title, page.Current.AbsoluteUri) : null, this.recycleBin, clock);
+        apps = new GameApps(launcher, status);
+        status.PropertyChanged += (_, _) => OnPropertyChanged(nameof(StatusMessage));
+        pages.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(GamePages.Selected)) FollowSelectedPage(); };
+        Notes = new NotesViewModel(NowPlaying, status);
+        Lists = new ListsViewModel(NowPlaying, status, OpenLink, this.recycleBin, clock);
+        Reference = new ReferenceViewModel(NowPlaying, pages, status, link => OpenLink(new OpenedLink(link)), this.recycleBin, clock);
         Reference.Lists = Lists;
         Lists.OpenCard = Reference.OpenCard;
         Lists.Notes = Notes;
@@ -45,21 +49,18 @@ public sealed partial class MainViewModel : ObservableObject
             OpenNote(note);
             Notes.GoToLine(m.Line);
         };
-        Notes.Links = () => Lists.NoteLinks;
         Notes.LinkFollowed += (text, line) => _ = FollowLink(text, line);
-        Lists.Reloaded += () => Notes.ShowLinks(Lists.Map, Lists.LinkChoices());
         Reference.SettingsChanged += () => Reload(SelectedGame?.FolderName, launchAutostart: false);
         Lists.SettingsChanged += () => Reload(SelectedGame?.FolderName, launchAutostart: false);
         Plays = new PlaySessions(clock);
-        Home = new HomeViewModel(this, Plays, clock);
+        Home = new HomeViewModel(this, NowPlaying, pages, apps, status, Notes, Reference, Plays, clock);
         foreach (var part in new ITellsWhatHappened[] { Lists, Reference, Home, Notes }) Notices.Follow(part);
         Lists.Changed += () => Notices.ChangedBy(Lists);
         Notes.Used += () => Used();
         Lists.Changed += () => Used();
         Reference.Used += () => Used();
-        Lists.Reloaded += Reference.Reload;   // it watches the whole game folder
-        Lists.Reloaded += () => { if (ShowsHome) Home.Refresh(); };
-        Lists.Reloaded += () => { if (SelectedGame is { } game) GameIcons.ReportChanged(game.FolderPath); };   // its icon file may be what changed
+        NowPlaying.Reloaded += () => { if (ShowsHome) Home.Refresh(); };
+        NowPlaying.Reloaded += () => { if (SelectedGame is { } game) GameIcons.ReportChanged(game.FolderPath); };   // its icon file may be what changed
         Lists.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(ListsViewModel.IsListOpen)) return;
@@ -87,8 +88,11 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public ObservableCollection<GameEntry> Games { get; } = [];
-    public ObservableCollection<PageViewModel> Pages { get; } = [];
-    public ObservableCollection<AppButtonViewModel> Apps { get; } = [];
+    public ObservableCollection<PageViewModel> Pages => pages.Pages;
+    public ObservableCollection<AppButtonViewModel> Apps => apps.Apps;
+
+    /// <summary>The open game and playthrough, as the lists screen read them last.</summary>
+    public NowPlaying NowPlaying { get; } = new();
     public NotesViewModel Notes { get; }
     public ListsViewModel Lists { get; }
     public ReferenceViewModel Reference { get; }
@@ -118,9 +122,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [ObservableProperty] private GameEntry? selectedGame;
-    [ObservableProperty] private PageViewModel? selectedPage;
     [ObservableProperty] private string configFolder = "";
-    [ObservableProperty] private string? statusMessage;
     [ObservableProperty] private string? gameProblems;
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(AddFirstGameCommand))] private string newGameName = "";
 
@@ -141,8 +143,22 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool HasGames => Games.Count > 0;
     public bool HasNoGames => Games.Count == 0;
-    public bool HasPages => Pages.Count > 0;
-    public bool HasApps => Apps.Count > 0;
+    public bool HasPages => pages.HasPages;
+    public bool HasApps => apps.HasApps;
+
+    /// <summary>The page picked in the sidebar.</summary>
+    public PageViewModel? SelectedPage
+    {
+        get => pages.Selected;
+        set => pages.Selected = value;
+    }
+
+    /// <summary>What the line at the bottom of the window says.</summary>
+    public string? StatusMessage
+    {
+        get => status.Message;
+        set => status.Message = value;
+    }
 
     private readonly IRecycleBin recycleBin;
     private readonly Lazy<SteamLibrary> steam;
@@ -402,20 +418,12 @@ public sealed partial class MainViewModel : ObservableObject
         Reference.Show(game);   // before the lists, which tell it to read again
         Lists.Show(game);
         ShowPages(game);
-        var oldApps = Apps.ToList();
-        Apps.Clear();
-        foreach (var app in (game as ReadableGame)?.Config.Apps.Where(a => !string.IsNullOrWhiteSpace(a.Path)) ?? []) Apps.Add(new AppButtonViewModel(app, LaunchApp));
-        foreach (var failed in oldApps.Where(a => a.StartError is not null))
-        {
-            // The message stays with its app; once that app is changed or gone, it's out of date.
-            if (Apps.FirstOrDefault(a => a.IsFor(failed.App)) is { } same) same.StartError = failed.StartError;
-            else if (StatusMessage == failed.StartError) StatusMessage = null;
-        }
+        apps.Show(game);
         foreach (var name in new[] { nameof(HasPages), nameof(ShowsPageBar), nameof(PagesHint), nameof(HasGame), nameof(HasApps), nameof(WindowTitle) }) OnPropertyChanged(name);
         if (!HasPageBehind && !Lists.IsListOpen && !Reference.IsOpen) atHome = true;
         CenterChanged();
         if (ShowsHome) Home.Refresh();
-        if (launchAutostart && game is ReadableGame { Config: var config }) _ = LaunchAutostartAsync(config);
+        if (launchAutostart && game is ReadableGame { Config: var config }) _ = apps.LaunchAutostartAsync(config);
     }
 
     /// <summary>Lists the game's pages. When the same game is re-read, pages that didn't change stay loaded, where they were.</summary>
@@ -466,10 +474,14 @@ public sealed partial class MainViewModel : ObservableObject
     private bool showingPages;
     private PageViewModel? linked;
 
-    partial void OnSelectedPageChanged(PageViewModel? oldValue, PageViewModel? newValue)
+    private PageViewModel? followedPage;   // the selected page, whose moves count as playing
+
+    private void FollowSelectedPage()
     {
-        if (oldValue is not null) oldValue.PropertyChanged -= OnPageMoved;
-        if (newValue is not null) newValue.PropertyChanged += OnPageMoved;
+        if (followedPage is not null) followedPage.PropertyChanged -= OnPageMoved;
+        followedPage = SelectedPage;
+        if (followedPage is not null) followedPage.PropertyChanged += OnPageMoved;
+        OnPropertyChanged(nameof(SelectedPage));
     }
 
     /// <summary>
@@ -611,41 +623,6 @@ public sealed partial class MainViewModel : ObservableObject
     public Task EditApp(AppButtonViewModel app) => Change(s => RowFor(s, app) is { } a ? s.EditAppCommand.ExecuteAsync(a) : Task.CompletedTask);
 
     public Task RemoveApp(AppButtonViewModel app) => Change(s => RowFor(s, app) is { } a ? s.RemoveAppCommand.ExecuteAsync(a) : Task.CompletedTask);
-
-    private Task LaunchAutostartAsync(GameConfig config) => LaunchAsync(onError => launcher.LaunchAutostart(config, onError));
-
-    /// <summary>Starts the game's apps that aren't running.</summary>
-    public async Task LaunchAllAsync()
-    {
-        var apps = Apps.Select(a => a.App).ToList();
-        if (await LaunchAsync(onError => launcher.LaunchMissing(apps, onError))) StatusMessage = "Your apps are running already.";
-    }
-
-    /// <summary>True when there was nothing to start.</summary>
-    private async Task<bool> LaunchAsync(Func<Action<AppConfig, Exception>, IReadOnlyList<AppConfig>> launch)
-    {
-        var errors = new List<string>();
-        // Listing processes takes a moment; keep it off the UI thread.
-        var launched = await Task.Run(() => launch((app, e) => errors.Add($"Couldn't start {app.Name}: {e.Message}")));
-        if (errors.Count > 0) StatusMessage = string.Join("  ", errors);
-        foreach (var app in Apps.Where(a => launched.Contains(a.App))) app.ShowStarted();
-        return launched.Count + errors.Count == 0;
-    }
-
-    private void LaunchApp(AppButtonViewModel button)
-    {
-        var app = button.App;
-        try
-        {
-            launcher.Launch(app);
-            button.ShowStarted();
-            if (StatusMessage == button.StartError) StatusMessage = null;   // the earlier failure is over
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
-        {
-            StatusMessage = button.StartError = $"Couldn't start {app.Name}: {e.Message}";
-        }
-    }
 
     [RelayCommand]
     private void DismissStatus() => StatusMessage = null;
