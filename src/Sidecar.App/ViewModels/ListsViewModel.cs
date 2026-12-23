@@ -39,7 +39,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public string? PlaythroughFolder => ChosenFolder?.Folder;
 
     /// <summary>The playthrough in use, for the record of when it was played.</summary>
-    public string? Key => game is null || ChosenFolder is null ? null : PlaySessions.Key(game.FolderName, ChosenFolder.Folder);
+    public string? Key => game is null || ChosenFolder is null ? null : PlaySessions.BuildKey(game.FolderName, ChosenFolder.Folder);
 
     /// <summary>The chosen playthrough as it was read last.</summary>
     public Playthrough Playthrough { get; private set; } = Empty;
@@ -283,7 +283,7 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public async Task UseSearch(string? answered)
     {
         if (game is not { } of) return;
-        if (await FormFrom(SearchBox.Read(answered)) is not { } url || game?.FolderPath != of.FolderPath) return;
+        if (await FormFrom(SearchBox.ReadAnswer(answered)) is not { } url || game?.FolderPath != of.FolderPath) return;
         var made = new LookupConfig { Url = url };
         // With several at one host it can't be told which this would replace, so it's added.
         var here = sites.Select((l, i) => (l.Url, At: i)).Where(l => LookupConfig.IsUsable(l.Url) && made.IsAt(LookupConfig.Sample(l.Url))).ToList();

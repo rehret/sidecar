@@ -184,7 +184,7 @@ public sealed class PagePictures(string folder, HttpMessageHandler? handler = nu
         if (!Uri.TryCreate(url, UriKind.Absolute, out var address)) return false;
         try
         {
-            var record = new PictureRecord(SiteIcons.SiteOf(address), address.GetLeftPart(UriPartial.Query), layout.Declared, null, CurrentRules);
+            var record = new PictureRecord(SiteIcons.ReadSiteName(address), address.GetLeftPart(UriPartial.Query), layout.Declared, null, CurrentRules);
             var seen = await Task.Run(() => CutSeenPicture(snapshot, layout));
             byte[]? declaredPicture = null;
             if (await FetchDeclaredPicture(layout.Declared, load) is { } fetched)

@@ -106,7 +106,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     public void Refresh()
     {
         if (Lists.Key is not { } key || Lists.PlaythroughFolder is not { } playthrough || main.SelectedGame is not { } game) return;
-        var record = plays.For(key);
+        var record = plays.FindRecord(key);
         if (shownFor != key)
         {
             shownFor = key;
@@ -281,15 +281,15 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     {
         if (shownFor is not { } key) return;
         LastBox.Day = LastBox.Draft is null ? null : LastBox.Day ?? last?.Day;
-        NowBox.Day = NowBox.Draft is null ? null : plays.For(key).Now(clock())?.Day ?? Today;
-        plays.Set(key, plays.For(key) with { LastDraft = LastBox.Draft, NowDraft = NowBox.Draft });
+        NowBox.Day = NowBox.Draft is null ? null : plays.FindRecord(key).Now(clock())?.Day ?? Today;
+        plays.SetRecord(key, plays.FindRecord(key) with { LastDraft = LastBox.Draft, NowDraft = NowBox.Draft });
     }
 
     private void Save(JournalBoxViewModel box, bool aboutLast)
     {
         if (shownFor is not { } key || box.Draft is not { } draft) return;
         // Writing about now is playing too, even when nothing else was opened.
-        var record = aboutLast ? plays.For(key) : plays.For(key).Active(clock());
+        var record = aboutLast ? plays.FindRecord(key) : plays.FindRecord(key).Active(clock());
         var about = aboutLast ? record.Last(clock()) : record.Current!;
         var day = aboutLast ? draft.Day ?? last?.Day ?? Today : about!.Day;
         if (about?.Day != day) about = null;   // left over from before the sessions that are kept
@@ -301,10 +301,10 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
                 var since = box.Draft;
                 string Both(string was, string? now) => string.Join("\n", new[] { was, now ?? "" }.Where(t => t.Length > 0));
                 box.Load(new Draft(Both(draft.Happened, since?.Happened), Both(draft.Next, since?.Next), day));
-                plays.Set(key, Marked(plays.For(key), about, about?.Written ?? false));
+                plays.SetRecord(key, Marked(plays.FindRecord(key), about, about?.Written ?? false));
                 KeepDrafts();
             })) return;
-        plays.Set(key, Marked(record, about, true));
+        plays.SetRecord(key, Marked(record, about, true));
         box.Load(null);
         KeepDrafts();
         Refresh();

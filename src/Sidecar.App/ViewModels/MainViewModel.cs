@@ -336,7 +336,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Notes that the game is being played: something other than home was opened or changed.</summary>
     private void Used(PageViewModel? page = null)
     {
-        if (Lists.Key is { } key && Plays.Used(key, page?.Title, page?.Current.AbsoluteUri, page?.Url.AbsoluteUri) && ShowsHome) Home.Refresh();
+        if (Lists.Key is { } key && Plays.RecordUse(key, page?.Title, page?.Current.AbsoluteUri, page?.Url.AbsoluteUri) && ShowsHome) Home.Refresh();
     }
 
     private void OnPageMoved(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -476,14 +476,14 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>After the settings window: what's kept per game follows renamed games and drops deleted ones.</summary>
     public void FollowSettings(SettingsViewModel settings, string configBefore)
     {
-        Plays.Renamed(settings.FinalFolder);
+        Plays.FollowRenamedGames(settings.FinalFolder);
         Lists.Chosen = Lists.Chosen.GroupBy(c => settings.FinalFolder(c.Key)!).ToDictionary(g => g.Key, g => g.Last().Value);
         Reference.SectionsOf = new(Reference.SectionsOf.GroupBy(c => settings.FinalFolder(c.Key)!).ToDictionary(g => g.Key, g => g.Last().Value), StringComparer.OrdinalIgnoreCase);
         Lists.NoLookup = new(Lists.NoLookup.Select(f => settings.FinalFolder(f)!), StringComparer.OrdinalIgnoreCase);
         var games = GameLibrary.GamesFolder(configBefore);
         // With another config folder, or one that can't be reached now, missing doesn't mean deleted.
         if (settings.ConfigFolder == configBefore && Directory.Exists(games))
-            Plays.Keep((game, playthrough) => Path.Combine(games, game) is var path && Directory.Exists(path)
+            Plays.KeepExisting((game, playthrough) => Path.Combine(games, game) is var path && Directory.Exists(path)
                 && ListFiles.Playthroughs(path).Any(p => string.Equals(p.Folder, playthrough, StringComparison.OrdinalIgnoreCase)));
     }
 

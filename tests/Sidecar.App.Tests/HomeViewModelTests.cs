@@ -424,9 +424,9 @@ public sealed class HomeViewModelTests : IDisposable
     {
         var game = Path.Combine(folder, "games", "one");
         var hard = new PlaythroughEditor(game).Create("Hard", "main", false);
-        main.Plays.Used($"one/{hard}", "Wiki", "https://w.example/");
-        main.Plays.Used("one/main");
-        main.Plays.Used("two/main");
+        main.Plays.RecordUse($"one/{hard}", "Wiki", "https://w.example/");
+        main.Plays.RecordUse("one/main");
+        main.Plays.RecordUse("two/main");
         Directory.Delete(Path.Combine(game, "playthroughs", hard), true);
         Directory.Delete(Path.Combine(folder, "games", "two"), true);
         main.FollowSettings(new SettingsViewModel(main.SettingsStore, "one"), "another folder");
@@ -520,10 +520,10 @@ public sealed class HomeViewModelTests : IDisposable
     public void Sessions_follow_a_renamed_game()
     {
         main.SelectedPage = main.Pages[0];
-        main.Plays.Renamed(f => f == "one" ? "uno" : f);
+        main.Plays.FollowRenamedGames(f => f == "one" ? "uno" : f);
         Assert.Equal("uno/main", Assert.Single(main.Plays.Records).Key);
-        main.Plays.Used("two/main", "Left by a deleted game", "https://d.example/");
-        main.Plays.Renamed(f => f == "uno" ? "two" : f);
+        main.Plays.RecordUse("two/main", "Left by a deleted game", "https://d.example/");
+        main.Plays.FollowRenamedGames(f => f == "uno" ? "two" : f);
         Assert.Equal("Wiki", Assert.Single(main.Plays.Records).Value.Current!.PageTitle);
     }
 }

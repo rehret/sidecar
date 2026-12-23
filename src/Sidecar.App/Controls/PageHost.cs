@@ -34,7 +34,7 @@ public sealed class PageHost : Panel
         (() => {
           if (!window.__sidecarKeys) {
             window.__sidecarKeys = true;
-            {{SearchBox.Remember}}
+            {{SearchBox.RememberScript}}
             window.addEventListener("keydown", e => {
               if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || e.key.toLowerCase() !== "k") return;
               e.preventDefault();
@@ -90,7 +90,7 @@ public sealed class PageHost : Panel
             views.Remove(gone);
             visits.Remove(gone);
         }
-        foreach (var page in wanted.Where(p => p is { Icon: null, IsLinked: false, IsCard: false })) page.Icon = LoadIcon(icons.Find(page.Url));
+        foreach (var page in wanted.Where(p => p is { Icon: null, IsLinked: false, IsCard: false })) page.Icon = LoadIcon(icons.FindIcon(page.Url));
         ShowSelected();
     }
 
@@ -163,7 +163,7 @@ public sealed class PageHost : Panel
         if (takingPicture || visit.IsRefused || !IsEffectivelyVisible || DateTime.UtcNow - visit.Since < (visit.IsLoaded ? Settled : LongEnough)) return;
         visit.Landed ??= page.Current;
         // A site can send a card's address on to another of its own.
-        var sentOn = page.Current.AbsoluteUri == visit.Landed?.AbsoluteUri && SiteIcons.SiteOf(visit.Asked) == SiteIcons.SiteOf(page.Current);
+        var sentOn = page.Current.AbsoluteUri == visit.Landed?.AbsoluteUri && SiteIcons.ReadSiteName(visit.Asked) == SiteIcons.ReadSiteName(page.Current);
         var address = PagePictures.RemoveTextFragment((sentOn ? visit.Asked : page.Current).AbsoluteUri);
         if (PictureWanted?.Invoke(address) is not { } asked || visit.Tried == (address, asked)) return;
         takingPicture = true;
@@ -172,7 +172,7 @@ public sealed class PageHost : Panel
             if (await view.InvokeScript(PagePictures.Script) is not { } answer || answer.Trim('"').Length == 0) return;   // still loading
             visit.Tried = (address, asked);
             var shown = page.Current;
-            if (await PageSnapshot.Take(view) is not { } snapshot || page.Current.AbsoluteUri != shown.AbsoluteUri || visit.IsRefused) return;
+            if (await PageSnapshot.TakeSnapshot(view) is not { } snapshot || page.Current.AbsoluteUri != shown.AbsoluteUri || visit.IsRefused) return;
             if (await PagePictures.ForThisMachine.TakePicture(address, answer, snapshot, picture => Load(view, picture))) PictureTaken?.Invoke();
         }
         catch (Exception) { }   // closing; the card does without
@@ -213,23 +213,23 @@ public sealed class PageHost : Panel
     /// <summary>Takes over the site's icon while its page is open, unless the page has led to another site.</summary>
     private async Task TakeIcon(PageViewModel page, NativeWebView view)
     {
-        if (page.IsLinked || SiteIcons.SiteOf(page.Current) != SiteIcons.SiteOf(page.Url) || !icons.Claim(page.Url)) return;
+        if (page.IsLinked || SiteIcons.ReadSiteName(page.Current) != SiteIcons.ReadSiteName(page.Url) || !icons.TryClaimFetch(page.Url)) return;
         string? named = null;
         try { named = await view.InvokeScript(SiteIcons.Script); }
         catch (Exception) { }   // closing; the usual address may still work
-        if (SiteIcons.AnsweredBy(named) is { } from && SiteIcons.SiteOf(from) != SiteIcons.SiteOf(page.Url)) named = null;   // it led elsewhere meanwhile
+        if (SiteIcons.ReadAnsweringPage(named) is { } from && SiteIcons.ReadSiteName(from) != SiteIcons.ReadSiteName(page.Url)) named = null;   // it led elsewhere meanwhile
         async Task<byte[]?> Draw(Uri icon)
         {
             try
             {
                 for (var tries = 0; tries < 20; tries++, await Task.Delay(250))
-                    if (await view.InvokeScript(SiteIcons.DrawScript(icon)) is { } answer && answer.Trim('"').Length > 0) return SiteIcons.Drawn(answer);
+                    if (await view.InvokeScript(SiteIcons.DrawScript(icon)) is { } answer && answer.Trim('"').Length > 0) return SiteIcons.ReadDrawnIcon(answer);
             }
             catch (Exception) { }   // closing
             return null;
         }
-        if (await icons.Fetch(page.Url, named, CanShow, Draw) is not { } path || LoadIcon(path) is not { } icon) return;
-        foreach (var same in (Pages ?? []).Where(p => !p.IsLinked && SiteIcons.SiteOf(p.Url) == SiteIcons.SiteOf(page.Url))) same.Icon = icon;
+        if (await icons.FetchIcon(page.Url, named, CanShow, Draw) is not { } path || LoadIcon(path) is not { } icon) return;
+        foreach (var same in (Pages ?? []).Where(p => !p.IsLinked && SiteIcons.ReadSiteName(p.Url) == SiteIcons.ReadSiteName(page.Url))) same.Icon = icon;
     }
 
     private NativeWebView? Current => SelectedPage is { } page && views.TryGetValue(page, out var view) ? view : null;

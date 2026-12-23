@@ -36,7 +36,7 @@ public sealed class SiteIcons(string folder, HttpMessageHandler? handler = null)
         """;
 
     /// <summary>The PNG in what the script above answered.</summary>
-    public static byte[]? Drawn(string? answer)
+    public static byte[]? ReadDrawnIcon(string? answer)
     {
         const string Start = "data:image/png;base64,";
         if (answer?.Trim('"') is not { } text || !text.StartsWith(Start) || text.Length > MostBytes) return null;
@@ -51,21 +51,21 @@ public sealed class SiteIcons(string folder, HttpMessageHandler? handler = null)
 
     public static SiteIcons ForThisMachine { get; } = new(AppSettings.BrowserProfileFolder + " icons");
 
-    public static string SiteOf(Uri page) => page.IdnHost.StartsWith("www.") ? page.IdnHost[4..] : page.IdnHost;
+    public static string ReadSiteName(Uri page) => page.IdnHost.StartsWith("www.") ? page.IdnHost[4..] : page.IdnHost;
 
-    private string PathOf(Uri page) => Path.Combine(folder, SiteOf(page) + (page.IsDefaultPort ? "" : "_" + page.Port));
+    private string PathOf(Uri page) => Path.Combine(folder, ReadSiteName(page) + (page.IsDefaultPort ? "" : "_" + page.Port));
 
-    public string? Find(Uri page) => File.Exists(PathOf(page)) ? PathOf(page) : null;
+    public string? FindIcon(Uri page) => File.Exists(PathOf(page)) ? PathOf(page) : null;
 
     /// <summary>Whether to ask for one now: there's none, or an old one. True once per run, so a site without one isn't asked on every page.</summary>
-    public bool Claim(Uri page) => (Find(page) is not { } path || DateTime.UtcNow - File.GetLastWriteTimeUtc(path) > GoodFor) && asked.Add(PathOf(page));
+    public bool TryClaimFetch(Uri page) => (FindIcon(page) is not { } path || DateTime.UtcNow - File.GetLastWriteTimeUtc(path) > GoodFor) && asked.Add(PathOf(page));
 
     /// <summary>Gets the page's icon, trying the addresses it names and then the usual one. Null when none works.</summary>
     /// <param name="shows">Whether an image can be shown.</param>
     /// <param name="draw">Has the page draw an SVG.</param>
-    public async Task<string?> Fetch(Uri page, string? named, Func<byte[], bool> shows, Func<Uri, Task<byte[]?>> draw)
+    public async Task<string?> FetchIcon(Uri page, string? named, Func<byte[], bool> shows, Func<Uri, Task<byte[]?>> draw)
     {
-        foreach (var address in Addresses(named, page))
+        foreach (var address in ListIconAddresses(named, page))
         {
             try
             {
@@ -99,10 +99,10 @@ public sealed class SiteIcons(string folder, HttpMessageHandler? handler = null)
     }
 
     /// <summary>The page that answered the script.</summary>
-    public static Uri? AnsweredBy(string? named) => Rows(named).FirstOrDefault() is [{ } address] && Uri.TryCreate(address, UriKind.Absolute, out var page) ? page : null;
+    public static Uri? ReadAnsweringPage(string? named) => Rows(named).FirstOrDefault() is [{ } address] && Uri.TryCreate(address, UriKind.Absolute, out var page) ? page : null;
 
     /// <summary>Best first: the smallest that's large enough, then the largest. An SVG is drawn at 64.</summary>
-    public static IReadOnlyList<Uri> Addresses(string? named, Uri page)
+    public static IReadOnlyList<Uri> ListIconAddresses(string? named, Uri page)
     {
         static int Size(string sizes) => sizes.Split('x', ' ') is [var first, ..] && int.TryParse(first, out var size) ? size : 16;
         return Rows(named).Where(i => i is [not null, not null, not null] && GameLibrary.IsWebUrl(i[0]))

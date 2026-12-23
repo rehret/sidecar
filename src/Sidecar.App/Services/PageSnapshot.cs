@@ -33,7 +33,7 @@ public static class PageSnapshot
     private static extern int CreateStreamOnHGlobal(nint memory, bool release, out IStream stream);
 
     /// <summary>A PNG, or null when there's none to be had, such as on another system.</summary>
-    public static async Task<byte[]?> Take(NativeWebView view)
+    public static async Task<byte[]?> TakeSnapshot(NativeWebView view)
     {
         if (!OperatingSystem.IsWindows() || view.TryGetPlatformHandle() is not IWindowsWebView2PlatformHandle { CoreWebView2: not 0 } handle) return null;
         if (Marshal.QueryInterface(handle.CoreWebView2, CoreWebView2, out var core) < 0) return null;

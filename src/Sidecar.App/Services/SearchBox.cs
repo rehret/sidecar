@@ -8,7 +8,7 @@ public static class SearchBox
     public const string MenuText = "Link names in Sidecar with this search";
 
     /// <summary>Part of what every page is asked to run: remembers what was right-clicked.</summary>
-    public const string Remember = "window.addEventListener('contextmenu', e => window.__sidecarBox = e.composedPath()[0], true);";
+    public const string RememberScript = "window.addEventListener('contextmenu', e => window.__sidecarBox = e.composedPath()[0], true);";
 
     /// <summary>Run in the page: the address its form would go to with {name} typed in the box, what's typed there now, and where that is.</summary>
     public const string Script = """
@@ -33,7 +33,7 @@ public static class SearchBox
         """;
 
     /// <summary>What the page answered. Null when that can't be read.</summary>
-    public static SearchBoxAnswer? Read(string? answered)
+    public static SearchBoxAnswer? ReadAnswer(string? answered)
     {
         try
         {

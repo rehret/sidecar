@@ -67,7 +67,7 @@ public partial class ReferenceItemView : UserControl
     private async void OnReplaceByPaste(object? sender, RoutedEventArgs e)
     {
         if (Item is not { } item || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-        try { item.ReplaceWith(await Copied.Read(clipboard)); }
+        try { item.ReplaceWith(await Copied.ReadClipboard(clipboard)); }
         catch (Exception error) { item.Report($"Couldn't paste it: {error.Message}"); }   // another program can hold the clipboard
     }
 }

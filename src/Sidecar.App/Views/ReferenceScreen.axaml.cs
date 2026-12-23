@@ -45,7 +45,7 @@ public partial class ReferenceScreen : UserControl
         if (Reference is not { IsReadable: true } reference || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
         try
         {
-            var copied = await Copied.Read(clipboard);
+            var copied = await Copied.ReadClipboard(clipboard);
             foreach (var file in copied.Files) await reference.AddFile(file);
             if (copied.Choices.Count > 0) await reference.Add(copied.Choices);
             else if (copied.Files.Count == 0) reference.Report("There's nothing on the clipboard that can be added. Copy a picture, a table, some text or a web address first.");

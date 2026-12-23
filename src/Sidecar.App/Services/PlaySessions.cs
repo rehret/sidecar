@@ -16,32 +16,32 @@ public sealed class PlaySessions(Func<DateTime> clock)
         set => records = value.Where(r => r.Value is not null).ToDictionary(r => r.Key, r => r.Value, StringComparer.OrdinalIgnoreCase);
     }
 
-    public static string Key(string game, string playthrough) => $"{game}/{playthrough}";
+    public static string BuildKey(string game, string playthrough) => $"{game}/{playthrough}";
 
-    public PlayRecord For(string key) => records.GetValueOrDefault(key) ?? new PlayRecord();
+    public PlayRecord FindRecord(string key) => records.GetValueOrDefault(key) ?? new PlayRecord();
 
-    public void Set(string key, PlayRecord record)
+    public void SetRecord(string key, PlayRecord record)
     {
-        var before = For(key);
+        var before = FindRecord(key);
         if (before == record) return;
         records[key] = record;
         Changed?.Invoke(before.Current?.Start != record.Current?.Start || before.Current?.Written != record.Current?.Written || before.Previous != record.Previous);
     }
 
     /// <summary>Notes that the playthrough was used now. True when that started a session.</summary>
-    public bool Used(string key, string? pageTitle = null, string? pageUrl = null, string? pageHome = null)
+    public bool RecordUse(string key, string? pageTitle = null, string? pageUrl = null, string? pageHome = null)
     {
-        var starts = For(key).Now(clock()) is null;
-        Set(key, For(key).Active(clock(), pageTitle, pageUrl, pageHome));
+        var starts = FindRecord(key).Now(clock()) is null;
+        SetRecord(key, FindRecord(key).Active(clock(), pageTitle, pageUrl, pageHome));
         return starts;
     }
 
     /// <summary>Drops what's gone, so a new playthrough in the same folder doesn't take over its record.</summary>
-    public void Keep(Func<string, string, bool> exists) =>
+    public void KeepExisting(Func<string, string, bool> exists) =>
         records = records.Where(r => r.Key.IndexOf('/') is var at and > 0 && exists(r.Key[..at], r.Key[(at + 1)..])).ToDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Follows games whose folders were renamed. One that was moved wins over what a deleted game left under that name.</summary>
-    public void Renamed(Func<string, string?> folderNow) =>
+    public void FollowRenamedGames(Func<string, string?> folderNow) =>
         records = records.Select(r => (Game: r.Key[..Math.Max(0, r.Key.IndexOf('/'))], Tail: r.Key[Math.Max(0, r.Key.IndexOf('/'))..], r.Value))
             .GroupBy(r => (folderNow(r.Game) ?? r.Game) + r.Tail, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.OrderBy(r => !string.Equals(folderNow(r.Game) ?? r.Game, r.Game, StringComparison.OrdinalIgnoreCase)).Last().Value, StringComparer.OrdinalIgnoreCase);

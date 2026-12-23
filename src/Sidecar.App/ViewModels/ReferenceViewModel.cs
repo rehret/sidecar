@@ -227,7 +227,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
             if (!info.Exists) { card.Show(null); continue; }
             if (!previews.TryGetValue(path, out var known) || known.Changed != info.LastWriteTimeUtc || known.Size != info.Length)
             {
-                var read = await Task.Run(() => FilePreview.Read(path));
+                var read = await Task.Run(() => FilePreview.ReadPreview(path));
                 if (mine != round) return;   // everything is being read again, or it's another game
                 previews[path] = known = (info.LastWriteTimeUtc, info.Length, read);
             }

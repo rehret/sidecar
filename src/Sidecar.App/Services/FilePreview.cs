@@ -11,7 +11,7 @@ public sealed record FilePreview(Bitmap? Picture = null, CsvTable? Table = null,
     private const long LargestFile = 50_000_000;
 
     /// <summary>Can run on any thread. A file that can't be shown gives an empty preview.</summary>
-    public static FilePreview Read(string path)
+    public static FilePreview ReadPreview(string path)
     {
         try
         {

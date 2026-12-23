@@ -28,8 +28,8 @@ public sealed class SiteIconsTests : IDisposable
     {
         var named = Named(["https://w.example/a.svg", "any", "image/svg+xml"], ["https://w.example/180.png", "180x180", ""], ["https://w.example/16.png", "16x16", ""],
             ["https://w.example/48.png", "48x48", ""], ["data:image/png;base64,AA", "", ""]);
-        Assert.Equal(["https://w.example/48.png", "https://w.example/a.svg", "https://w.example/180.png", "https://w.example/16.png"], SiteIcons.Addresses(named, Page).Select(a => a.AbsoluteUri));
-        foreach (var bad in new[] { null, "", "null", "{}", "[[1]]", "[[\"x\"]]", "\"oops" }) Assert.Equal("/favicon.ico", Assert.Single(SiteIcons.Addresses(bad, Page)).AbsolutePath);
+        Assert.Equal(["https://w.example/48.png", "https://w.example/a.svg", "https://w.example/180.png", "https://w.example/16.png"], SiteIcons.ListIconAddresses(named, Page).Select(a => a.AbsoluteUri));
+        foreach (var bad in new[] { null, "", "null", "{}", "[[1]]", "[[\"x\"]]", "\"oops" }) Assert.Equal("/favicon.ico", Assert.Single(SiteIcons.ListIconAddresses(bad, Page)).AbsolutePath);
     }
 
     [Fact]
@@ -37,32 +37,32 @@ public sealed class SiteIconsTests : IDisposable
     {
         var web = new Web(a => a.AbsolutePath == "/favicon.ico" ? Png : "<html>"u8.ToArray());
         var icons = new SiteIcons(folder, web);
-        Assert.True(icons.Claim(Page));
-        var path = await icons.Fetch(Page, Named(["https://w.example/page.png", "32x32", ""]), _ => true, _ => throw new InvalidOperationException());
+        Assert.True(icons.TryClaimFetch(Page));
+        var path = await icons.FetchIcon(Page, Named(["https://w.example/page.png", "32x32", ""]), _ => true, _ => throw new InvalidOperationException());
         Assert.Equal(Png, File.ReadAllBytes(path!));
         Assert.Equal(2, web.Asked.Count);
-        Assert.False(icons.Claim(new Uri("https://w.example/other")));   // the same site
-        Assert.Equal(path, new SiteIcons(folder).Find(new Uri("https://w.example/")));
-        Assert.False(new SiteIcons(folder).Claim(Page));                 // still fresh in the next run
+        Assert.False(icons.TryClaimFetch(new Uri("https://w.example/other")));   // the same site
+        Assert.Equal(path, new SiteIcons(folder).FindIcon(new Uri("https://w.example/")));
+        Assert.False(new SiteIcons(folder).TryClaimFetch(Page));                 // still fresh in the next run
     }
 
     [Fact]
     public async Task A_site_without_one_is_not_asked_again_in_this_run()
     {
         var icons = new SiteIcons(folder, new Web(_ => null));
-        Assert.True(icons.Claim(Page));
-        Assert.Null(await icons.Fetch(Page, null, _ => true, _ => throw new InvalidOperationException()));
-        Assert.False(icons.Claim(Page));
-        Assert.Null(icons.Find(Page));
+        Assert.True(icons.TryClaimFetch(Page));
+        Assert.Null(await icons.FetchIcon(Page, null, _ => true, _ => throw new InvalidOperationException()));
+        Assert.False(icons.TryClaimFetch(Page));
+        Assert.Null(icons.FindIcon(Page));
     }
 
     [Fact]
     public void Knows_which_page_answered()
     {
         var named = Named(["https://other.example/x"], ["https://other.example/48.png", "48x48", ""]);
-        Assert.Equal("other.example", SiteIcons.AnsweredBy(named)!.Host);
-        Assert.Equal(["/48.png", "/favicon.ico"], SiteIcons.Addresses(named, Page).Select(a => a.AbsolutePath));
-        Assert.Null(SiteIcons.AnsweredBy(null));
+        Assert.Equal("other.example", SiteIcons.ReadAnsweringPage(named)!.Host);
+        Assert.Equal(["/48.png", "/favicon.ico"], SiteIcons.ListIconAddresses(named, Page).Select(a => a.AbsolutePath));
+        Assert.Null(SiteIcons.ReadAnsweringPage(null));
         Assert.NotEqual(SiteIcons.DrawScript(new Uri("https://w.example/a.svg")).Split('\n')[1], SiteIcons.DrawScript(new Uri("https://w.example/b.svg")).Split('\n')[1]);
     }
 
@@ -72,9 +72,9 @@ public sealed class SiteIconsTests : IDisposable
         var web = new Web(_ => null);
         var icons = new SiteIcons(folder, web);
         var named = Named(["https://w.example/logo.svg?v=2", "", ""]);
-        var path = await icons.Fetch(Page, named, _ => true, a => Task.FromResult(a.AbsolutePath == "/logo.svg" ? SiteIcons.Drawn($"\"data:image/png;base64,{Convert.ToBase64String(Png)}\"") : null));
+        var path = await icons.FetchIcon(Page, named, _ => true, a => Task.FromResult(a.AbsolutePath == "/logo.svg" ? SiteIcons.ReadDrawnIcon($"\"data:image/png;base64,{Convert.ToBase64String(Png)}\"") : null));
         Assert.Equal(Png, File.ReadAllBytes(path!));
         Assert.Empty(web.Asked);
-        foreach (var bad in new[] { null, "", "none", "\"none\"", "data:image/png;base64,***", "data:text/html,x" }) Assert.Null(SiteIcons.Drawn(bad));
+        foreach (var bad in new[] { null, "", "none", "\"none\"", "data:image/png;base64,***", "data:text/html,x" }) Assert.Null(SiteIcons.ReadDrawnIcon(bad));
     }
 }
