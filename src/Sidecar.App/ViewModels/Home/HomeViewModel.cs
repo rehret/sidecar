@@ -27,7 +27,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     /// <summary>Asks for changes to a journal entry. Set by the main view model.</summary>
     public IJournalDialogs? JournalDialogs { get; set; }
 
-    private readonly MainViewModel main;
+    private readonly ListsViewModel lists;
     private readonly NowPlaying nowPlaying;
     private readonly GamePages pages;
     private readonly GameApps apps;
@@ -47,18 +47,17 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     public bool CanUndo => undo is not null;
     public event Action<string, bool>? Said;
 
-    /// <param name="main">For the lists' goals.</param>
+    /// <param name="lists">For the goals: opening, finishing and ticking them, and their links.</param>
     /// <param name="messenger">The window's messages, for opening pages and notes.</param>
     /// <param name="notes">Read for whether there are notes, and the one edited last.</param>
     /// <param name="reference">Read for whether there's reference material.</param>
-    public HomeViewModel(MainViewModel main, NowPlaying nowPlaying, GamePages pages, GameApps apps, StatusLine status, IMessenger messenger, NotesViewModel notes, ReferenceViewModel reference, PlaySessions plays, Func<DateTime> clock)
+    public HomeViewModel(ListsViewModel lists, NowPlaying nowPlaying, GamePages pages, GameApps apps, StatusLine status, IMessenger messenger, NotesViewModel notes, ReferenceViewModel reference, PlaySessions plays, Func<DateTime> clock)
     {
-        (this.main, this.nowPlaying, this.pages, this.apps, this.status, this.messenger, this.notes, this.reference, this.plays, this.clock) = (main, nowPlaying, pages, apps, status, messenger, notes, reference, plays, clock);
+        (this.lists, this.nowPlaying, this.pages, this.apps, this.status, this.messenger, this.notes, this.reference, this.plays, this.clock) = (lists, nowPlaying, pages, apps, status, messenger, notes, reference, plays, clock);
         LastBox = new JournalBoxViewModel(box => Save(box, aboutLast: true), KeepDrafts);
         NowBox = new JournalBoxViewModel(box => Save(box, aboutLast: false), KeepDrafts);
     }
 
-    private ListsViewModel Lists => main.Lists;
     private DateOnly Today => DateOnly.FromDateTime(clock());
 
     public string Title { get; private set; } = "";
@@ -232,11 +231,11 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
         else
         {
             var goal = goals[Math.Max(0, at)].Goal;
-            if (at < 0) Top = new TopGoalViewModel(Lists, goal);
+            if (at < 0) Top = new TopGoalViewModel(lists, goal);
             Top!.Update(goal, game);
             goals.RemoveAt(Math.Max(0, at));
         }
-        Rows.Keep(Goals, goals.Take(MostGoals - 1).Select(g => new GoalViewModel(g.Goal.List.Definition.File, g.Goal.Definition.Title, Detail(g.Goal), g.Share ?? 0, () => Lists.OpenGoal(g.Goal))).ToList(), g => g.Shows);
+        Rows.Keep(Goals, goals.Take(MostGoals - 1).Select(g => new GoalViewModel(g.Goal.List.Definition.File, g.Goal.Definition.Title, Detail(g.Goal), g.Share ?? 0, () => lists.OpenGoal(g.Goal))).ToList(), g => g.Shows);
         (NoGoalsHeading, NoGoalsText) = playthrough.IsIdle() ? ("What do you want to work on?", "Everything on your lists is for later. Start one and it shows here, with what it still needs.") : playthrough.Goals.Count > 0 ? ("Nothing left to work toward", "Everything on your lists is done.")
             : ("What are you after?", "A list keeps track of it: a build, an unlock, a quest. " + (pages.HasPages ? "" : "A page keeps a guide or a map one click away."));
     }
@@ -260,7 +259,7 @@ public sealed partial class HomeViewModel : ObservableObject, ITellsWhatHappened
     public bool HasApps => apps.HasApps;
     [RelayCommand] private void OpenLatestNote() { if (note is not null) messenger.Send(new NoteWanted(note.Path)); }
     [RelayCommand] private Task StartApps() => apps.LaunchAllAsync();
-    [RelayCommand] private Task NewList() => Lists.NewListWith(null);
+    [RelayCommand] private Task NewList() => lists.NewListWith(null);
 
     private static DateTime Edited(string path) => File.GetLastWriteTime(path);   // a file that's gone gives a date long ago
 

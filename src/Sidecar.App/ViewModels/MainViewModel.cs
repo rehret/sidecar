@@ -50,7 +50,7 @@ public sealed partial class MainViewModel : ObservableObject,
         Reference = new ReferenceViewModel(NowPlaying, pages, status, messenger, this.recycleBin, clock);
         Reference.Lists = Lists;
         Plays = new PlaySessions(clock);
-        Home = new HomeViewModel(this, NowPlaying, pages, apps, status, messenger, Notes, Reference, Plays, clock);
+        Home = new HomeViewModel(Lists, NowPlaying, pages, apps, status, messenger, Notes, Reference, Plays, clock);
         foreach (var part in new ITellsWhatHappened[] { Lists, Reference, Home, Notes }) Notices.Follow(part);
         NowPlaying.Reloaded += () => { if (ShowsHome) Home.Refresh(); };
         NowPlaying.Reloaded += () => { if (SelectedGame is { } game) GameIcons.ReportChanged(game.FolderPath); };   // its icon file may be what changed
