@@ -34,7 +34,7 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
     public string PinText => IsPinned ? "Take out of the sidebar" : "Pin to the sidebar";
 
     public bool HasGoal { get; private set; }
-    public bool HasSource => !IsPage && Item.Source is not null;
+    public bool HasSource => Item is FileCard { Source: not null };
     public bool CanOpenFile => owner.CanOpenFile(Item);
     public string EditText => IsPage ? "Title, group, tags and address..." : "Title, group, tags and source...";
     public string NotesText => Item.Notes is null ? "Add notes..." : "Edit notes...";
@@ -63,29 +63,29 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
             : [place == GoalPlace.Later ? "Later" : includes is null ? "Working on it" : null, includes, needs.Count > 0 ? $"{needs.Count(n => n.Met)} of {needs.Count}" : null];
         Standing = string.Join(" · ", parts.Where(t => t is not null));
     }
-    private string KindText => Item.IsMissing ? "Its file is missing" : Item.Kind switch
+    private string KindText => Item is FileCard { IsMissing: true } ? "Its file is missing" : Item.Kind switch
     {
         ReferenceKind.Picture => "Picture",
         ReferenceKind.Page => "Web page",
         ReferenceKind.Table => Preview?.Table is { } t ? $"Table, {t.Rows.Count} {(t.Rows.Count == 1 ? "row" : "rows")}" : "Table",
         ReferenceKind.Text => "Text",
-        _ => Path.GetExtension(Item.File)!.TrimStart('.').ToUpperInvariant() + " file",
+        _ => Path.GetExtension(Item.Location).TrimStart('.').ToUpperInvariant() + " file",
     };
 
     public Bitmap? Picture => Preview?.Picture;
     public IReadOnlyList<IReadOnlyList<string>> Rows => Preview?.Table is { } t ? t.Rows.Take(PreviewRows).Select(r => (IReadOnlyList<string>)r.Take(PreviewCells).ToList()).ToList() : [];
     /// <summary>What was highlighted on the page, or the start of a text.</summary>
-    public string? Text => Item.Text ?? (Preview?.Text is { } text ? Plain(text, Item.IsMarkdown) : null);
+    public string? Text => (Item as WebPageCard)?.Text ?? (Preview?.Text is { } text ? Plain(text, Item is FileCard { IsMarkdown: true }) : null);
     /// <summary>Instead of a preview, when there's nothing to preview.</summary>
-    public string? Instead => Item.IsMissing ? $"{Item.File} isn't in the reference folder anymore. Open this to pick the file it is now, or to remove it."
+    public string? Instead => Item is FileCard { IsMissing: true } missing ? $"{missing.File} isn't in the reference folder anymore. Open this to pick the file it is now, or to remove it."
         : !IsPage && Preview is { Picture: null, Table: null, Text: null } ? "No preview" : null;
     public bool IsPage => Item.Kind == ReferenceKind.Page;
     /// <summary>Highlighted text goes below a picture, not over it.</summary>
     public bool ShowsText => Text is not null && Picture is null;
     public bool ShowsQuote => Text is not null && Picture is not null;
     public bool ShowsAddress => IsPage && Picture is null && Text is null;
-    public string? Site => IsPage ? LinkLabel.Short(Item.Url!, "") : null;
-    public string? Address => IsPage ? Item.Url : null;
+    public string? Site => Item is WebPageCard page ? LinkLabel.Short(page.Url, "") : null;
+    public string? Address => (Item as WebPageCard)?.Url;
 
     public void Show(FilePreview? preview)
     {
@@ -105,7 +105,7 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
     public IReadOnlyList<TagChoiceViewModel> TagChoices => owner.TagChoicesFor(Item);
 
     /// <summary>Whether its title, group, tags, address or contents hold every typed word.</summary>
-    public bool Matches(IReadOnlyList<string> words) => words.All(w => In(w, Name) || Item.Groups.Concat(Item.Tags).Any(g => In(w, g)) || In(w, Item.Url) || In(w, Item.Notes) || In(w, Item.Text) || In(w, Preview?.Text)
+    public bool Matches(IReadOnlyList<string> words) => words.All(w => In(w, Name) || Item.Groups.Concat(Item.Tags).Any(g => In(w, g)) || In(w, (Item as WebPageCard)?.Url) || In(w, Item.Notes) || In(w, (Item as WebPageCard)?.Text) || In(w, Preview?.Text)
         || Preview?.Table is { } t && (t.Headings.Any(c => In(w, c)) || t.Rows.Any(r => r.Any(c => In(w, c)))));
 
     private static bool In(string word, string? text) => text is not null && SearchIndex.PlaceOf(word, text) >= 0;

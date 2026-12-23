@@ -258,10 +258,10 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     }
 
     /// <summary>The page a goal's card is.</summary>
-    public ListLink? CardPage(GoalDefinition entry) => CardOf(entry) is { File: null } page ? new ListLink(page.Name, page.Url!) : null;
+    public ListLink? CardPage(GoalDefinition entry) => CardOf(entry) is WebPageCard page ? new ListLink(page.Name, page.Url) : null;
 
     /// <summary>A goal's links, less the one its card is already.</summary>
-    public IReadOnlyList<ListLink> OwnLinks(GoalDefinition entry) => CardOf(entry) is { File: null } page ? entry.Links.Where(l => l.Url != page.Url).ToList() : entry.Links;
+    public IReadOnlyList<ListLink> OwnLinks(GoalDefinition entry) => CardOf(entry) is WebPageCard page ? entry.Links.Where(l => l.Url != page.Url).ToList() : entry.Links;
 
     public IReadOnlyList<ListLink> LinksOf(ItemKey need, IReadOnlyList<ListLink> own)
     {
@@ -547,19 +547,19 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
         var entry = goal.Definition;
         var free = Cards.Where(c => c.Id is null || Playthrough.FindCard(c.Id)?.Goal is null).ToList();
         if (free.Count == 0) { await Questions.Inform("Connect to a card", "Every card in Reference has a goal already."); return; }
-        var choices = free.Select(c => (Text: free.Count(o => Names.Same(o.Name, c.Name)) > 1 ? $"{c.Name} ({c.File ?? c.Url})" : c.Name, Card: c)).ToList();
+        var choices = free.Select(c => (Text: free.Count(o => Names.Same(o.Name, c.Name)) > 1 ? $"{c.Name} ({c.Location})" : c.Name, Card: c)).ToList();
         // What looks like the same thing comes first.
-        bool Alike(ReferenceItem card) => Names.Same(card.Name, entry.Title) || card.Url is not null && entry.Links.Any(l => l.Url == card.Url);
+        bool Alike(ReferenceItem card) => Names.Same(card.Name, entry.Title) || card is WebPageCard page && entry.Links.Any(l => l.Url == page.Url);
         choices = Names.InOrder(choices, c => c.Text).OrderByDescending(c => Alike(c.Card)).ToList();
         if (await Questions.Pick("Connect to a card", $"Which card in Reference is \"{entry.Title}\" for?", choices.Select(c => c.Text).ToList()) is not { } at) return;
         DoWithCards(c => c.Connect(choices[at].Card, goal.List.Definition, entry.Title), () => $"{entry.Title} is connected to its card now");
     }
 
     /// <summary>A goal as one side of including: with its card, when it has one.</summary>
-    public static GoalOrCard AsChoice(Goal goal) => new(goal.Card?.Item, goal.List.Definition, goal.Definition.Title);
+    public static GoalOrCard AsChoice(Goal goal) => new GoalSide(goal.List.Definition, goal.Definition.Title, goal.Card?.Item);
 
     /// <summary>A card as one side of including: as its goal, when it has one.</summary>
-    public static GoalOrCard AsChoice(ReferenceCard card) => card.Goal is { } goal ? AsChoice(goal) : new GoalOrCard(card.Item);
+    public static GoalOrCard AsChoice(ReferenceCard card) => card.Goal is { } goal ? AsChoice(goal) : new CardSide(card.Item);
 
     /// <summary>Asks what else belongs to a goal, and makes it part of it.</summary>
     public Task Include(Goal goal) => Include(AsChoice(goal), goal.List,
@@ -568,10 +568,10 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
 
     /// <summary>Asks what else belongs to a card, and makes it part of it.</summary>
     public Task Include(ReferenceCard card) => card.Goal is { } goal ? Include(goal)
-        : Include(new GoalOrCard(card.Item), null, other => card.CanInclude(other) && !card.Includes.Contains(other), _ => true);
+        : Include(new CardSide(card.Item), null, other => card.CanInclude(other) && !card.Includes.Contains(other), _ => true);
 
     /// <summary>The same for a card that nothing refers to yet, which the playthrough doesn't know.</summary>
-    public Task Include(ReferenceItem card) => Include(new GoalOrCard(card), null, _ => true, _ => true);
+    public Task Include(ReferenceItem card) => Include(new CardSide(card), null, _ => true, _ => true);
 
     /// <param name="list">The bigger goal's list, whose other goals it can include.</param>
     /// <param name="fitsCard">Whether a card can go in: nothing it includes is the bigger one, and it isn't in already.</param>
@@ -584,18 +584,25 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
             foreach (var other in Cards.Where(c => c != bigger.Card))
             {
                 var card = Playthrough.FindCard(other.Id);
-                if (card is null || fitsCard(card)) choices.Add((other.Name, new GoalOrCard(other, card?.Goal?.List.Definition, card?.Goal?.Definition.Title)));
+                if (card is not null && !fitsCard(card)) continue;
+                GoalOrCard choice = card?.Goal is { } connected ? new GoalSide(connected.List.Definition, connected.Definition.Title, other) : new CardSide(other);
+                choices.Add((other.Name, choice));
             }
         if (list is not null)
-            foreach (var other in list.Goals.Where(g => !Names.Same(g.Definition.Title, bigger.Title!)))
-                if ((bigger.Card is null || other.Card is null) && fitsGoal(other)) choices.Add((other.Definition.Title, new GoalOrCard(null, list.Definition, other.Definition.Title)));
+            foreach (var other in list.Goals.Where(g => !Names.Same(g.Definition.Title, bigger.Name)))
+                if ((bigger.Card is null || other.Card is null) && fitsGoal(other)) choices.Add((other.Definition.Title, new GoalSide(list.Definition, other.Definition.Title)));
         if (choices.Count == 0)
         {
             await Questions.Inform("Include another", bigger.Card is null ? "A goal can include others in the same list, and there are none left. With a card in Reference each, they can be in different lists." : "There's nothing else in Reference to include.");
             return;
         }
         // Two of one name say what else they are.
-        static string Telling(GoalOrCard c) => c.Card is { } of ? of.File ?? of.Url ?? "" : c.List!.Name;
+        static string Telling(GoalOrCard c) => c switch
+        {
+            { Card: { } of } => of.Location,
+            GoalSide goal => goal.List.Name,
+            _ => "",
+        };
         choices = choices.Select(c => choices.Count(o => Names.Same(o.Text, c.Text)) > 1 ? (Text: $"{c.Text} ({Telling(c.Choice)})", c.Choice) : c).ToList();
         choices = Names.InOrder(choices, c => c.Text);
         if (await Questions.Pick("Include another", $"What's part of \"{bigger.Name}\"? It keeps its own links, needs and tick.", choices.Select(c => c.Text).ToList()) is not { } at) return;
@@ -741,17 +748,17 @@ public sealed partial class ListsViewModel(Action<string> report, Action<OpenedL
     public void OpenInBrowser(string url) { if (GameLibrary.IsWebUrl(url)) OpenOutside?.Invoke(new Uri(url)); }
 
     /// <summary>The card a link stands for, when it's the page of one.</summary>
-    public ReferenceItem? CardAt(ListLink link) => link.Found is null ? Cards.Where(c => c.File is null && c.Url == link.Url && c.Name == link.Title).OrderByDescending(c => c.Id is not null).FirstOrDefault() : null;
+    public ReferenceItem? CardAt(ListLink link) => link.Found is null ? Cards.OfType<WebPageCard>().Where(c => c.Url == link.Url && c.Name == link.Title).OrderByDescending(c => c.Id is not null).FirstOrDefault() : null;
 
     /// <summary>Changes where a card's page is, or where a name leads at a site.</summary>
     /// <param name="its">The card, when it's known; another could have the same name and address.</param>
     public async Task EditAddress(ListLink link, ReferenceItem? its = null)
     {
         if (Questions is null || game is not { } of) return;
-        if ((its ?? CardAt(link)) is { } card)
+        if ((its ?? CardAt(link)) is WebPageCard card)
         {
-            if (await Questions.AskText("Change the address", $"The web page of \"{card.Name}\" in Reference:", card.Url!) is not { } to || to == card.Url || game?.FolderPath != of.FolderPath) return;
-            DoWithCards(c => c.Update(card, card.Title, card.Groups.Count == 1 ? card.Groups[0] : null, card.Source, to), () => $"{card.Name} has another address now");
+            if (await Questions.AskText("Change the address", $"The web page of \"{card.Name}\" in Reference:", card.Url) is not { } to || to == card.Url || game?.FolderPath != of.FolderPath) return;
+            DoWithCards(c => c.Update(card, card.Title, card.Groups.Count == 1 ? card.Groups[0] : null, null, to), () => $"{card.Name} has another address now");
         }
         else if (Look.Open(link) is { For: { } name } opened)
         {

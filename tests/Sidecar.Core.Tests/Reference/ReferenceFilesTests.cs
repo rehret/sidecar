@@ -34,6 +34,7 @@ public sealed class ReferenceFilesTests : IDisposable
     }
 
     private ReferenceItem Item(string name) => Files.Load().Items.Single(i => i.Name == name);
+    private FileCard FileItem(string name) => Assert.IsType<FileCard>(Item(name));
 
     [Fact]
     public void A_game_without_reference_material_has_none_and_no_problems()
@@ -84,7 +85,7 @@ public sealed class ReferenceFilesTests : IDisposable
         foreach (var f in new[] { "b.md", "a.md", "z.md", "desktop.tmp", "~$z.csv", ".hidden" }) Put(f);
         Index = "items:\n  - title: none\n    url: https://x.example\n  - title: old\n    url: https://x.example\n    added: 2026-01-01\n  - title: new\n    url: https://x.example\n    added: 2026-02-01\n  - title: newer\n    file: Z.md\n    added: 2026-02-01\n";
         Assert.Equal(["newer", "new", "old", "none", "a", "b"], Files.Load().Items.Select(i => i.Name));
-        Assert.False(Item("a").IsListed);
+        Assert.False(FileItem("a").IsListed);
     }
 
     [Fact]
@@ -193,10 +194,10 @@ public sealed class ReferenceFilesTests : IDisposable
         Put("a.png");
         Index = "items:\n  - title: A\n    file: a.png\n";
         var done = Files.Replace(Item("A"), ".csv", [1]);
-        Assert.Equal("a.csv", Item("A").File);
+        Assert.Equal("a.csv", FileItem("A").File);
         Assert.False(File.Exists(dir.Combine("reference", "a.png")));
         Files.Undo(done);
-        Assert.Equal("a.png", Assert.Single(Files.Load().Items).File);
+        Assert.Equal("a.png", Assert.IsType<FileCard>(Assert.Single(Files.Load().Items)).File);
     }
 
     [Fact]
@@ -204,9 +205,9 @@ public sealed class ReferenceFilesTests : IDisposable
     {
         Put("new name.md");
         Index = "items:\n  - title: Guide\n    group: Tactics\n    file: old.md\n";
-        Assert.True(Item("Guide").IsMissing);
+        Assert.True(FileItem("Guide").IsMissing);
         Files.Reattach(Item("Guide"), "new name.md");
-        var item = Assert.Single(Files.Load().Items);
+        var item = Assert.IsType<FileCard>(Assert.Single(Files.Load().Items));
         Assert.Equal(("Guide", "new name.md", false), (item.Name, item.File, item.IsMissing));
     }
 
@@ -224,5 +225,23 @@ public sealed class ReferenceFilesTests : IDisposable
         Put("a.csv", "data");
         using var open = new FileStream(dir.Combine("reference", "a.csv"), FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
         Assert.Equal("data"u8.ToArray(), ReferenceFiles.Read(dir.Combine("reference", "a.csv")));
+    }
+
+    [Fact]
+    public void An_entry_with_a_file_and_an_address_is_a_file_and_an_edit_leaves_the_rest_in_the_index()
+    {
+        Put("a.md");
+        Index = "items:\n  - title: A\n    file: a.md\n    url: https://x.example/a\n    text: kept\n";
+        var card = Assert.IsType<FileCard>(Item("A"));
+        Files.Update(card, "B", null, null);
+        Assert.Equal("items:\n  - title: B\n    file: a.md\n    url: https://x.example/a\n    text: kept\n", Index);
+    }
+
+    [Fact]
+    public void A_group_is_renamed_even_in_an_entry_that_is_neither_a_file_nor_a_page()
+    {
+        Index = "items:\n  - title: Broken\n    group: Old\n  - title: P\n    url: https://x.example/p\n    group: Old\n";
+        Files.RenameGroup("Old", "New");
+        Assert.Equal("items:\n  - title: Broken\n    group: New\n  - title: P\n    url: https://x.example/p\n    group: New\n", Index);
     }
 }

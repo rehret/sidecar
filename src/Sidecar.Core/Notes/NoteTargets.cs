@@ -26,7 +26,7 @@ public sealed class NoteTargets
         new([.. notes.Select(Of), .. cards.Select(Of), .. lists.SelectMany(l => l.Goals.Select(e => Of(l, e)))]);
 
     public static NoteTarget Of(string note) => new(NoteTargetKind.Note, NoteFiles.Title(note), note);
-    public static NoteTarget Of(ReferenceItem card) => new(NoteTargetKind.Card, card.Name, card.File ?? card.Url ?? "");
+    public static NoteTarget Of(ReferenceItem card) => new(NoteTargetKind.Card, card.Name, card.Location);
     public static NoteTarget Of(GoalListDefinition list, GoalDefinition goal) => new(NoteTargetKind.Goal, goal.Title, list.File);
 
     /// <summary>What a link's text means, or null when there's nothing by that name.</summary>

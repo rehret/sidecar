@@ -157,7 +157,7 @@ public sealed class GoalCardTests : IDisposable
         Lists.Reload(); Lists.ShowList("goals");
         dialogs.Answers.Enqueue("https://b.example/boss-2");
         await Row("Boss").EditCardPageCommand.ExecuteAsync(null);
-        Assert.Equal("https://b.example/boss-2", Lists.CardWith("boss")!.Url);
+        Assert.Equal("https://b.example/boss-2", Assert.IsType<WebPageCard>(Lists.CardWith("boss")).Url);
     }
 
     [Fact]
@@ -353,7 +353,7 @@ public sealed class GoalCardTests : IDisposable
     {
         Reference.TakeFromSidebar(main.Pages.Single().Config!);
         Assert.Empty(main.Pages);
-        Assert.Equal("https://x.example/a", Card("A").Item.Url);
+        Assert.Equal("https://x.example/a", Assert.IsType<WebPageCard>(Card("A").Item).Url);
     }
 
     [Fact]

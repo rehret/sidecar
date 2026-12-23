@@ -95,7 +95,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     public bool CanRenameTag => tags.Count == 1;
     public bool CanRenameGroup => !string.IsNullOrEmpty(group);
     public string FilterHint => $"Find in {all.Count} {(all.Count == 1 ? "thing" : "things")}, also inside tables and text";
-    public IReadOnlyList<string> Unlisted => all.Where(c => !c.Item.IsListed).Select(c => c.Item.File!).ToList();
+    public IReadOnlyList<string> Unlisted => all.Select(c => c.Item).OfType<FileCard>().Where(file => !file.IsListed).Select(file => file.File).ToList();
     private List<string> Groups => all.SelectMany(c => c.Item.Groups).DistinctBy(Names.Key).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
 
     private List<string> Tags => all.SelectMany(c => c.Item.Tags).DistinctBy(Names.Key).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
@@ -145,10 +145,10 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         // The same file, or the same entry for a page, keeps its card; then a page that's still much the same.
         foreach (var match in new Func<ReferenceItem, ReferenceItem, bool>[]
         {
-            (was, now) => now.File is null ? was.IsSameEntry(now) : string.Equals(was.File, now.File, StringComparison.OrdinalIgnoreCase),
-            (was, now) => was.File is null && now.File is null && Same(was.Id, now.Id),
-            (was, now) => was.File is null && now.File is null && was.Url == now.Url && was.Name == now.Name,
-            (was, now) => was.File is null && now.File is null && (was.Url == now.Url || was.Name == now.Name),
+            (was, now) => now is FileCard nowFile ? was is FileCard wasFile && string.Equals(wasFile.File, nowFile.File, StringComparison.OrdinalIgnoreCase) : was.IsSameEntry(now),
+            (was, now) => was is WebPageCard && now is WebPageCard && Same(was.Id, now.Id),
+            (was, now) => was is WebPageCard wasPage && now is WebPageCard nowPage && wasPage.Url == nowPage.Url && was.Name == now.Name,
+            (was, now) => was is WebPageCard wasPage && now is WebPageCard nowPage && (wasPage.Url == nowPage.Url || was.Name == now.Name),
         })
             for (var i = 0; i < kept.Length; i++)
                 if (kept[i] is null && old.FirstOrDefault(c => match(c.Item, found.Items[i])) is { } same)
@@ -174,7 +174,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
     private ReferenceCardViewModel? openedCard;
 
-    private ReferenceCardViewModel? CardFor(string file) => all.FirstOrDefault(c => string.Equals(c.Item.File, file, StringComparison.OrdinalIgnoreCase));
+    private ReferenceCardViewModel? CardFor(string file) => all.FirstOrDefault(c => c.Item is FileCard card && string.Equals(card.File, file, StringComparison.OrdinalIgnoreCase));
 
     // ---- pictures of web pages ----
 
@@ -183,14 +183,15 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
 
     private string? PathOfPreview(ReferenceFiles files, ReferenceItem item) => item switch
     {
-        { File: { } file } => files.PathOf(file),
+        FileCard card => files.PathOf(card.File),
         { Picture: ReferenceItem.NoPicture } => null,
         { Picture: { } chosen } when Path.GetFileName(chosen) == chosen => files.PathOfPicture(chosen),
-        _ => Pictures?.FindPicture(item.Url!),
+        WebPageCard page => Pictures?.FindPicture(page.Url),
+        _ => null,
     };
 
     /// <summary>Whether a picture should be taken of a page: how often it was asked for again, or null when no card needs one.</summary>
-    public int? PictureWanted(string address) => Pictures is { } pictures && all.Any(c => c.IsPage && c.Item.Picture is null && PagePictures.RemoveTextFragment(c.Item.Url!) == PagePictures.RemoveTextFragment(address))
+    public int? PictureWanted(string address) => Pictures is { } pictures && all.Any(c => c.Item is WebPageCard { Picture: null } page && PagePictures.RemoveTextFragment(page.Url) == PagePictures.RemoveTextFragment(address))
         && (pictures.FindPicture(address) is null || pictures.IsOutdated(address)) ? pictures.CountAskedAgain(address) : null;
 
     /// <summary>Shows pictures that were just taken.</summary>
@@ -215,8 +216,10 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     /// <summary>Opens the page, where a new picture is taken once it has settled.</summary>
     public void TakePictureAgain(ReferenceItem item)
     {
-        if (item.Picture is not null && !Do(f => f.SetPicture(item, null), $"Sidecar takes the picture of \"{item.Name}\" again")) return;
-        Pictures?.ForgetPicture(item.Url!);
+        // Only a web page's picture is taken.
+        if (item is not WebPageCard page) return;
+        if (page.Picture is not null && !Do(f => f.SetPicture(page, null), $"Sidecar takes the picture of \"{page.Name}\" again")) return;
+        Pictures?.ForgetPicture(page.Url);
         ShowPictures();
         OpenWebPage(item);
     }
@@ -346,12 +349,17 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     /// <param name="at">The row or line to bring into view.</param>
     public void OpenItem(ReferenceItem item, int? at = null)
     {
-        if (item.File is null) OpenWebPage(item);
+        if (item is WebPageCard) OpenWebPage(item);
         else OpenOwnPage(item, at);
     }
 
     /// <summary>Opens a web page card's website, at the text that was highlighted on it.</summary>
-    public void OpenWebPage(ReferenceItem item) => openLink(new ListLink(item.Name, item.Text is { } text ? TextFragment.For(item.Url!, text) : item.Url!));
+    public void OpenWebPage(ReferenceItem item)
+    {
+        if (item is not WebPageCard page) return;
+        var address = page.Text is { } text ? TextFragment.For(page.Url, text) : page.Url;
+        openLink(new ListLink(page.Name, address));
+    }
 
     /// <summary>Opens a card's own page. False when there's no such card.</summary>
     public bool OpenCard(string id)
@@ -367,7 +375,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     /// <param name="inside">It was found in the card's notes or highlighted text, which are on its own page.</param>
     public void OpenFound(string title, string url, bool inside)
     {
-        if ((all.FirstOrDefault(c => c.Item.Url == url && c.Name == title) ?? all.FirstOrDefault(c => c.Item.Url == url)) is { } card)
+        if ((all.FirstOrDefault(c => c.Item is WebPageCard page && page.Url == url && c.Name == title) ?? all.FirstOrDefault(c => c.Item is WebPageCard page && page.Url == url)) is { } card)
         {
             if (inside) OpenOwnPage(card.Item); else OpenItem(card.Item);
         }
@@ -380,7 +388,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         CloseItem();
         Open();
         openedCard = all.FirstOrDefault(c => ReferenceEquals(c.Item, item)) ?? all.FirstOrDefault(c => c.Item.IsSameEntry(item));
-        var screen = new ReferenceItemViewModel(this, item, files.PathOf(item.File ?? ""));
+        var screen = new ReferenceItemViewModel(this, item, files.PathOf((item as FileCard)?.File ?? ""));
         Opened = screen;
         Used?.Invoke();
         if (at is not { } place) return;
@@ -394,20 +402,20 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         else Open();
     }
 
-    public void OpenSource(ReferenceItem item) { if (item.Source is { } source) OpenAddress(source); }
+    public void OpenSource(ReferenceItem item) { if (item is FileCard { Source: { } source }) OpenAddress(source); }
 
-    public void OpenInBrowser(ReferenceItem item) { if (item.Url is { } url) Lists?.OpenInBrowser(url); }
+    public void OpenInBrowser(ReferenceItem item) { if (item is WebPageCard page) Lists?.OpenInBrowser(page.Url); }
 
     public void CopyLink(ReferenceItem item)
     {
-        if (item.Url is not { } url) return;
+        if (item is not WebPageCard { Url: var url }) return;
         Lists?.CopyText?.Invoke(url);
         Said?.Invoke("Copied the link", false);
     }
 
     /// <summary>Only what Sidecar shows itself: another file could be a program.</summary>
-    public bool CanOpenFile(ReferenceItem item) => item is { File: not null, IsMissing: false, Kind: not ReferenceKind.Other };
-    public void OpenFile(ReferenceItem item) { if (CanOpenFile(item) && Files is { } files) Lists?.OpenOutside?.Invoke(new Uri(files.PathOf(item.File!))); }
+    public bool CanOpenFile(ReferenceItem item) => item is FileCard { IsMissing: false, Kind: not ReferenceKind.Other };
+    public void OpenFile(ReferenceItem item) { if (CanOpenFile(item) && item is FileCard file && Files is { } files) Lists?.OpenOutside?.Invoke(new Uri(files.PathOf(file.File))); }
 
     public void ShowInList(ReferenceItem item) { if (Lists is { } lists && lists.Playthrough.FindCard(item.Id)?.Goal is { } goal) lists.ShowList(goal.List.Definition.File, goal.Definition.Title); }
 
@@ -456,7 +464,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
             return;
         }
         var like = lists.Playthrough.Goals
-            .FirstOrDefault(g => lists.CardOf(g.Definition) is null && (Names.Same(g.Definition.Title, item.Name) || item.Url is not null && g.Definition.Links.Any(l => l.Url == item.Url)));
+            .FirstOrDefault(g => lists.CardOf(g.Definition) is null && (Names.Same(g.Definition.Title, item.Name) || item is WebPageCard page && g.Definition.Links.Any(l => l.Url == page.Url)));
         if (like?.Definition is { } there)
         {
             var choice = await Questions.Choose("Start working on this", $"\"{there.Title}\" in {like.List.Definition.Name} looks like the same thing. Connect it to this card, with what it needs?", "Connect it", "Make a new goal");
@@ -484,7 +492,10 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         Do(f => f.Set(item, item with { Notes = notes }), $"Changed the notes of \"{item.Name}\"");
     }
 
-    public void RemoveText(ReferenceItem item) => Do(f => f.Set(item, item with { Text = null }), $"Took the highlighted text off \"{item.Name}\"");
+    public void RemoveText(ReferenceItem item)
+    {
+        if (item is WebPageCard page) Do(f => f.Set(page, page with { Text = null }), $"Took the highlighted text off \"{page.Name}\"");
+    }
 
     public Task Include(ReferenceItem item) => Lists is not { } lists ? Task.CompletedTask
         : lists.Playthrough.FindCard(item.Id) is { } card ? lists.Include(card) : lists.Include(item);
@@ -529,7 +540,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
         if (game is not { } to || Questions is null || ReferenceDialogs is null || choices.Count == 0) return false;
         if (choices.Count == 1 && !CanKeep(choices[0])) return false;
         var page = fromHere ? here() : null;
-        var known = choices[0].Url is { } url ? all.FirstOrDefault(c => c.Item.File is null && SameAddress(c.Item.Url, url)) : null;
+        var known = choices[0].Url is { } url ? all.FirstOrDefault(c => c.Item is WebPageCard page && SameAddress(page.Url, url)) : null;
         if (known is not null && !string.IsNullOrWhiteSpace(highlighted))
         {
             var where = await Questions.Choose("Add to reference", $"This page is already here, as \"{known.Name}\".", "Add the text to its notes", "Add another card");
@@ -569,7 +580,7 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     }
 
     /// <summary>The group that's in view, else the one last used: things tend to be added a few at a time.</summary>
-    private string GroupToOffer() => !string.IsNullOrEmpty(group) ? group : lastGroup ?? all.FirstOrDefault(c => c.Item.IsListed)?.Item.Groups.FirstOrDefault() ?? "";
+    private string GroupToOffer() => !string.IsNullOrEmpty(group) ? group : lastGroup ?? all.FirstOrDefault(c => c.Item is not FileCard { IsListed: false })?.Item.Groups.FirstOrDefault() ?? "";
 
     [RelayCommand]
     private async Task AddAddress()
@@ -609,9 +620,10 @@ public sealed partial class ReferenceViewModel(Action<string> report, Action<Lis
     public async Task Edit(ReferenceItem item)
     {
         if (ReferenceDialogs is null || game is not { } of) return;
-        var form = new ReferenceForm("Edit", [], item.Name, string.Join(", ", item.Groups), item.Source, Groups) { CanGroup = item.Groups.Count < 2, HasSource = item.File is not null, Url = item.File is null ? item.Url : null, Tags = item.Tags, AllTags = Tags };
+        var form = new ReferenceForm("Edit", [], item.Name, string.Join(", ", item.Groups), (item as FileCard)?.Source, Groups) { CanGroup = item.Groups.Count < 2, HasSource = item is FileCard, Url = (item as WebPageCard)?.Url, Tags = item.Tags, AllTags = Tags };
         if (await ReferenceDialogs.EditReference(form) is not { } answer || game?.FolderPath != of.FolderPath) return;
-        var source = item.File is null ? item.Source : answer.Source;
+        // Only a file has a source.
+        var source = item is FileCard ? answer.Source : null;
         if (Lists?.PlaythroughFolder is null) Do(f => f.Update(item, answer.Title, answer.Group, source, answer.Url, answer.Tags), $"Changed \"{Names.Clean(answer.Title)}\"");
         else
         {

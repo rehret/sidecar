@@ -85,12 +85,14 @@ public sealed class SearchIndex(IReadOnlyList<SearchItem> items)
             };
             var groups = string.Join(", ", item.Groups);
             var tags = string.Join(", ", item.Tags);
-            var site = item.File is null ? LinkLabel.Short(item.Url!, "") : "";
-            var whole = new SearchItem(game.FolderName, kind, item.Name, $"{groups} {tags} {site}", string.Join(" · ", new[] { groups, tags, site }.Where(s => s.Length > 0))) { File = item.File, Url = item.File is null ? item.Url : null };
+            var page = item as WebPageCard;
+            var file = item as FileCard;
+            var site = page is null ? "" : LinkLabel.Short(page.Url, "");
+            var whole = new SearchItem(game.FolderName, kind, item.Name, $"{groups} {tags} {site}", string.Join(" · ", new[] { groups, tags, site }.Where(s => s.Length > 0))) { File = file?.File, Url = page?.Url };
             yield return whole;
-            foreach (var line in Lines(whole, $"{item.Notes}\n{item.Text}")) yield return line with { At = null };
-            if (item.File is null || item.IsMissing || kind is not (SearchKind.Table or SearchKind.Text)) continue;
-            foreach (var part in Kept(() => Parts(whole, files.PathOf(item.File)))) yield return part;
+            foreach (var line in Lines(whole, $"{item.Notes}\n{page?.Text}")) yield return line with { At = null };
+            if (file is not { IsMissing: false } || kind is not (SearchKind.Table or SearchKind.Text)) continue;
+            foreach (var part in Kept(() => Parts(whole, files.PathOf(file.File)))) yield return part;
         }
     }
 

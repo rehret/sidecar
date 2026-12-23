@@ -57,7 +57,8 @@ public sealed class CardEditorTests : IDisposable
     private Playthrough Load() => new(ListFiles.Lists(Game, "main"), ListFiles.LoadProgress(Game, "main"), Files.Load().Items);
     private Goal FindGoal(GoalListDefinition list, int index) => Load().FindGoal(new GoalId(list.File, list.Goals[index].Title))!;
     private GoalListDefinition List(string file = "goals") => ListFiles.Lists(Game, "main").Single(l => l.File == file);
-    private static GoalOrCard Goal(GoalListDefinition list, string title) => new(null, list, title);
+    private static GoalOrCard Goal(GoalListDefinition list, string title) => new GoalSide(list, title);
+    private WebPageCard Page(string name) => Assert.IsType<WebPageCard>(Card(name));
 
     [Fact]
     public void Starting_a_card_makes_a_goal_that_is_being_worked_on_and_undo_takes_it_all_back()
@@ -83,7 +84,7 @@ public sealed class CardEditorTests : IDisposable
         Cards.Pin(Card("Night route"));
         var before = All();
         var done = Cards.Update(Card("Night route"), "Night route", "Routes", null, " https://x.example/night-2 ");
-        Assert.Equal(("https://x.example/night-2", "Routes"), (Card("Night route").Url, Card("Night route").Groups.Single()));
+        Assert.Equal(("https://x.example/night-2", "Routes"), (Page("Night route").Url, Card("Night route").Groups.Single()));
         Assert.Contains("url: https://x.example/night-2", Read("game.yaml"));
         Assert.Equal([new ListLink("Mine", "https://x.example/night-2"), new ListLink("Else", "https://x.example/else")], List().Goals[0].Links);
         Files.Undo(done);
@@ -158,7 +159,7 @@ public sealed class CardEditorTests : IDisposable
         Cards.Connect(Card("Dock: day route"), List("a"), "Small");
         Cards.Start("a", "Big");
         Progress.PutInLater(List("a"), "Small");
-        Cards.Include(new(Card("Night route")), new(Card("Dock: day route")));
+        Cards.Include(new CardSide(Card("Night route")), new CardSide(Card("Dock: day route")));
         Assert.Equal("Working Working", Places());
     }
 
@@ -169,8 +170,8 @@ public sealed class CardEditorTests : IDisposable
         Cards.Connect(Card("Dock: day route"), List(), "Day");
         Cards.Connect(Card("Night route"), List(), "Night");
         Cards.Connect(Card("Keys"), List(), "Key");
-        Cards.Include(new(Card("Dock: day route")), new(Card("Keys")));
-        Cards.Include(new(Card("Keys")), new(Card("Night route")));
+        Cards.Include(new CardSide(Card("Dock: day route")), new CardSide(Card("Keys")));
+        Cards.Include(new CardSide(Card("Keys")), new CardSide(Card("Night route")));
         Cards.Pin(Card("Keys"));
         var before = All();
         var done = Cards.Delete(Card("Keys"));
@@ -195,10 +196,10 @@ public sealed class CardEditorTests : IDisposable
         Assert.Contains("already", e.Message);
         Cards.Connect(Card("Night route"), List("a"), "One");
         Cards.Connect(Card("Dock: day route"), List("b"), "Three");
-        Cards.Include(new(Card("Night route"), List("a"), "One"), new(Card("Dock: day route"), List("b"), "Three"));
-        Assert.Throws<ArgumentException>(() => Cards.Include(new(Card("Dock: day route")), new(Card("Night route"))));
+        Cards.Include(new GoalSide(List("a"), "One", Card("Night route")), new GoalSide(List("b"), "Three", Card("Dock: day route")));
+        Assert.Throws<ArgumentException>(() => Cards.Include(new CardSide(Card("Dock: day route")), new CardSide(Card("Night route"))));
         Assert.Equal(["Three", "Two"], FindGoal(List("a"), 0).GetAllIncludes().Select(goal => goal.Definition.Title));
-        Cards.Exclude(new(Card("Night route"), List("a"), "One"), new(Card("Dock: day route"), List("b"), "Three"));
+        Cards.Exclude(new GoalSide(List("a"), "One", Card("Night route")), new GoalSide(List("b"), "Three", Card("Dock: day route")));
         Assert.Empty(Card("Night route").Includes);
     }
 
@@ -209,7 +210,7 @@ public sealed class CardEditorTests : IDisposable
         Write("lists/b.yaml", "entries:\n  - title: Elsewhere\n  - title: Quest\n");
         Cards.Connect(Card("Night route"), List("a"), "Big");
         Cards.Connect(Card("Dock: day route"), List("b"), "Elsewhere");
-        Cards.Include(new(Card("Night route")), new(Card("Dock: day route")));
+        Cards.Include(new CardSide(Card("Night route")), new CardSide(Card("Dock: day route")));
         Progress.Finish(List("a"), "Done");
         foreach (var (list, title) in new[] { ("a", "Big"), ("a", "Small"), ("a", "Rest"), ("b", "Elsewhere") }) Progress.PutInLater(List(list), title);
         Cards.Start("a", "Big");
@@ -228,21 +229,23 @@ public sealed class CardEditorTests : IDisposable
     {
         Cards.MoveToReference(GameLibrary.LoadGame(Game).Config!.Pages[0]);
         Assert.Empty(GameLibrary.LoadGame(Game).Config!.Pages);
-        Assert.Equal("https://x.example/map", Card("Map").Url);
+        Assert.Equal("https://x.example/map", Page("Map").Url);
     }
 
     [Fact]
     public void Notes_text_and_pictures_are_kept_with_a_card_and_removed_again()
     {
-        Files.Set(Card("Keys"), Card("Keys") with { Notes = "Two\r\nlines: here", Text = "quoted \"text\"" });
-        Assert.Equal(("Two\nlines: here", "quoted \"text\""), (Card("Keys").Notes, Card("Keys").Text));
+        Files.Set(Card("Keys"), Card("Keys") with { Notes = "Two\r\nlines: here" });
+        Files.Set(Page("Night route"), Page("Night route") with { Text = "quoted \"text\"" });
+        Assert.Equal(("Two\nlines: here", "quoted \"text\""), (Card("Keys").Notes, Page("Night route").Text));
         Files.SetPicture(Card("Keys"), ".png", [1, 2, 3]);
         Assert.Equal("Keys.png", Card("Keys").Picture);
-        Assert.DoesNotContain(Files.Load().Items, i => i.Name == "Keys" && !i.IsListed);
+        Assert.DoesNotContain(Files.Load().Items, i => i.Name == "Keys" && i is FileCard { IsListed: false });
         Files.SetPicture(Card("Keys"), ReferenceItem.NoPicture);
         Assert.False(File.Exists(Path.Combine(Game, "reference", "pictures", "Keys.png")));
         Files.SetPicture(Card("Keys"), null);
-        Files.Set(Card("Keys"), Card("Keys") with { Notes = " ", Text = null });
+        Files.Set(Card("Keys"), Card("Keys") with { Notes = " " });
+        Files.Set(Page("Night route"), Page("Night route") with { Text = null });
         Assert.Equal(Index, Read("reference.yaml"));
     }
 }

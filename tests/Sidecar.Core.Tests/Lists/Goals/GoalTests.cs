@@ -228,7 +228,7 @@ public sealed class GoalTests : IDisposable
     {
         Write("lists/a.yaml", "entries:\n  - title: Big\n    card: big\n    needs: [One]\n");
         Write("lists/b.yaml", "entries:\n  - title: Small\n    card: small\n    needs: [Two]\n  - title: Copy\n    card: SMALL\n");
-        var track = new Playthrough(ListFiles.Lists(dir.Path, "main"), ListFiles.LoadProgress(dir.Path, "main"), [new ReferenceItem("big", null) { Id = "big", Includes = ["small", "bare", "gone"] }, new ReferenceItem("small", null) { Id = "small" }, new ReferenceItem("bare", null) { Id = "bare", Includes = ["small"] }]);
+        var track = new Playthrough(ListFiles.Lists(dir.Path, "main"), ListFiles.LoadProgress(dir.Path, "main"), [new WebPageCard("big", "https://x.example/big") { Id = "big", Includes = ["small", "bare", "gone"] }, new WebPageCard("small", "https://x.example/small") { Id = "small" }, new WebPageCard("bare", "https://x.example/bare") { Id = "bare", Includes = ["small"] }]);
         Assert.Equal(["small", "bare"], track.FindCard("big")!.Includes.Select(card => card.Id));
         Assert.Equal(["One", "Two"], track.FindCard("big")!.GetTotals().Select(n => n.Item.Name));
         Assert.Equal(["big", "bare"], track.FindCard("small")!.IncludedBy.Select(card => card.Id));
@@ -240,7 +240,7 @@ public sealed class GoalTests : IDisposable
     {
         Write("lists/b.yaml", "entries:\n  - title: Small\n    card: small\n    needs: [Two]\n");
         Write("playthroughs/main/progress.yaml", "entries:\n  - list: b\n    title: Small\n    place: later\n");
-        var track = new Playthrough(ListFiles.Lists(dir.Path, "main"), ListFiles.LoadProgress(dir.Path, "main"), [new ReferenceItem("bare", null) { Id = "bare", Includes = ["small"] }, new ReferenceItem("small", null) { Id = "small" }]);
+        var track = new Playthrough(ListFiles.Lists(dir.Path, "main"), ListFiles.LoadProgress(dir.Path, "main"), [new WebPageCard("bare", "https://x.example/bare") { Id = "bare", Includes = ["small"] }, new WebPageCard("small", "https://x.example/small") { Id = "small" }]);
         Assert.Equal(["Two"], track.FindCard("bare")!.GetTotals().Select(n => n.Item.Name));
     }
 

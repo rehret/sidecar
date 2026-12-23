@@ -33,7 +33,7 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
         this.path = path;
         Item = item;
         saveTimer.Tick += (_, _) => SaveText();
-        if (item.Kind == ReferenceKind.Table) Table = new TableViewModel((before, after) => owner.Save(item.File!, before, after),
+        if (item is FileCard { Kind: ReferenceKind.Table } table) Table = new TableViewModel((before, after) => owner.Save(table.File, before, after),
             typed => owner.Report($"{Name} changed outside Sidecar, so what you typed wasn't saved: {typed}"));
         Refresh(item);
     }
@@ -44,10 +44,10 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     /// <summary>Its tags. Picking one takes it off.</summary>
     public IReadOnlyList<TagChoiceViewModel> Tags => TagChoices.Where(t => t.IsOn).ToList();
     public IReadOnlyList<TagChoiceViewModel> TagChoices => owner.TagChoicesFor(Item);
-    public string? SourceSite => GameLibrary.IsWebUrl(Item.Source) ? LinkLabel.Short(Item.Source!, "") : null;
+    public string? SourceSite => Item is FileCard { Source: { } source } && GameLibrary.IsWebUrl(source) ? LinkLabel.Short(source, "") : null;
     public TableViewModel? Table { get; }
-    public bool IsMissing => Item.IsMissing;
-    public bool IsMarkdown => Item.IsMarkdown;
+    public bool IsMissing => Item is FileCard { IsMissing: true };
+    public bool IsMarkdown => Item is FileCard { IsMarkdown: true };
     private bool IsText => Item.Kind == ReferenceKind.Text && Problem is null;
     public bool ShowsTable => Table is not null && Problem is null;
     public bool ShowsPicture => Picture is not null && Problem is null;
@@ -68,9 +68,9 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     {
         Item = item;
         ReadGoal();
-        if (item.IsMissing && session is null) { Problem = $"The file {item.File} is gone from this game's reference folder."; return; }
+        if (item is FileCard { IsMissing: true } missing && session is null) { Problem = $"The file {missing.File} is gone from this game's reference folder."; return; }
         try { Read(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Problem = $"Couldn't read {item.File}: {e.Message}"; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Problem = $"Couldn't read {item.Location}: {e.Message}"; }
     }
 
     // ---- its goal, notes and what it includes ----
@@ -92,10 +92,10 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     public string? Notes => Item.Notes;
     public bool HasNotes => Notes is not null;
     public string NotesText => HasNotes ? "Edit notes" : "Add notes";
-    public string? Highlighted => Item.Text;
+    public string? Highlighted => (Item as WebPageCard)?.Text;
     public bool HasHighlighted => Highlighted is not null;
     public bool IsPage => Item.Kind == ReferenceKind.Page;
-    public string? Address => Item.Url;
+    public string? Address => (Item as WebPageCard)?.Url;
     public bool IsPinned => owner.IsPinned(Item);
     public string PinText => IsPinned ? "Take out of the sidebar" : "Pin to the sidebar";
     /// <summary>A picture, table or text keeps the room unless there's something to show below it.</summary>
@@ -169,7 +169,7 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
                 else Text = TextFile.Decode(ReferenceFiles.Read(path)).Text;
                 break;
             default:
-                wrong = $"Sidecar can't show {Path.GetExtension(Item.File)} files. Pictures, .csv, .md and .txt work.";
+                wrong = $"Sidecar can't show {Path.GetExtension(Item.Location)} files. Pictures, .csv, .md and .txt work.";
                 break;
         }
         Problem = wrong;
@@ -183,7 +183,7 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
         try { session = NoteSession.Open(path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            owner.Report($"Couldn't open {Item.File}: {e.Message}");
+            owner.Report($"Couldn't open {Item.Location}: {e.Message}");
             return;
         }
         TypedText = session.EditorText;

@@ -47,7 +47,7 @@ public sealed class GoalSafetyTests : IDisposable
         Write("lists/a.yaml", "entries:\n  - title: Big\n    includes: [One]\n  - title: One\n  - title: Two\n    includes: [Three]\n  - title: Three\n");
         Cards.Start("a", "Big");
         Progress.PutInLater(List, "One");
-        Cards.Include(new GoalOrCard(null, List, "Big"), new GoalOrCard(null, List, "Two"));
+        Cards.Include(new GoalSide(List, "Big"), new GoalSide(List, "Two"));
         Assert.Equal("Big:Working One:Later Two:Working Three:Working", Places);
     }
 

@@ -1,9 +1,10 @@
-using Sidecar.Core.Lists;
-
 namespace Sidecar.Core.Reference;
 
-/// <summary>One side of something including something else: a card, a goal, or a goal with its card.</summary>
-public sealed record GoalOrCard(ReferenceItem? Card, GoalListDefinition? List = null, string? Title = null)
+/// <summary>One side of something including something else: a <see cref="GoalSide"/> or a <see cref="CardSide"/>.</summary>
+public abstract record GoalOrCard
 {
-    public string Name => Title ?? Card!.Name;
+    public abstract string Name { get; }
+
+    /// <summary>Its card, when it has one.</summary>
+    public abstract ReferenceItem? Card { get; }
 }
