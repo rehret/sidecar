@@ -479,7 +479,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or YamlPatchException or OperationCanceledException or Win32Exception) { status.Message = e.Message; }
         // The lists go first: what a card shows of its goal comes from there, and they tell this to read again.
         if (settings) messenger.Send(new GameSettingsChanged());   // which reads everything
-        else messenger.Send(new CardsChanged());
+        else Lists.Reload();
         if (worked) messenger.Send(new ScreenUsed());
         if (worked && said is not null) Said?.Invoke(said, true);
         return worked;
@@ -498,7 +498,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         if (game is not { } of) return;
         if (nowPlaying.Playthrough.FindCard(item.Id)?.Goal is { } goal)
         {
-            messenger.Send(new GoalStartWanted(goal.List.Definition, goal.Definition.Title));
+            Lists.Start(goal.List.Definition, goal.Definition.Title);
             return;
         }
         var like = nowPlaying.Playthrough.Goals
@@ -535,7 +535,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         if (item is WebPageCard page) Do(f => f.Set(page, page with { Text = null }), $"Took the highlighted text off \"{page.Name}\"");
     }
 
-    public Task Include(ReferenceItem item) => messenger.Send(new IncludeWanted(item)).Done;
+    public Task Include(ReferenceItem item) => Lists.Include(item);
 
     public bool IsPinned(ReferenceItem item) => item.Id is not null && game?.Config.Pages.Any(p => Same(p.Card, item.Id)) == true;
 

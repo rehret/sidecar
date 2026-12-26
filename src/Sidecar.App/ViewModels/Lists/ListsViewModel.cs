@@ -25,7 +25,7 @@ namespace Sidecar.App.ViewModels.Lists;
 /// Every change is written right away, then everything is read again and the rows are updated in place.
 /// </summary>
 public sealed partial class ListsViewModel : ObservableObject, ITellsWhatHappened, IDisposable,
-    IRecipient<ListWanted>, IRecipient<GoalStartWanted>, IRecipient<IncludeWanted>, IRecipient<CardsChanged>
+    IRecipient<ListWanted>
 {
     private readonly NowPlaying nowPlaying;
     private readonly StatusLine status;
@@ -581,8 +581,10 @@ public sealed partial class ListsViewModel : ObservableObject, ITellsWhatHappene
     public Task Include(ReferenceCard card) => card.Goal is { } goal ? Include(goal)
         : Include(new CardSide(card.Item), null, other => card.CanInclude(other) && !card.Includes.Contains(other), _ => true);
 
-    /// <summary>The same for a card that nothing refers to yet, which the playthrough doesn't know.</summary>
-    public Task Include(ReferenceItem card) => Include(new CardSide(card), null, _ => true, _ => true);
+    /// <summary>The same for a card from the reference material: with its goal when it's in this playthrough, else as a card nothing refers to yet.</summary>
+    public Task Include(ReferenceItem item) => Playthrough.FindCard(item.Id) is { } card
+        ? Include(card)
+        : Include(new CardSide(item), null, _ => true, _ => true);
 
     /// <param name="list">The bigger goal's list, whose other goals it can include.</param>
     /// <param name="fitsCard">Whether a card can go in: nothing it includes is the bigger one, and it isn't in already.</param>
@@ -721,15 +723,6 @@ public sealed partial class ListsViewModel : ObservableObject, ITellsWhatHappene
     // ---- lists and pages ----
 
     public void Receive(ListWanted message) => ShowList(message.File, message.Title);
-
-    public void Receive(GoalStartWanted message) => Start(message.List, message.Title);
-
-    /// <summary>A card that's in this playthrough is taken with its goal.</summary>
-    public void Receive(IncludeWanted message) =>
-        message.Done = Playthrough.FindCard(message.Card.Id) is { } card ? Include(card) : Include(message.Card);
-
-    /// <summary>The reference material reads again with everything else.</summary>
-    public void Receive(CardsChanged message) => Reload();
 
     /// <summary>The window is told when a list comes into the center or leaves it, before the views are, as it always was.</summary>
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
