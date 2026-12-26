@@ -2,7 +2,7 @@
 // C# sends what can be linked to with window.sidecar.targets([{name, text, kind, headings}]): "text" is what
 // goes between the brackets. What a link means is decided there (Core/Notes/NoteTargets.cs); here it only
 // has to be known whether there's anything by that name.
-import { StateEffect, StateField } from "@codemirror/state";
+import { Facet, StateEffect, StateField } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import { startCompletion } from "@codemirror/autocomplete";
 
@@ -15,6 +15,9 @@ const key = (name) => name.replace(/[\[\]|]/g, " ").trim().replace(/\s+/g, " ").
 // Names as they're looked for: also with the kind before them, and a note by what Windows made of its title.
 const PREFIX = { note: "", card: "reference/", goal: "goals/" };
 const fileName = (name) => name.trim().replace(/[<>:"/\\|?*]/g, "_").replace(/[. ]+$/, "");
+
+/** False where [[...]] is only text, as in a reference card's text. */
+export const noteLinksOn = Facet.define({ combine: (values) => values.every((on) => on) });
 
 /** Gives the editor what can be linked to. */
 export const setTargets = StateEffect.define();
@@ -33,6 +36,7 @@ function isCode(state, pos) {
 
 /** The links between two positions: {from, to} with the brackets, {text} as C# takes it, {shownFrom, shownTo} of what's read. */
 export function noteLinksIn(state, from, to) {
+  if (!state.facet(noteLinksOn)) return [];
   const found = [];
   const { doc } = state;
   for (let n = doc.lineAt(from).number; n <= doc.lineAt(to).number; n++) {
@@ -77,6 +81,7 @@ function insert(text) {
 
 /** Offers everything by name after "[[", and a note's headings after "[[Name#". */
 export function completeNoteLink(context) {
+  if (!context.state.facet(noteLinksOn)) return null;
   const typed = context.matchBefore(/\[\[[^\[\]\n|]*$/);
   if (!typed || isCode(context.state, typed.from)) return null;
   const all = context.state.field(targets, false) ?? index([]);
@@ -91,6 +96,7 @@ export function completeNoteLink(context) {
 
 /** Makes the selected text a link, or starts one and shows what it can lead to. */
 export function insertNoteLink(view) {
+  if (!view.state.facet(noteLinksOn)) return false;
   const { from, to } = view.state.selection.main;
   const selected = view.state.sliceDoc(from, to);
   if (/[\[\]\n]/.test(selected)) return false;

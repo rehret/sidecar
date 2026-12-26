@@ -14,6 +14,7 @@ public partial class ReferenceItemView : UserControl
     private const double RoomForAll = 640, RoomForTools = 500;
 
     private TableViewModel? table;
+    private ReferenceItemViewModel? shown;
 
     public ReferenceItemView()
     {
@@ -25,10 +26,14 @@ public partial class ReferenceItemView : UserControl
             Tools.IsVisible = Bounds.Width >= RoomForTools;
         };
         Reading.LinkOpened += url => Item?.OpenLink(url);
+        Editor.AddressOpened += url => Item?.OpenLink(url.AbsoluteUri);
+        Editor.Changed += (typed, id) => Item?.OnEditorChanged(typed, id);
+        Editor.Emptied += () => Item?.ResendToEditor();
         TableRows.AddHandler(KeyDownEvent, OnCellKey, RoutingStrategies.Tunnel);   // before the text box takes Enter and the list the arrows
         Typing.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty && Typing.IsVisible) Dispatcher.UIThread.Post(() => Typing.Focus()); };
         DataContextChanged += (_, _) =>
         {
+            ShowInEditor(Item);
             if (table is not null) table.RowWanted -= ShowRow;
             table = Item?.Table;
             if (table is null) return;
@@ -38,6 +43,27 @@ public partial class ReferenceItemView : UserControl
     }
 
     private ReferenceItemViewModel? Item => DataContext as ReferenceItemViewModel;
+
+    /// <summary>The editor follows the item that's open; this view is used again for the next one.</summary>
+    private void ShowInEditor(ReferenceItemViewModel? item)
+    {
+        if (shown is not null)
+        {
+            shown.EditorLoadRequested -= Editor.Load;
+            shown.PropertyChanged -= OnItemChanged;
+        }
+        shown = item;
+        if (item is null) return;
+        item.EditorLoadRequested += Editor.Load;
+        item.PropertyChanged += OnItemChanged;
+        item.ResendToEditor();
+        if (item.Line is { } line) Editor.GoToLine(line);
+    }
+
+    private void OnItemChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ReferenceItemViewModel.Line) && shown?.Line is { } line) Editor.GoToLine(line);
+    }
 
     private void ShowRow(TableRowViewModel row, bool type) => Dispatcher.UIThread.Post(() =>
     {

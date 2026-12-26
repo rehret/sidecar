@@ -188,10 +188,11 @@
         </Border>
       </DockPanel>
 
-      <ScrollViewer IsVisible="{Binding ShowsReading}">
+      <ScrollViewer IsVisible="{Binding ShowsPlainReading}">
         <c:ReadingView x:Name="Reading" Text="{Binding Text}" IsMarkdown="{Binding IsMarkdown}" Line="{Binding Line}" MaxWidth="820" HorizontalAlignment="Left" Margin="2,0,24,24" />
       </ScrollViewer>
-      <TextBox x:Name="Typing" IsVisible="{Binding IsEditing}" Text="{Binding TypedText}" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap" FontSize="14" LineHeight="22" Padding="16,12" VerticalContentAlignment="Top" AutomationProperties.Name="Text" />
+      <c:MarkdownEditor x:Name="Editor" NoteLinks="False" IsVisible="{Binding ShowsEditor}" />
+      <TextBox x:Name="Typing" IsVisible="{Binding ShowsPlainTyping}" Text="{Binding TypedText}" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap" FontSize="14" LineHeight="22" Padding="16,12" VerticalContentAlignment="Top" AutomationProperties.Name="Text" />
     </Panel>
   </DockPanel>
 </UserControl>

@@ -202,7 +202,7 @@ export const livePreviewTheme = EditorView.baseTheme({
   ".cm-lp-code": { fontFamily: "var(--mono)", fontSize: "0.92em", backgroundColor: "var(--code)", borderRadius: "4px", padding: "1px 4px" },
   ".cm-lp-link": { color: "var(--accent)", textDecoration: "underline", textDecorationColor: "var(--accent-faint)", textUnderlineOffset: "3px" },
   ".cm-lp-missing": { color: "var(--muted)", textDecorationStyle: "dashed" },
-  "&.cm-ctrl .cm-lp-link": { cursor: "pointer" },
+  "&.cm-ctrl .cm-lp-link, &.cm-reading .cm-lp-link": { cursor: "pointer" },
   ".cm-lp-bullet": { display: "inline-block", width: "1ch", textAlign: "center", color: "var(--muted)" },
   ".cm-lp-task": { margin: "0 0.5em 0 0", width: "15px", height: "15px", verticalAlign: "-2px", cursor: "pointer", accentColor: "var(--accent)" },
   ".cm-lp-done": { textDecoration: "line-through", color: "var(--muted)" },

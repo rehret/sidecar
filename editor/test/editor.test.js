@@ -6,7 +6,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { buildDecorations, linkAt } from "../src/livePreview.js";
 import * as format from "../src/format.js";
 import { CompletionContext } from "@codemirror/autocomplete";
-import { completeNoteLink, noteLinkAt, setTargets, targets } from "../src/noteLinks.js";
+import { completeNoteLink, noteLinkAt, noteLinksOn, setTargets, targets } from "../src/noteLinks.js";
 
 /** "|" marks the cursor, or both ends of a selection. */
 function state(text) {
@@ -173,6 +173,13 @@ test("links to notes show their name, or the text given for them", () => {
   const s = EditorState.create({ doc: "[[Grit Gate\u007cthe gate]] [[Nowhere]]", extensions: [markdown({ base: markdownLanguage }), targets] }).update({ effects: setTargets.of(linkable) }).state;
   assert.deepEqual(drawnLinks(s), [["the gate", "Nowhere?"], ["[[Grit Gate|", "]]", "[[", "]]"]]);
   assert.equal(noteLinkAt(s, 14), "Grit Gate");
+});
+
+test("where note links are off, brackets are only text and offer nothing", () => {
+  const s = EditorState.create({ doc: "See [[Grit Gate]] and [[gr", selection: { anchor: 26 }, extensions: [markdown({ base: markdownLanguage }), targets, noteLinksOn.of(false)] }).update({ effects: setTargets.of(linkable) }).state;
+  assert.deepEqual(drawnLinks(s), [[], []]);
+  assert.equal(noteLinkAt(s, 8), null);
+  assert.equal(completeNoteLink(new CompletionContext(s, 26, false)), null);
 });
 
 test("links in code are code", () => {

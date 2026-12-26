@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Sidecar.App.Services.Dialogs;
 using Sidecar.App.ViewModels;
 using Sidecar.App.ViewModels.Messages;
+using Sidecar.App.ViewModels.Notes;
 using Sidecar.App.ViewModels.Reference;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
@@ -286,6 +287,58 @@ public sealed class ReferenceViewModelTests : IDisposable
         reference.Reload();
         Assert.Equal("Theirs\n", item.TypedText);
         Assert.Contains(Directory.GetFiles(Path.Combine(Game("one"), "reference")), f => File.ReadAllText(f) == "Mine again\n");
+    }
+
+    [Fact]
+    public async Task A_markdown_text_is_read_locked_in_the_editor_and_typed_in_it_after_edit_text()
+    {
+        Write();
+        var reference = await Open();
+        reference.OpenFile("tips.md", null);
+        var item = reference.Opened!;
+        var loads = new List<(string Text, EditorLoad How, int Id)>();
+        item.EditorLoadRequested += (text, how, id) => loads.Add((text, how, id));
+        item.ResendToEditor();
+        Assert.True(item.ShowsEditor);
+        Assert.False(item.ShowsPlainReading);
+        Assert.Equal(("# Tips\n\nWait for the flare.\n", EditorLoad.ReadOnly), (loads[^1].Text, loads[^1].How));
+
+        item.OnEditorChanged("Not while reading\n", loads[^1].Id);
+        Assert.Null(item.TypedText);
+        Assert.Equal("# Tips\n\nWait for the flare.\n", File.ReadAllText(FileOf("tips.md")));
+
+        item.EditTextCommand.Execute(null);
+        Assert.Equal(EditorLoad.Focus, loads[^1].How);
+        var typing = loads[^1].Id;
+        item.OnEditorChanged("# Tips\n\nMine\n", typing);
+        item.OnEditorChanged("From an older load\n", typing - 1);
+        Assert.Equal("# Tips\n\nMine\n", item.TypedText);
+        Assert.Equal(typing, loads[^1].Id);   // what was typed isn't sent back
+
+        File.WriteAllText(FileOf("tips.md"), "Theirs\n");
+        reference.Reload();
+        Assert.Equal(EditorLoad.KeepPlace, loads[^1].How);
+        Assert.Contains(Directory.GetFiles(Path.Combine(Game("one"), "reference")), f => File.ReadAllText(f) == "# Tips\n\nMine\n");
+
+        item.FinishTextCommand.Execute(null);
+        Assert.Equal(("Theirs\n", EditorLoad.ReadOnly), (loads[^1].Text, loads[^1].How));
+    }
+
+    [Fact]
+    public async Task A_plain_text_is_read_and_typed_as_it_is()
+    {
+        Write();
+        File.WriteAllText(FileOf("route.txt"), "Left, then *left*\n");
+        var reference = await Open();
+        reference.OpenFile("route.txt", null);
+        var item = reference.Opened!;
+        var loads = 0;
+        item.EditorLoadRequested += (_, _, _) => loads++;
+        item.ResendToEditor();
+        item.EditTextCommand.Execute(null);
+        Assert.False(item.ShowsEditor);
+        Assert.True(item.ShowsPlainTyping);
+        Assert.Equal(0, loads);
     }
 
     [Fact]

@@ -1,11 +1,11 @@
-// Sidecar's notes editor. C# loads a note with window.sidecar.load(text, options) and receives
+// Sidecar's notes editor, also used for a reference card's text. C# loads a text with window.sidecar.load(text, options) and receives
 // {type: "ready"}, {type: "changed", id, text}, {type: "open", url} and {type: "link", text, line} messages through the web view's bridge.
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap, drawSelection, highlightActiveLine, placeholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { deleteMarkupBackward, markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { autocompletion } from "@codemirror/autocomplete";
-import { completeNoteLink, insertNoteLink, noteLinkAt, setTargets, targets } from "./noteLinks.js";
+import { completeNoteLink, insertNoteLink, noteLinkAt, noteLinksOn, setTargets, targets } from "./noteLinks.js";
 import { linkAt, livePreview, livePreviewTheme } from "./livePreview.js";
 import { continueList, cycleHeading, enclosing, insertLink, toggleBold, toggleBullets, toggleCode, toggleItalic, toggleQuote, toggleStrike, toggleTasks } from "./format.js";
 
@@ -36,7 +36,7 @@ function updateBar(state, focused) {
     bar.querySelector(`[data-command=${name}]`).classList.toggle("on", focused && enclosing(state, node, from, to) !== null);
 }
 
-function createState(text, readOnly) {
+function createState(text, readOnly, noteLinks) {
   return EditorState.create({
     doc: text,
     extensions: [
@@ -48,6 +48,7 @@ function createState(text, readOnly) {
       EditorView.editable.of(!readOnly),
       readOnly ? [] : placeholder("Start typing. Markdown works too."),
       markdown({ base: markdownLanguage, addKeymap: false }),
+      noteLinksOn.of(noteLinks),
       targets,
       livePreview,
       livePreviewTheme,
@@ -74,8 +75,9 @@ function createState(text, readOnly) {
         ".cm-completionDetail": { color: "var(--muted)", fontStyle: "normal", marginLeft: "0" },
       }),
       EditorView.domEventHandlers({
+        // Ctrl+click opens a link; with nothing to type, a click does.
         mousedown(event, view) {
-          if (!event.ctrlKey || event.button !== 0 || !event.target.closest?.(".cm-lp-link")) return false;
+          if (event.button !== 0 || !(event.ctrlKey || view.state.readOnly) || !event.target.closest?.(".cm-lp-link")) return false;
           const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
           const text = pos === null ? null : noteLinkAt(view.state, pos);
           if (text) {
@@ -123,13 +125,15 @@ window.addEventListener("keyup", (e) => { if (e.key === "Control") ctrl(false); 
 window.addEventListener("blur", () => ctrl(false));
 
 window.sidecar = {
-  /** options: id, sent back with every change; readOnly; focus, to start typing at once; keepPlace, when the same note changed on disk. */
-  load(text, { id = 0, readOnly = false, focus = false, keepPlace = false } = {}) {
+  /** options: id, sent back with every change; readOnly; focus, to start typing at once; keepPlace, when the same text changed on disk; noteLinks, false where [[...]] is only text. */
+  load(text, { id = 0, readOnly = false, focus = false, keepPlace = false, noteLinks = true } = {}) {
     const head = view.state.selection.main.head, scroll = view.scrollSnapshot();
     loadId = id;
-    view.setState(createState(text, readOnly));
+    view.setState(createState(text, readOnly, noteLinks));
     view.dispatch({ effects: setTargets.of(linkTargets) });
+    view.dom.classList.toggle("cm-reading", readOnly);
     bar.hidden = readOnly;
+    bar.querySelector("[data-command=note]").hidden = !noteLinks;
     updateBar(view.state, false);
     if (keepPlace) view.dispatch({ selection: { anchor: Math.min(head, view.state.doc.length) }, effects: scroll });
     else view.scrollDOM.scrollTop = 0;

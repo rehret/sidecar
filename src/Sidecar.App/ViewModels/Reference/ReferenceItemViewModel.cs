@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using Sidecar.App.Services;
 using Sidecar.App.Services.Pictures;
 using Sidecar.App.ViewModels.Lists;
+using Sidecar.App.ViewModels.Notes;
 using Sidecar.Core.Config;
 using Sidecar.Core.IO;
 using Sidecar.Core.Lists;
@@ -26,6 +27,8 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private byte[]? pictureData;
     private NoteSession? session;
+    private int loadId;
+    private bool typedInEditor;
 
     public ReferenceItemViewModel(ReferenceViewModel owner, ReferenceItem item, string path)
     {
@@ -52,15 +55,20 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     public bool ShowsTable => Table is not null && Problem is null;
     public bool ShowsPicture => Picture is not null && Problem is null;
     public bool ShowsReading => IsText && !IsEditing;
+    /// <summary>A Markdown text is read and typed in the notes editor; a plain one as it is, with a text box to type in.</summary>
+    public bool ShowsEditor => IsText && IsMarkdown;
+    public bool ShowsPlainReading => ShowsReading && !IsMarkdown;
+    public bool ShowsPlainTyping => IsEditing && !IsMarkdown;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsPicture))] private Bitmap? picture;
     /// <summary>The text as it's read.</summary>
     [ObservableProperty] private string? text;
     /// <summary>The text as it's typed.</summary>
     [ObservableProperty] private string? typedText;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsReading))] private bool isEditing;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsReading)), NotifyPropertyChangedFor(nameof(ShowsPlainReading)), NotifyPropertyChangedFor(nameof(ShowsPlainTyping))] private bool isEditing;
     /// <summary>Why it can't be shown.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsPicture)), NotifyPropertyChangedFor(nameof(ShowsTable)), NotifyPropertyChangedFor(nameof(ShowsReading))] private string? problem;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsPicture)), NotifyPropertyChangedFor(nameof(ShowsTable)), NotifyPropertyChangedFor(nameof(ShowsReading)),
+     NotifyPropertyChangedFor(nameof(ShowsEditor)), NotifyPropertyChangedFor(nameof(ShowsPlainReading))] private string? problem;
     /// <summary>The line that was searched for, to bring into view.</summary>
     [ObservableProperty] private int? line;
 
@@ -190,8 +198,45 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
         IsEditing = true;
     }
 
+    /// <summary>The editor should show this text: how, and which load it is, so typing into an older one is dropped.</summary>
+    public event Action<string, EditorLoad, int>? EditorLoadRequested;
+
+    private void LoadEditor(string shown, EditorLoad how)
+    {
+        if (IsMarkdown) EditorLoadRequested?.Invoke(shown, how, ++loadId);
+    }
+
+    /// <summary>For an editor that's new or came back empty.</summary>
+    public void ResendToEditor()
+    {
+        if (IsEditing) LoadEditor(TypedText ?? "", EditorLoad.Focus);
+        else LoadEditor(Text ?? "", EditorLoad.ReadOnly);
+    }
+
+    /// <summary>What was typed in the editor. Typing into an earlier load, or while reading, is dropped.</summary>
+    public void OnEditorChanged(string typed, int fromLoad)
+    {
+        if (fromLoad != loadId || !IsEditing) return;
+        typedInEditor = true;
+        TypedText = typed;
+        typedInEditor = false;
+    }
+
+    partial void OnTextChanged(string? value)
+    {
+        if (!IsEditing) LoadEditor(value ?? "", EditorLoad.ReadOnly);
+    }
+
+    partial void OnIsEditingChanged(bool value)
+    {
+        if (value) LoadEditor(TypedText ?? "", EditorLoad.Focus);
+        else LoadEditor(Text ?? "", EditorLoad.ReadOnly);
+    }
+
     partial void OnTypedTextChanged(string? value)
     {
+        // Read again from its file, or after a copy was kept: the editor shows that too.
+        if (!typedInEditor && IsEditing) LoadEditor(value ?? "", EditorLoad.KeepPlace);
         var typed = (value ?? "").Replace("\r\n", "\n");
         if (session is null || typed == session.EditorText) return;
         session.Edit(typed);

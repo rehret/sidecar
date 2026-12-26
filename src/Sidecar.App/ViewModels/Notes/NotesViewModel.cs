@@ -457,8 +457,6 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
     }
 }
 
-/// <summary>How the editor takes a note: opened without taking focus, ready to type in, re-read at the same place, or locked.</summary>
-public enum EditorLoad { Open, Focus, KeepPlace, ReadOnly }
 
 public sealed record NoteItem(string Path)
 {
