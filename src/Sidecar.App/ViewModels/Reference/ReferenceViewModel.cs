@@ -39,6 +39,9 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     private ReferenceKind? kind;
     private readonly List<string> tags = [];   // the ones picked: a card has to have them all
     private string? lastGroup;
+
+    /// <summary>The file the last card added was given, if it was a file.</summary>
+    private string? lastFile;
     private IReadOnlyList<FileChange>? undo;
     private Action? undoRename;   // in place of undo: links that were typed since follow too
     private int round;
@@ -591,7 +594,8 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         var choice = choices[answer.Choice];
         if (!CanKeep(choice)) return false;
         var today = DateOnly.FromDateTime(clock());
-        if (!Do(f => choice.Url is { } address ? f.AddPage(answer.Title, answer.Group, address, today, answer.KeepsText ? highlighted : null, answer.Tags) : f.AddFile(answer.Title, answer.Group, choice.Extension, choice.Data, answer.Source, today, answer.Tags).Done,
+        lastFile = null;
+        if (!Do(f => choice.Url is { } address ? f.AddPage(answer.Title, answer.Group, address, today, answer.KeepsText ? highlighted : null, answer.Tags) : AddFile(f, answer, choice, today),
             $"Added \"{Names.Clean(answer.Title)}\"")) return false;
         lastGroup = answer.Group ?? "";
         // What was just added should be in view.
@@ -601,6 +605,13 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         Filter = "";
         ShowCards();
         return true;
+    }
+
+    private IReadOnlyList<FileChange> AddFile(ReferenceFiles files, ReferenceAnswer answer, PasteChoice choice, DateOnly today)
+    {
+        var (file, done) = files.AddFile(answer.Title, answer.Group, choice.Extension, choice.Data, answer.Source, today, answer.Tags);
+        lastFile = file;
+        return done;
     }
 
     private static bool SameAddress(string? one, string? other) =>
@@ -625,6 +636,17 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         if (await questions.AskText("Add a web page", "Its address:", "https://") is not { } url) return;
         if (!GameLibrary.IsWebUrl(url) || new Uri(url).Host.Length == 0) { status.Message = "An address starts with http:// or https://."; return; }
         await Add([new PasteChoice(ReferenceKind.Page, "", [], url)], LinkLabel.Short(url, ""), fromHere: false);
+    }
+
+    /// <summary>Adds an empty text and opens it for typing.</summary>
+    [RelayCommand]
+    private async Task AddText()
+    {
+        var empty = new PasteChoice(ReferenceKind.Text, ".md", TextFile.Encode("", TextFormat.Default));
+        if (!await Add([empty], "", fromHere: false)) return;
+        if (lastFile is not { } file) return;
+        OpenFile(file, null);
+        Opened?.EditTextCommand.Execute(null);
     }
 
     [RelayCommand]

@@ -103,6 +103,7 @@
                   <MenuFlyout Placement="BottomEdgeAlignedRight">
                     <MenuItem Header="What you copied" InputGesture="Ctrl+V" Click="OnPaste" />
                     <MenuItem Header="Web address..." Command="{Binding AddAddressCommand}" />
+                    <MenuItem Header="Text..." Command="{Binding AddTextCommand}" />
                     <MenuItem Header="Files..." Command="{Binding AddFilesCommand}" />
                   </MenuFlyout>
                 </Button.Flyout>

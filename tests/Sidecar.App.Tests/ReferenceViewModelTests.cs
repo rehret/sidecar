@@ -289,6 +289,23 @@ public sealed class ReferenceViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task A_text_can_be_started_empty_and_opens_for_typing()
+    {
+        Write();
+        var reference = await Open();
+        dialogs.Answers.Enqueue(new ReferenceAnswer(0, "Merchants", "Maps", null));
+        await reference.AddTextCommand.ExecuteAsync(null);
+        Assert.Equal("", dialogs.Reference!.Title);
+        Assert.Equal("", File.ReadAllText(FileOf("Merchants.md")));
+        var item = reference.Opened!;
+        Assert.Equal("Merchants", item.Name);
+        Assert.True(item.IsEditing);
+        item.TypedText = "Twin Maiden Husks: Roundtable Hold\n";
+        item.FinishTextCommand.Execute(null);
+        Assert.Equal("Twin Maiden Husks: Roundtable Hold\n", File.ReadAllText(FileOf("Merchants.md")));
+    }
+
+    [Fact]
     public async Task With_an_index_that_cannot_be_read_nothing_shows_and_nothing_changes()
     {
         Write("items: [\n");
