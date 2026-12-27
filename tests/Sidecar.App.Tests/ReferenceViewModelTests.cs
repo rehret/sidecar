@@ -18,6 +18,8 @@ namespace Sidecar.App.Tests;
 
 public sealed class ReferenceViewModelTests : IDisposable
 {
+    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
+
     private sealed class Bin : IRecycleBin
     {
         public List<string> Deleted { get; } = [];
@@ -322,6 +324,26 @@ public sealed class ReferenceViewModelTests : IDisposable
 
         item.FinishTextCommand.Execute(null);
         Assert.Equal(("Theirs\n", EditorLoad.ReadOnly), (loads[^1].Text, loads[^1].How));
+    }
+
+    [Fact]
+    public async Task A_picture_pasted_while_typing_is_saved_with_the_card_pictures_and_linked_from_the_text()
+    {
+        Write();
+        var reference = await Open();
+        reference.OpenFile("tips.md", null);
+        var item = reference.Opened!;
+        var load = 0;
+        item.EditorLoadRequested += (_, _, id) => load = id;
+        item.ResendToEditor();
+        Assert.Equal(Path.Combine(Game("one"), "reference"), item.TextFolder);
+        Assert.Null(item.PastePicture(Png, load));   // reading
+
+        item.EditTextCommand.Execute(null);
+        Assert.Null(item.PastePicture(Png, load - 1));
+        Assert.Equal("![](pictures/2026-12-18-1.png)", item.PastePicture(Png, load));
+        Assert.Equal(Png, File.ReadAllBytes(Path.Combine(Game("one"), "reference", "pictures", "2026-12-18-1.png")));
+        Assert.Equal(["2026-12-18-1.png"], Directory.GetFiles(Path.Combine(Game("one"), "reference", "pictures")).Select(Path.GetFileName));
     }
 
     [Fact]

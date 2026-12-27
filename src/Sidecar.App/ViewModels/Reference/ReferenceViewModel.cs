@@ -130,6 +130,8 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
 
     internal void Report(string text) => status.Message = text;
 
+    internal DateOnly Today => DateOnly.FromDateTime(clock());
+
     /// <summary>The web page picked in the sidebar, which is likely where something copied came from.</summary>
     private ListLink? FindPageHere() => pages.Selected is { IsCard: false } page ? new ListLink(page.Title, page.Current.AbsoluteUri) : null;
 

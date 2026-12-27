@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Avalonia.Controls;
+using Sidecar.App.Services;
 using Sidecar.App.ViewModels.Notes;
+using Sidecar.Core.Reference;
 
 namespace Sidecar.App.Controls;
 
@@ -8,6 +10,7 @@ namespace Sidecar.App.Controls;
 /// The CodeMirror editor page (Editor/index.html) in a web view, for notes and reference texts.
 /// Text goes in through window.sidecar.load(); edits come back as {type:"changed", id, text}
 /// messages, and Ctrl+clicked links as {type:"open", url} or, for what's in Sidecar, {type:"link", text, line}.
+/// A picture pasted while typing comes as {type:"pastePicture", id}; the picture itself is read from the clipboard here.
 /// </summary>
 public sealed class MarkdownEditor : Panel
 {
@@ -15,7 +18,7 @@ public sealed class MarkdownEditor : Panel
 
     private readonly NativeWebView view;
     private bool ready;
-    private (string Text, EditorLoad How, int Id)? pending;
+    private (string Text, EditorLoad How, int Id, string? Folder)? pending;
     private string? targets;
     private int? pendingLine;
 
@@ -44,10 +47,15 @@ public sealed class MarkdownEditor : Panel
     /// <summary>The page started again with nothing in it, and wants the text back.</summary>
     public event Action? Emptied;
 
-    public async void Load(string text, EditorLoad how, int id)
+    /// <summary>A picture was pasted while typing: its bytes, and the load it was pasted into.</summary>
+    public event Action<byte[], int>? PicturePasted;
+
+    /// <param name="folder">The folder the text is in, which its pictures' links start from; null where nothing can be pasted.</param>
+    public async void Load(string text, EditorLoad how, int id, string? folder)
     {
-        if (!ready) { pending = (text, how, id); return; }
-        var options = JsonSerializer.Serialize(new { id, readOnly = how == EditorLoad.ReadOnly, focus = how == EditorLoad.Focus, keepPlace = how == EditorLoad.KeepPlace, noteLinks = NoteLinks });
+        if (!ready) { pending = (text, how, id, folder); return; }
+        var pictures = folder is null ? null : new Uri(Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar).AbsoluteUri;
+        var options = JsonSerializer.Serialize(new { id, readOnly = how == EditorLoad.ReadOnly, focus = how == EditorLoad.Focus, keepPlace = how == EditorLoad.KeepPlace, noteLinks = NoteLinks, folder = pictures });
         try
         {
             await view.InvokeScript($"window.sidecar.load({JsonSerializer.Serialize(text)}, {options})");
@@ -63,6 +71,14 @@ public sealed class MarkdownEditor : Panel
         targets = json;
         if (!ready) return;   // "ready" sends them
         try { await view.InvokeScript($"window.sidecar.targets({json})"); }
+        catch (Exception) { }   // closing
+    }
+
+    /// <summary>Types the text where the cursor is, unless another load came since.</summary>
+    public async void Insert(string text, int id)
+    {
+        if (!ready) return;
+        try { await view.InvokeScript($"window.sidecar.insert({JsonSerializer.Serialize(text)}, {id})"); }
         catch (Exception) { }   // closing
     }
 
@@ -83,7 +99,7 @@ public sealed class MarkdownEditor : Panel
             case "ready":
                 ready = true;
                 if (targets is { } json) ShowTargets(json);
-                if (pending is { } p) { pending = null; Load(p.Text, p.How, p.Id); }
+                if (pending is { } p) { pending = null; Load(p.Text, p.How, p.Id, p.Folder); }
                 // The page reloaded under an open text. Put it back, or the next
                 // keystroke would save over the file with an empty page.
                 else Emptied?.Invoke();
@@ -98,7 +114,26 @@ public sealed class MarkdownEditor : Panel
             case "open" when Uri.TryCreate(message.Url, UriKind.Absolute, out var url) && url.Scheme is "http" or "https":
                 AddressOpened?.Invoke(url);
                 break;
+            case "pastePicture":
+                _ = PastePicture(message.Id);
+                break;
         }
+    }
+
+    private async Task PastePicture(int id)
+    {
+        if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        var copied = await Copied.ReadClipboard(clipboard);
+        if (PictureIn(copied) is { } data) PicturePasted?.Invoke(data, id);
+    }
+
+    /// <summary>A copied picture, or a picture file copied in the file manager.</summary>
+    private static byte[]? PictureIn(Copied copied)
+    {
+        if (copied.Choices.FirstOrDefault(c => c.Kind == ReferenceKind.Picture) is { } picture) return picture.Data;
+        if (copied.Files.FirstOrDefault(f => ReferenceItem.KindOf(f) == ReferenceKind.Picture) is not { } file) return null;
+        try { return ReferenceFiles.Read(file); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     private sealed record EditorMessage(string Type, string? Text, string? Url, int Id, int Line);

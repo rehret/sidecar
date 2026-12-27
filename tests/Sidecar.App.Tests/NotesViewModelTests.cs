@@ -13,6 +13,7 @@ public sealed class NotesViewModelTests : IDisposable
     private readonly string rescue = Path.Combine(Path.GetTempPath(), "sidecar-rescue-" + Guid.NewGuid().ToString("N"));
     private readonly NotesViewModel notes;
     private readonly StatusLine status = new();
+    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
     private int lastLoad;
 
     public NotesViewModelTests()
@@ -42,6 +43,22 @@ public sealed class NotesViewModelTests : IDisposable
         notes.OnEditorChanged("alpha!", alphaLoad);
         notes.Flush();
         Assert.Equal("beta", File.ReadAllText(PathOf("beta")));
+    }
+
+    [Fact]
+    public void A_picture_pasted_into_the_open_note_is_saved_in_the_pictures_folder_beside_it()
+    {
+        var alphaLoad = lastLoad;
+        Assert.Equal(Path.Combine(folder, "notes"), notes.TextFolder);
+        var markdown = notes.PastePicture(Png, alphaLoad);
+        Assert.StartsWith("![](pictures/", markdown);
+        var saved = Assert.Single(Directory.GetFiles(Path.Combine(folder, "notes", "pictures")));
+        Assert.Equal(Png, File.ReadAllBytes(saved));
+        Assert.Equal($"![](pictures/{Path.GetFileName(saved)})", markdown);
+
+        notes.SelectedNote = notes.Notes[1];
+        Assert.Null(notes.PastePicture(Png, alphaLoad));
+        Assert.Single(Directory.GetFiles(Path.Combine(folder, "notes", "pictures")));
     }
 
     [Fact]

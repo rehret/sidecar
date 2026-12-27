@@ -4,6 +4,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Sidecar.App.Services;
+using Sidecar.App.ViewModels.Notes;
 using Sidecar.App.ViewModels.Reference;
 
 namespace Sidecar.App.Views.Reference;
@@ -29,6 +30,7 @@ public partial class ReferenceItemView : UserControl
         Editor.AddressOpened += url => Item?.OpenLink(url.AbsoluteUri);
         Editor.Changed += (typed, id) => Item?.OnEditorChanged(typed, id);
         Editor.Emptied += () => Item?.ResendToEditor();
+        Editor.PicturePasted += (data, id) => { if (Item?.PastePicture(data, id) is { } markdown) Editor.Insert(markdown, id); };
         TableRows.AddHandler(KeyDownEvent, OnCellKey, RoutingStrategies.Tunnel);   // before the text box takes Enter and the list the arrows
         Typing.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty && Typing.IsVisible) Dispatcher.UIThread.Post(() => Typing.Focus()); };
         DataContextChanged += (_, _) =>
@@ -49,16 +51,18 @@ public partial class ReferenceItemView : UserControl
     {
         if (shown is not null)
         {
-            shown.EditorLoadRequested -= Editor.Load;
+            shown.EditorLoadRequested -= LoadEditor;
             shown.PropertyChanged -= OnItemChanged;
         }
         shown = item;
         if (item is null) return;
-        item.EditorLoadRequested += Editor.Load;
+        item.EditorLoadRequested += LoadEditor;
         item.PropertyChanged += OnItemChanged;
         item.ResendToEditor();
         if (item.Line is { } line) Editor.GoToLine(line);
     }
+
+    private void LoadEditor(string text, EditorLoad how, int id) => Editor.Load(text, how, id, shown?.TextFolder);
 
     private void OnItemChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {

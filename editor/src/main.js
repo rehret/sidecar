@@ -1,5 +1,6 @@
 // Sidecar's notes editor, also used for a reference card's text. C# loads a text with window.sidecar.load(text, options) and receives
-// {type: "ready"}, {type: "changed", id, text}, {type: "open", url} and {type: "link", text, line} messages through the web view's bridge.
+// {type: "ready"}, {type: "changed", id, text}, {type: "open", url}, {type: "link", text, line} and {type: "pastePicture", id} messages
+// through the web view's bridge. A pasted picture comes back typed as a link with window.sidecar.insert(text, id).
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap, drawSelection, highlightActiveLine, placeholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
@@ -7,6 +8,7 @@ import { deleteMarkupBackward, markdown, markdownLanguage } from "@codemirror/la
 import { autocompletion } from "@codemirror/autocomplete";
 import { completeNoteLink, insertNoteLink, noteLinkAt, noteLinksOn, setTargets, targets } from "./noteLinks.js";
 import { linkAt, livePreview, livePreviewTheme } from "./livePreview.js";
+import { isPicturePaste, pictureFolder } from "./pictures.js";
 import { continueList, cycleHeading, enclosing, insertLink, toggleBold, toggleBullets, toggleCode, toggleItalic, toggleQuote, toggleStrike, toggleTasks } from "./format.js";
 
 function send(message) {
@@ -36,7 +38,7 @@ function updateBar(state, focused) {
     bar.querySelector(`[data-command=${name}]`).classList.toggle("on", focused && enclosing(state, node, from, to) !== null);
 }
 
-function createState(text, readOnly, noteLinks) {
+function createState(text, readOnly, noteLinks, folder) {
   return EditorState.create({
     doc: text,
     extensions: [
@@ -49,6 +51,7 @@ function createState(text, readOnly, noteLinks) {
       readOnly ? [] : placeholder("Start typing. Markdown works too."),
       markdown({ base: markdownLanguage, addKeymap: false }),
       noteLinksOn.of(noteLinks),
+      pictureFolder.of(folder),
       targets,
       livePreview,
       livePreviewTheme,
@@ -89,6 +92,14 @@ function createState(text, readOnly, noteLinks) {
           send({ type: "open", url });
           return true;
         },
+        // C# reads the picture from the clipboard itself, rather than have it sent here and back.
+        paste(event, view) {
+          const data = event.clipboardData;
+          if (view.state.readOnly || !view.state.facet(pictureFolder) || !data || !isPicturePaste([...data.types], [...data.items])) return false;
+          event.preventDefault();
+          send({ type: "pastePicture", id: loadId });
+          return true;
+        },
       }),
       keymap.of([
         { key: "Enter", run: continueList },
@@ -125,11 +136,12 @@ window.addEventListener("keyup", (e) => { if (e.key === "Control") ctrl(false); 
 window.addEventListener("blur", () => ctrl(false));
 
 window.sidecar = {
-  /** options: id, sent back with every change; readOnly; focus, to start typing at once; keepPlace, when the same text changed on disk; noteLinks, false where [[...]] is only text. */
-  load(text, { id = 0, readOnly = false, focus = false, keepPlace = false, noteLinks = true } = {}) {
+  /** options: id, sent back with every change; readOnly; focus, to start typing at once; keepPlace, when the same text changed on disk; noteLinks, false where [[...]] is only text;
+   * folder, the text's folder as a file:// address ending in "/", which picture links start from, or null where pictures can't be pasted. */
+  load(text, { id = 0, readOnly = false, focus = false, keepPlace = false, noteLinks = true, folder = null } = {}) {
     const head = view.state.selection.main.head, scroll = view.scrollSnapshot();
     loadId = id;
-    view.setState(createState(text, readOnly, noteLinks));
+    view.setState(createState(text, readOnly, noteLinks, folder));
     view.dispatch({ effects: setTargets.of(linkTargets) });
     view.dom.classList.toggle("cm-reading", readOnly);
     bar.hidden = readOnly;
@@ -143,6 +155,12 @@ window.sidecar = {
   targets(list) {
     linkTargets = list;
     if (view.state.field(targets, false)) view.dispatch({ effects: setTargets.of(list) });
+  },
+  /** Types a pasted picture's link where the cursor is, unless another text was loaded since. */
+  insert(text, id) {
+    if (id !== loadId || view.state.readOnly) return;
+    view.dispatch(view.state.replaceSelection(text), { scrollIntoView: true, userEvent: "input.paste" });
+    view.focus();
   },
   /** Brings a line into view with the cursor on it, counted from 0. */
   goToLine(line) {

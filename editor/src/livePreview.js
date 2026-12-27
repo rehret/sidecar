@@ -1,11 +1,12 @@
 // Obsidian-style live preview: Markdown marks are hidden and their text styled, except
-// on the lines the cursor or selection is on. Bullets and checkboxes stay drawn even there, so a
+// on the lines the cursor or selection is on. Pictures are drawn in place of their links, and after them on those lines. Bullets and checkboxes stay drawn even there, so a
 // checkbox can be clicked, until the cursor is at the mark itself. Nothing shows as marks while
 // the editor isn't focused. The document text is never
 // changed, apart from a checkbox click, which toggles "[ ]" and "[x]".
 import { syntaxTree } from "@codemirror/language";
 import { Decoration, EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
 import { isKnown, noteLinksIn, targets } from "./noteLinks.js";
+import { PictureWidget, pictureAddress } from "./pictures.js";
 
 const hide = Decoration.replace({});
 const lineDeco = Object.fromEntries(
@@ -107,6 +108,17 @@ export function buildDecorations(state, visibleRanges, focused) {
             hideRange(marks[1].from, node.to);
           }
           return;
+        }
+        if (name === "Image") {
+          const url = node.node.getChild("URL");
+          const src = url ? pictureAddress(state, doc.sliceString(url.from, url.to)) : null;
+          if (!src || doc.lineAt(node.from).number !== doc.lineAt(node.to).number) return;
+          const picture = new PictureWidget(src);
+          if (onSelectedLine(node.from, node.to)) {
+            style("cm-lp-mark", node.from, node.to);
+            decos.push(Decoration.widget({ widget: picture, side: 1 }).range(node.to));
+          } else widget(picture, node.from, node.to);
+          return false;
         }
         if (name === "URL") {
           // A bare address; the one inside [text](url) is handled with its link.
@@ -210,4 +222,6 @@ export const livePreviewTheme = EditorView.baseTheme({
   ".cm-lp-rule": { display: "inline-block", width: "100%", height: "1px", verticalAlign: "middle", backgroundColor: "var(--border-strong)" },
   ".cm-lp-codeblock": { fontFamily: "var(--mono)", fontSize: "0.92em", backgroundColor: "var(--code)" },
   ".cm-lp-table": { fontFamily: "var(--mono)", fontSize: "0.92em" },
+  ".cm-lp-picture": { display: "block", maxWidth: "100%", margin: "4px 0", borderRadius: "4px" },
+  ".cm-lp-picture.cm-lp-broken": { display: "none" },
 });

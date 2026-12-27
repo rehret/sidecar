@@ -7,12 +7,13 @@ import { buildDecorations, linkAt } from "../src/livePreview.js";
 import * as format from "../src/format.js";
 import { CompletionContext } from "@codemirror/autocomplete";
 import { completeNoteLink, noteLinkAt, noteLinksOn, setTargets, targets } from "../src/noteLinks.js";
+import { isPicturePaste, pictureAddress, pictureFolder } from "../src/pictures.js";
 
 /** "|" marks the cursor, or both ends of a selection. */
-function state(text) {
+function state(text, extensions = []) {
   const parts = text.split("|");
   const anchor = parts[0].length, head = parts.length > 2 ? anchor + parts[1].length : anchor;
-  return EditorState.create({ doc: parts.join(""), selection: EditorSelection.single(anchor, head), extensions: [markdown({ base: markdownLanguage })] });
+  return EditorState.create({ doc: parts.join(""), selection: EditorSelection.single(anchor, head), extensions: [markdown({ base: markdownLanguage }), extensions] });
 }
 function show(s) {
   const { from, to } = s.selection.main, t = s.doc.toString();
@@ -23,14 +24,14 @@ function run(text, ...commands) {
   for (const c of commands) c({ state: s, dispatch: (tr) => { s = tr.state; } });
   return show(s);
 }
-/** The text as drawn: hidden marks gone, checkboxes as ☐ and ☑, bullets as •, rules as ―. */
-function drawn(text, focused = true) {
-  const s = state(text), doc = s.doc.toString();
+/** The text as drawn: hidden marks gone, checkboxes as ☐ and ☑, bullets as •, rules as ―, pictures as {address}. */
+function drawn(text, focused = true, extensions = []) {
+  const s = state(text, extensions), doc = s.doc.toString();
   let out = "", at = 0;
   buildDecorations(s, [{ from: 0, to: doc.length }], focused).between(0, doc.length, (from, to, d) => {
     if (d.spec.class || from < at) return;
     const w = d.spec.widget;
-    out += doc.slice(at, from) + (!w ? "" : "checked" in w ? (w.checked ? "☑" : "☐") : w.text || "―");
+    out += doc.slice(at, from) + (!w ? "" : "src" in w ? `{${w.src}}` : "checked" in w ? (w.checked ? "☑" : "☐") : w.text || "―");
     at = to;
   });
   return out + doc.slice(at);
@@ -214,4 +215,23 @@ test("picking a name inside a link takes the place of the old one", () => {
   assert.equal(pick("[[Gr| Old]] b"), "[[Grit Gate]]| b");
   assert.equal(pick("[[Gr| Old#History]]"), "[[Grit Gate|#History]]");
   assert.equal(pick("[[Gr| b [[Map old]]"), "[[Grit Gate]]| b [[Map old]]");
+});
+
+test("a picture is drawn in place of its link, after it on the cursor's line, and from the text's folder", () => {
+  const folder = pictureFolder.of("file:///F:/Sidecar/games/x/notes/");
+  assert.equal(drawn("Map:\n![](pictures/2026-12-26-1.png)|", true, folder), "Map:\n![](pictures/2026-12-26-1.png){file:///F:/Sidecar/games/x/notes/pictures/2026-12-26-1.png}");
+  assert.equal(drawn("Map:|\n![](pictures/a%20b.png)", true, folder), "Map:\n{file:///F:/Sidecar/games/x/notes/pictures/a%20b.png}");
+  assert.equal(drawn("![](https://x.y/a.png)", false), "{https://x.y/a.png}");
+  // Without a folder, a relative link has nothing to start from, and stays text.
+  assert.equal(drawn("![](pictures/a.png)", false), "![](pictures/a.png)");
+  assert.equal(pictureAddress(state("", folder), "<pictures/a b.png>"), "file:///F:/Sidecar/games/x/notes/pictures/a%20b.png");
+  assert.equal(pictureAddress(state("", folder), "javascript:alert(1)"), null);
+});
+
+test("only a paste with a picture and no text is a picture paste", () => {
+  const picture = { kind: "file", type: "image/png" };
+  assert.equal(isPicturePaste(["Files"], [picture]), true);
+  assert.equal(isPicturePaste(["text/plain", "text/html", "Files"], [{ kind: "string", type: "text/plain" }, picture]), false);
+  assert.equal(isPicturePaste(["Files"], [{ kind: "file", type: "application/pdf" }]), false);
+  assert.equal(isPicturePaste(["text/plain"], [{ kind: "string", type: "text/plain" }]), false);
 });

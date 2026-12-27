@@ -8,6 +8,7 @@ using Sidecar.App.ViewModels.Messages;
 using Sidecar.App.Services;
 using Sidecar.App.Services.Dialogs;
 using Sidecar.Core.Config;
+using Sidecar.Core.IO;
 using Sidecar.Core.Notes;
 
 namespace Sidecar.App.ViewModels.Notes;
@@ -145,6 +146,21 @@ public sealed partial class NotesViewModel : ObservableObject, ITellsWhatHappene
     private int loadId;
 
     private void LoadEditor(string text, EditorLoad how) => EditorLoadRequested?.Invoke(text, how, ++loadId);
+
+    /// <summary>The folder the open note is in, which its pictures' links start from.</summary>
+    public string? TextFolder => session is null ? null : Path.GetDirectoryName(session.Path);
+
+    /// <summary>Saves a picture pasted into the open note and returns the Markdown that shows it, or null when there's nothing to paste it into.</summary>
+    public string? PastePicture(byte[] data, int fromLoad)
+    {
+        if (session is null || fromLoad != loadId) return null;
+        try { return PastedPictures.SaveBeside(session.Path, data, DateOnly.FromDateTime(DateTime.Now)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            status.Message = $"Couldn't save the picture: {e.Message}";
+            return null;
+        }
+    }
 
     /// <summary>Puts the open note, unsaved edits included, back in an editor page that started over.</summary>
     public void ResendToEditor() => LoadEditor(session?.EditorText ?? "", session is null ? EditorLoad.ReadOnly : EditorLoad.Open);

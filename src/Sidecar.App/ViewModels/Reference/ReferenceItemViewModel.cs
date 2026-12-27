@@ -206,6 +206,21 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
         if (IsMarkdown) EditorLoadRequested?.Invoke(shown, how, ++loadId);
     }
 
+    /// <summary>The folder the text is in, which its pictures' links start from.</summary>
+    public string TextFolder => Path.GetDirectoryName(path)!;
+
+    /// <summary>Saves a picture pasted while typing and returns the Markdown that shows it, or null when it can't be pasted here.</summary>
+    public string? PastePicture(byte[] data, int fromLoad)
+    {
+        if (!IsEditing || !IsMarkdown || fromLoad != loadId) return null;
+        try { return PastedPictures.SaveBeside(path, data, owner.Today); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            owner.Report($"Couldn't save the picture: {e.Message}");
+            return null;
+        }
+    }
+
     /// <summary>For an editor that's new or came back empty.</summary>
     public void ResendToEditor()
     {

@@ -28,7 +28,7 @@ The settings window shows which build is running, under General.
 
 ## Notes editor
 
-The editor page in `src/Sidecar.App/Editor` shows notes and the Markdown texts in reference. It's built from `editor/` and committed, so building Sidecar needs no Node. After changing `editor/src`:
+The editor page in `src/Sidecar.App/Editor` shows notes and the Markdown texts in reference. A picture pasted into either is saved in the `pictures` folder beside the text and linked from it. The page is built from `editor/` and committed, so building Sidecar needs no Node. After changing `editor/src`:
 
 ```
 cd editor

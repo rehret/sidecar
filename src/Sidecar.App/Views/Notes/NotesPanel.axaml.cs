@@ -21,6 +21,7 @@ public partial class NotesPanel : UserControl
         editor.LinkFollowed += (text, line) => viewModel?.OnLink(text, line);
         editor.AddressOpened += url => _ = TopLevel.GetTopLevel(this)?.Launcher.LaunchUriAsync(url);
         editor.Emptied += () => viewModel?.ResendToEditor();
+        editor.PicturePasted += (data, id) => { if (viewModel?.PastePicture(data, id) is { } markdown) editor.Insert(markdown, id); };
         // Before the text box and the list get the key: both swallow some of these.
         PickerContent.AddHandler(KeyDownEvent, OnPickerKeyDown, RoutingStrategies.Tunnel);
         this.FindControl<Panel>("EditorHost")!.Children.Add(editor);
@@ -68,14 +69,14 @@ public partial class NotesPanel : UserControl
         base.OnDataContextChanged(e);
         if (viewModel is not null)
         {
-            viewModel.EditorLoadRequested -= editor.Load;
+            viewModel.EditorLoadRequested -= LoadEditor;
             viewModel.LineWanted -= editor.GoToLine;
             viewModel.PropertyChanged -= OnViewModelChanged;
         }
         viewModel = DataContext as NotesViewModel;
         if (viewModel is not null)
         {
-            viewModel.EditorLoadRequested += editor.Load;
+            viewModel.EditorLoadRequested += LoadEditor;
             viewModel.LineWanted += editor.GoToLine;
             viewModel.PropertyChanged += OnViewModelChanged;
             SendChoices();
@@ -84,6 +85,8 @@ public partial class NotesPanel : UserControl
     }
 
     private void OnViewModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName == nameof(NotesViewModel.LinkChoices)) SendChoices(); }
+
+    private void LoadEditor(string text, EditorLoad how, int id) => editor.Load(text, how, id, viewModel?.TextFolder);
 
     private void SendChoices()
     {

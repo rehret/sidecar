@@ -13,7 +13,10 @@ namespace Sidecar.Core.Reference;
 /// </summary>
 public sealed class ReferenceFiles(string game, IRecycleBin recycleBin)
 {
-    public const string IndexName = "reference.yaml", FolderName = "reference", PicturesFolder = "pictures";
+    public const string IndexName = "reference.yaml", FolderName = "reference";
+
+    /// <summary>Card pictures, and pictures pasted into the texts, which share the folder.</summary>
+    public const string PicturesFolder = PastedPictures.FolderName;
 
     public string IndexPath => Path.Combine(game, IndexName);
     public string Folder => Path.Combine(game, FolderName);
