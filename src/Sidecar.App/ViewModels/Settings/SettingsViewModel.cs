@@ -9,6 +9,7 @@ using Sidecar.App.ViewModels.Lists;
 using Sidecar.Core.Config;
 using Sidecar.Core.Lists;
 using Sidecar.Core.Lists.Lookups;
+using Sidecar.Core.Notes;
 using Sidecar.Core.Yaml;
 
 namespace Sidecar.App.ViewModels.Settings;
@@ -23,15 +24,17 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly Dictionary<string, string> renames = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="selectFolder">The game to open on, by its folder; none opens the first.</param>
-    public SettingsViewModel(SettingsStore store, string? selectFolder, IQuestions questions, IFilePickers filePickers, ISettingsDialogs settingsDialogs)
+    /// <param name="recycleBin">Where deleted games and pictures go; none is the Windows Recycle Bin.</param>
+    public SettingsViewModel(SettingsStore store, string? selectFolder, IQuestions questions, IFilePickers filePickers, ISettingsDialogs settingsDialogs, IRecycleBin? recycleBin = null)
     {
-        (this.store, this.questions, this.filePickers, this.settingsDialogs) = (store, questions, filePickers, settingsDialogs);
+        (this.store, this.questions, this.filePickers, this.settingsDialogs, this.recycleBin) = (store, questions, filePickers, settingsDialogs, recycleBin);
         Reload(selectFolder);
     }
 
     private readonly IQuestions questions;
     private readonly IFilePickers filePickers;
     private readonly ISettingsDialogs settingsDialogs;
+    private readonly IRecycleBin? recycleBin;
 
     public ObservableCollection<GameEntry> Games { get; } = [];
     public ObservableCollection<PageConfig> Pages { get; } = [];
@@ -79,7 +82,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         else renames.TryAdd(from, to);
     }
 
-    private GameEditor Editor => new(ConfigFolder);
+    private GameEditor Editor => new(ConfigFolder, recycleBin);
 
     /// <param name="sameGame">The folder to select is the current game's new name.</param>
     private void Reload(string? selectFolder, bool sameGame = false)
@@ -204,6 +207,36 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (SelectedGame is not { } game) return;
         if (!await questions.Confirm("Delete game", $"Move \"{game.DisplayName}\" and its notes to the Recycle Bin?", "Delete")) return;
         Apply(() => Editor.DeleteGame(game.FolderName), selectFolder: "");
+    }
+
+    /// <summary>For the open game's notes and reference.</summary>
+    [RelayCommand]
+    private async Task CleanUpPictures()
+    {
+        if (SelectedGame is { } game) await CleanUp([game], game.DisplayName);
+    }
+
+    [RelayCommand]
+    private Task CleanUpAllPictures() => CleanUp([.. Games], null);
+
+    /// <param name="game">The one game's name, or null for every game.</param>
+    private async Task CleanUp(IReadOnlyList<GameEntry> games, string? game)
+    {
+        Error = null;
+        IReadOnlyList<UnusedPicture> unused;
+        try { unused = [.. games.SelectMany(g => g.FindUnusedPictures())]; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Error = e.Message;
+            return;
+        }
+        if (unused.Count == 0)
+        {
+            await questions.Inform("Clean up unused pictures", game is null ? "No game has pictures that nothing uses." : $"{game} has no pictures that nothing uses.");
+            return;
+        }
+        if (!await settingsDialogs.ConfirmPictureCleanup(unused, game)) return;
+        Apply(() => Editor.RemovePictures(unused), selectFolder: SelectedGame?.FolderName);
     }
 
     [RelayCommand]

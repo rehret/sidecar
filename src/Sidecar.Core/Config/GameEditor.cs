@@ -62,6 +62,18 @@ public sealed class GameEditor(string configFolder, IRecycleBin? recycleBin = nu
     /// <summary>Moves the game's whole folder, notes included, to the Recycle Bin.</summary>
     public void DeleteGame(string folder) => recycleBin.DeleteFolder(Path.Combine(GamesFolder, folder));
 
+    /// <summary>Moves each picture to the Recycle Bin, and says which couldn't be moved once all were tried.</summary>
+    public void RemovePictures(IEnumerable<UnusedPicture> pictures)
+    {
+        var problems = new List<string>();
+        foreach (var picture in pictures)
+        {
+            try { recycleBin.Delete(picture.Path); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { problems.Add($"{Path.GetFileName(picture.Path)}: {e.Message}"); }
+        }
+        if (problems.Count > 0) throw new IOException($"Couldn't move {problems.Count} of the pictures to the Recycle Bin. {string.Join(" ", problems)}");
+    }
+
     public void SetProcess(string folder, string? process) => Edit(folder, p =>
     {
         if (string.IsNullOrWhiteSpace(process)) p.Remove(["process"]);

@@ -51,6 +51,9 @@ internal sealed class FakeDialogs : IQuestions, IFilePickers, IGoalDialogs, IRef
     }
     public SiteFormViewModel? Site { get; private set; }
     public Task ShowSites(SitesViewModel sites) => Task.CompletedTask;
+    /// <summary>The pictures the last clean-up offered.</summary>
+    public IReadOnlyList<UnusedPicture>? Unused { get; private set; }
+    public Task<bool> ConfirmPictureCleanup(IReadOnlyList<UnusedPicture> pictures, string? game) { Unused = pictures; return Task.FromResult((bool)Answers.Dequeue()!); }
     /// <summary>What the last need form opened with.</summary>
     public RequirementChange? Need { get; private set; }
     public Task<RequirementChange?> EditNeed(RequirementChange need) { Need = need; return Task.FromResult(Answers.Dequeue() is Func<RequirementChange, RequirementChange> edit ? edit(need) : null); }

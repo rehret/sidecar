@@ -45,11 +45,12 @@
     <DockPanel Grid.Column="1">
       <Border DockPanel.Dock="Top" Classes="bar" Padding="24,0,140,0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Classes="quiet" IsVisible="{Binding !GeneralOpen}" ToolTip.Tip="Open or delete this game" AutomationProperties.Name="Game actions">
+          <Button DockPanel.Dock="Right" Classes="quiet" IsVisible="{Binding !GeneralOpen}" ToolTip.Tip="Open, clean up or delete this game" AutomationProperties.Name="Game actions">
             <Path Classes="icon dots" Data="{StaticResource IconMore}" />
             <Button.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedRight">
                 <MenuItem Header="Open folder" Command="{Binding OpenGameFolderCommand}" />
+                <MenuItem Header="Clean up unused pictures..." Command="{Binding CleanUpPicturesCommand}" />
                 <MenuItem Header="Delete game..." Command="{Binding DeleteGameCommand}" />
               </MenuFlyout>
             </Button.Flyout>
@@ -77,6 +78,14 @@
               </StackPanel>
             </Border>
             <TextBlock Classes="hint" Text="Where every game and its notes are kept. Changing it points Sidecar at another folder; nothing is moved." />
+            <TextBlock Classes="heading" Text="Pictures" Margin="0,16,0,0" />
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <TextBlock Text="Pictures pasted into notes and texts stay when the note or card is deleted." TextWrapping="Wrap" />
+                <Button Content="Clean up unused pictures..." Command="{Binding CleanUpAllPicturesCommand}" />
+              </StackPanel>
+            </Border>
+            <TextBlock Classes="hint" Text="Finds the pictures no note, text, card or list in any game uses, and sends them to the Recycle Bin once you agree. One game's menu does the same for that game." />
             <SelectableTextBlock Classes="hint" Text="{Binding Version}" Margin="0,16,0,0" />
           </StackPanel>
 

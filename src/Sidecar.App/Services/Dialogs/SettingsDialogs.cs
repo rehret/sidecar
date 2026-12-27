@@ -3,8 +3,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
+using Sidecar.App.Services.Pictures;
 using Sidecar.App.ViewModels.Settings;
 using Sidecar.App.Views.Settings;
 using Sidecar.Core.Config;
@@ -91,4 +93,44 @@ public sealed class SettingsDialogs(Window owner) : ISettingsDialogs
         window.Content = new StackPanel { Margin = new Thickness(20), Spacing = 16, Width = 540, Children = { list, close } };
         await window.ShowDialog(owner);
     }
+
+    private const int ThumbnailWidth = 112, ThumbnailHeight = 84;
+
+    public async Task<bool> ConfirmPictureCleanup(IReadOnlyList<UnusedPicture> pictures, string? game)
+    {
+        var where = game is null ? "your games" : game;
+        var one = pictures.Count == 1;
+        var count = one ? "This picture" : $"These {pictures.Count} pictures";
+        var message = $"{count} in {where} {(one ? "isn't" : "aren't")} used by any note, text, card or list, {DescribeSize(pictures.Sum(p => p.Bytes))} in all. Send {(one ? "it" : "them")} to the Recycle Bin?";
+        var tiles = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
+        foreach (var picture in pictures) tiles.Children.Add(BuildTile(picture, showGame: game is null));
+        var list = new ScrollViewer { MaxHeight = 380, Content = tiles };
+        var confirmed = false;
+        var window = DialogWindow.Build("Clean up unused pictures", message, list, [("Send to Recycle Bin", true), ("Cancel", false)], accepted => confirmed = accepted);
+        await window.ShowDialog(owner);
+        return confirmed;
+    }
+
+    /// <summary>The picture small, its file name under it, and its game's when there are several games.</summary>
+    private static Control BuildTile(UnusedPicture picture, bool showGame)
+    {
+        var tile = new StackPanel { Width = ThumbnailWidth, Spacing = 2 };
+        Bitmap? thumbnail = null;
+        try { thumbnail = FilePreview.DecodePicture(File.ReadAllBytes(picture.Path), ThumbnailWidth * 2); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // the name still shows
+        var frame = new Border { Width = ThumbnailWidth, Height = ThumbnailHeight, CornerRadius = new CornerRadius(4), ClipToBounds = true };
+        frame[!Border.BackgroundProperty] = frame.GetResourceObservable("RaisedBrush").ToBinding();
+        if (thumbnail is not null) frame.Child = new Image { Source = thumbnail, Stretch = Stretch.Uniform };
+        tile.Children.Add(frame);
+        var name = Path.GetFileName(picture.Path);
+        tile.Children.Add(new TextBlock { Text = name, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis });
+        ToolTip.SetTip(tile, picture.Path);
+        if (showGame) tile.Children.Add(new TextBlock { Text = picture.Game, Classes = { "hint" }, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis });
+        return tile;
+    }
+
+    private static string DescribeSize(long bytes) =>
+        bytes >= 1024 * 1024 ? $"{bytes / (1024.0 * 1024):0.#} MB"
+        : bytes >= 1024 ? $"{bytes / 1024.0:0} KB"
+        : $"{bytes} bytes";
 }

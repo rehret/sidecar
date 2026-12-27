@@ -1,6 +1,7 @@
 using Sidecar.App.Services;
 using Sidecar.App.ViewModels.Settings;
 using Sidecar.Core.Config;
+using Sidecar.Core.Notes;
 
 namespace Sidecar.App.Tests;
 
@@ -16,6 +17,66 @@ public class SettingsViewModelTests : IDisposable
         store.SaveConfigFolder(Path.Combine(root, "config"));
         var dialogs = new FakeDialogs();
         return (new SettingsViewModel(store, null, dialogs, dialogs, dialogs), dialogs);
+    }
+
+    private sealed class Bin : IRecycleBin
+    {
+        public List<string> Deleted { get; } = [];
+        public void Delete(string path) { Deleted.Add(path); File.Delete(path); }
+        public void DeleteFolder(string path) => Deleted.Add(path);
+    }
+
+    /// <summary>Two games, each with a note, a picture it links and a picture nothing uses.</summary>
+    private (SettingsViewModel Vm, FakeDialogs Dialogs, Bin Bin) CreateWithPictures()
+    {
+        foreach (var (folder, name) in new[] { ("a", "A"), ("b", "B") })
+        {
+            var game = Path.Combine(root, "config", "games", folder);
+            Directory.CreateDirectory(Path.Combine(game, "notes", "pictures"));
+            File.WriteAllText(Path.Combine(game, "game.yaml"), $"name: {name}\n");
+            File.WriteAllText(Path.Combine(game, "notes", "Map.md"), "![](pictures/used.png)\n");
+            foreach (var picture in new[] { "used.png", "unused.png" }) File.WriteAllBytes(Path.Combine(game, "notes", "pictures", picture), [0x89, 0x50, 0x4E, 0x47, 1]);
+        }
+        var store = new SettingsStore(Path.Combine(root, "settings.yaml"));
+        store.SaveConfigFolder(Path.Combine(root, "config"));
+        var dialogs = new FakeDialogs();
+        var bin = new Bin();
+        return (new SettingsViewModel(store, "a", dialogs, dialogs, dialogs, bin), dialogs, bin);
+    }
+
+    private string PictureOf(string game, string name) => Path.Combine(root, "config", "games", game, "notes", "pictures", name);
+
+    [Fact]
+    public async Task A_games_menu_cleans_up_only_its_unused_pictures_and_only_once_agreed()
+    {
+        var (vm, dialogs, bin) = CreateWithPictures();
+        dialogs.Answers.Enqueue(false);
+        await vm.CleanUpPicturesCommand.ExecuteAsync(null);
+        Assert.Equal([PictureOf("a", "unused.png")], dialogs.Unused!.Select(p => p.Path));
+        Assert.Empty(bin.Deleted);
+
+        dialogs.Answers.Enqueue(true);
+        await vm.CleanUpPicturesCommand.ExecuteAsync(null);
+        Assert.Equal([PictureOf("a", "unused.png")], bin.Deleted);
+        Assert.True(File.Exists(PictureOf("a", "used.png")));
+        Assert.True(File.Exists(PictureOf("b", "unused.png")));
+        Assert.Equal("a", vm.SelectedGame!.FolderName);
+        Assert.Null(vm.Error);
+
+        await vm.CleanUpPicturesCommand.ExecuteAsync(null);   // nothing left: says so, with no dialog to answer
+        Assert.Empty(dialogs.Answers);
+    }
+
+    [Fact]
+    public async Task The_general_page_cleans_up_every_games_unused_pictures()
+    {
+        var (vm, dialogs, bin) = CreateWithPictures();
+        vm.ShowGeneralCommand.Execute(null);
+        dialogs.Answers.Enqueue(true);
+        await vm.CleanUpAllPicturesCommand.ExecuteAsync(null);
+        Assert.Equal([("A", PictureOf("a", "unused.png")), ("B", PictureOf("b", "unused.png"))], dialogs.Unused!.Select(p => (p.Game, p.Path)));
+        Assert.Equal(2, bin.Deleted.Count);
+        Assert.True(vm.GeneralOpen);
     }
 
     [Fact]

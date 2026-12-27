@@ -12,4 +12,7 @@ public interface ISettingsDialogs
     Task<LookupConfig?> EditSite(SiteFormViewModel form);
     /// <summary>Shows the look-up sites, to change them there.</summary>
     Task ShowSites(SitesViewModel sites);
+    /// <summary>Shows the pictures nothing uses, and asks whether to send them to the Recycle Bin.</summary>
+    /// <param name="game">The one game they're from, or null when they're from every game.</param>
+    Task<bool> ConfirmPictureCleanup(IReadOnlyList<UnusedPicture> pictures, string? game);
 }
