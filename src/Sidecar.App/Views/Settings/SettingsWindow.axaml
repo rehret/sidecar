@@ -117,13 +117,19 @@
                              IsVisible="{Binding Extensions.Status, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
                 </StackPanel>
               </Border>
-              <TextBlock Classes="hint" Text="Extensions run in every web page Sidecar shows, in every game or only the ones you choose. Store extensions update when Sidecar starts." TextWrapping="Wrap" />
+              <CheckBox IsChecked="{Binding Extensions.UpdatesAtStartup, FallbackValue=False}" Content="Update store extensions when Sidecar starts" />
+              <TextBlock Classes="hint" Text="Extensions run in every web page Sidecar shows, in every game or only the ones you choose. Content blockers get their new filter lists through updates." TextWrapping="Wrap" />
             </StackPanel>
             <SelectableTextBlock Classes="hint" Text="{Binding Version}" Margin="0,16,0,0" />
             <DockPanel IsVisible="{Binding Updates, Converter={x:Static ObjectConverters.IsNotNull}}">
               <Button DockPanel.Dock="Left" Content="Check for updates" Command="{Binding Updates.CheckNowCommand, FallbackValue={x:Null}}" Margin="0,0,12,0" VerticalAlignment="Top" />
+              <Button DockPanel.Dock="Right" Content="Download" Command="{Binding Updates.DownloadCommand, FallbackValue={x:Null}}" IsVisible="{Binding Updates.CanDownload, FallbackValue=False}" Margin="12,0,0,0" VerticalAlignment="Top" />
               <TextBlock Classes="hint" Text="{Binding Updates.Status, FallbackValue={x:Null}}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
             </DockPanel>
+            <CheckBox IsChecked="{Binding Updates.DownloadsByItself, FallbackValue=False}" IsVisible="{Binding Updates, Converter={x:Static ObjectConverters.IsNotNull}}"
+                      Content="Download new versions without asking" />
+            <TextBlock Classes="hint" IsVisible="{Binding Updates, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap"
+                       Text="Sidecar looks for a new version when it starts. With this off, it says one is available and downloads it when you click Download." />
           </StackPanel>
 
           <Border Classes="warning" CornerRadius="8" Padding="14,10" IsVisible="{Binding SelectedProblems, Converter={x:Static ObjectConverters.IsNotNull}}">

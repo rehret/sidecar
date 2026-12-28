@@ -1,10 +1,23 @@
 using Sidecar.App.Services;
 using Sidecar.App.ViewModels;
+using Sidecar.Core.Config;
 
 namespace Sidecar.App.Tests;
 
-public sealed class UpdatesTests
+public sealed class UpdatesTests : IDisposable
 {
+    private readonly string folder = Directory.CreateTempSubdirectory("sidecar-updates").FullName;
+
+    public void Dispose() => Directory.Delete(folder, true);
+
+    /// <summary>Updates as set in settings: downloading by itself, unless said otherwise.</summary>
+    private Updates Create(FakeUpdater updater, bool downloadsByItself = true)
+    {
+        var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
+        store.SaveDownloadUpdates(downloadsByItself);
+        return new Updates(updater, store);
+    }
+
     private sealed class FakeUpdater : IUpdater
     {
         public bool IsInstalled { get; set; } = true;
@@ -34,7 +47,7 @@ public sealed class UpdatesTests
     public async Task A_copy_not_installed_never_looks_and_says_why_when_asked()
     {
         var updater = new FakeUpdater { IsInstalled = false, Newer = "0.2.0" };
-        var updates = new Updates(updater);
+        var updates = Create(updater);
 
         await updates.CheckQuietlyAsync();
         Assert.Null(updates.Status);
@@ -49,7 +62,7 @@ public sealed class UpdatesTests
     public async Task A_newer_version_is_downloaded_at_startup_and_offered()
     {
         var updater = new FakeUpdater { Newer = "0.2.0" };
-        var updates = new Updates(updater);
+        var updates = Create(updater);
 
         await updates.CheckQuietlyAsync();
 
@@ -61,7 +74,7 @@ public sealed class UpdatesTests
     [Fact]
     public async Task Up_to_date_is_said_only_when_asked()
     {
-        var updates = new Updates(new FakeUpdater());
+        var updates = Create(new FakeUpdater());
 
         await updates.CheckQuietlyAsync();
         Assert.Null(updates.Status);
@@ -73,7 +86,7 @@ public sealed class UpdatesTests
     [Fact]
     public async Task A_failure_at_startup_is_quiet_and_one_asked_for_is_said()
     {
-        var updates = new Updates(new FakeUpdater { Fails = new HttpRequestException("No connection") });
+        var updates = Create(new FakeUpdater { Fails = new HttpRequestException("No connection") });
 
         await updates.CheckQuietlyAsync();
         Assert.Null(updates.Status);
@@ -88,7 +101,7 @@ public sealed class UpdatesTests
     {
         var download = new TaskCompletionSource();
         var updater = new FakeUpdater { Newer = "0.2.0", Download = download };
-        var updates = new Updates(updater);
+        var updates = Create(updater);
 
         var startup = updates.CheckQuietlyAsync();
         var asked = updates.CheckNowCommand.ExecuteAsync(null);
@@ -105,7 +118,7 @@ public sealed class UpdatesTests
     public async Task A_failed_startup_download_is_said_when_someone_asked_meanwhile()
     {
         var download = new TaskCompletionSource();
-        var updates = new Updates(new FakeUpdater { Newer = "0.2.0", Download = download });
+        var updates = Create(new FakeUpdater { Newer = "0.2.0", Download = download });
 
         var startup = updates.CheckQuietlyAsync();
         var asked = updates.CheckNowCommand.ExecuteAsync(null);
@@ -119,7 +132,7 @@ public sealed class UpdatesTests
     public async Task Closing_installs_a_downloaded_version_without_restarting()
     {
         var updater = new FakeUpdater { Newer = "0.2.0" };
-        var updates = new Updates(updater);
+        var updates = Create(updater);
 
         updates.InstallOnClose();
         Assert.Null(updater.InstalledWithRestart);
@@ -133,7 +146,7 @@ public sealed class UpdatesTests
     public async Task Restart_closes_the_window_and_starts_the_new_version()
     {
         var updater = new FakeUpdater { Newer = "0.2.0" };
-        var updates = new Updates(updater);
+        var updates = Create(updater);
         var closes = 0;
         updates.CloseWanted += () => closes++;
         await updates.CheckQuietlyAsync();
@@ -143,5 +156,55 @@ public sealed class UpdatesTests
 
         Assert.Equal(1, closes);
         Assert.True(updater.InstalledWithRestart);
+    }
+
+    [Fact]
+    public async Task Off_by_default_a_newer_version_is_said_and_downloaded_only_on_a_click()
+    {
+        var updater = new FakeUpdater { Newer = "0.3.0" };
+        var updates = new Updates(updater, new SettingsStore(Path.Combine(folder, "settings.yaml")));
+        Assert.False(updates.DownloadsByItself);
+
+        await updates.CheckQuietlyAsync();
+
+        Assert.Equal(0, updater.Downloads);
+        Assert.Equal("Sidecar 0.3.0 is available.", updates.Notice);
+        Assert.True(updates.CanDownload);
+        Assert.False(updates.CanRestart);
+
+        await updates.DownloadCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, updater.Downloads);
+        Assert.Equal("Version 0.3.0 is ready. Restart to update.", updates.Notice);
+        Assert.False(updates.CanDownload);
+        Assert.True(updates.CanRestart);
+    }
+
+    [Fact]
+    public async Task A_failed_download_on_a_click_is_said_and_can_be_tried_again()
+    {
+        var updater = new FakeUpdater { Newer = "0.3.0", Download = new TaskCompletionSource() };
+        var updates = Create(updater, downloadsByItself: false);
+        await updates.CheckQuietlyAsync();
+
+        var downloading = updates.DownloadCommand.ExecuteAsync(null);
+        Assert.False(updates.CanDownload);
+        updater.Download.SetException(new HttpRequestException("No connection"));
+        await downloading;
+
+        Assert.Equal("Couldn't download version 0.3.0: No connection", updates.Status);
+        Assert.True(updates.CanDownload);
+    }
+
+    [Fact]
+    public void Downloading_by_itself_is_kept_in_settings()
+    {
+        var store = new SettingsStore(Path.Combine(folder, "settings.yaml"));
+        var updates = new Updates(new FakeUpdater(), store);
+
+        updates.DownloadsByItself = true;
+        Assert.True(store.Load().Settings.DownloadUpdates);
+        updates.DownloadsByItself = false;
+        Assert.DoesNotContain("downloadUpdates", File.ReadAllText(Path.Combine(folder, "settings.yaml")));
     }
 }

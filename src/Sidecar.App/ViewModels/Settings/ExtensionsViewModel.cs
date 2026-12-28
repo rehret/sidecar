@@ -44,6 +44,12 @@ public sealed partial class ExtensionsViewModel : ObservableObject
 
     public bool CanAdd => extensions.IsRunning;
 
+    public bool UpdatesAtStartup
+    {
+        get => extensions.UpdatesAtStartup;
+        set => extensions.UpdatesAtStartup = value;
+    }
+
     [RelayCommand]
     private async Task AddFromStore()
     {

@@ -48,10 +48,11 @@
           </StackPanel>
         </Button>
         <v:NoticeLine DockPanel.Dock="Bottom" DataContext="{Binding Notices}" Margin="18,8,14,0" />
-        <Border DockPanel.Dock="Bottom" Classes="card" Margin="8,8,8,0" IsVisible="{Binding Updates.ReadyNotice, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
+        <Border DockPanel.Dock="Bottom" Classes="card" Margin="8,8,8,0" IsVisible="{Binding Updates.Notice, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
           <StackPanel Spacing="8">
-            <TextBlock Text="{Binding Updates.ReadyNotice, FallbackValue={x:Null}}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-            <Button Content="Restart" Command="{Binding Updates.RestartCommand, FallbackValue={x:Null}}" HorizontalAlignment="Left" ToolTip.Tip="Closes Sidecar, installs the new version and starts it" />
+            <TextBlock Text="{Binding Updates.Notice, FallbackValue={x:Null}}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            <Button Content="Restart" Command="{Binding Updates.RestartCommand, FallbackValue={x:Null}}" IsVisible="{Binding Updates.CanRestart, FallbackValue=False}" HorizontalAlignment="Left" ToolTip.Tip="Closes Sidecar, installs the new version and starts it" />
+            <Button Content="Download" Command="{Binding Updates.DownloadCommand, FallbackValue={x:Null}}" IsVisible="{Binding Updates.CanDownload, FallbackValue=False}" HorizontalAlignment="Left" ToolTip.Tip="Downloads the new version; it installs when Sidecar closes" />
           </StackPanel>
         </Border>
         <ScrollViewer>
@@ -168,9 +169,10 @@
     <DockPanel Grid.Column="1">
       <!-- With the sidebar closed, what just happened, and an update waiting, show here -->
       <StackPanel x:Name="NoticeBelow" DockPanel.Dock="Bottom">
-        <StackPanel Orientation="Horizontal" Spacing="10" Margin="16,8,16,0" IsVisible="{Binding Updates.ReadyNotice, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
-          <TextBlock Classes="hint" Text="{Binding Updates.ReadyNotice, FallbackValue={x:Null}}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
-          <Button Classes="link" Content="Restart" Command="{Binding Updates.RestartCommand, FallbackValue={x:Null}}" VerticalAlignment="Center" ToolTip.Tip="Closes Sidecar, installs the new version and starts it" />
+        <StackPanel Orientation="Horizontal" Spacing="10" Margin="16,8,16,0" IsVisible="{Binding Updates.Notice, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
+          <TextBlock Classes="hint" Text="{Binding Updates.Notice, FallbackValue={x:Null}}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+          <Button Classes="link" Content="Restart" Command="{Binding Updates.RestartCommand, FallbackValue={x:Null}}" IsVisible="{Binding Updates.CanRestart, FallbackValue=False}" VerticalAlignment="Center" ToolTip.Tip="Closes Sidecar, installs the new version and starts it" />
+          <Button Classes="link" Content="Download" Command="{Binding Updates.DownloadCommand, FallbackValue={x:Null}}" IsVisible="{Binding Updates.CanDownload, FallbackValue=False}" VerticalAlignment="Center" ToolTip.Tip="Downloads the new version; it installs when Sidecar closes" />
         </StackPanel>
         <v:NoticeLine DataContext="{Binding Notices}" Margin="16,8" HorizontalAlignment="Left" />
       </StackPanel>

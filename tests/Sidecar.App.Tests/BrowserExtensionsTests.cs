@@ -478,6 +478,15 @@ public sealed class BrowserExtensionsTests : IDisposable
         Assert.Equal("folder-mine-2", folders.NewFolderName("Mine", ["folder-mine"]));
     }
 
+    [Fact]
+    public void Updating_at_startup_is_off_until_turned_on_and_kept_in_settings()
+    {
+        Assert.False(extensions.UpdatesAtStartup);
+        extensions.UpdatesAtStartup = true;
+        Assert.True(settings.Load().Settings.UpdateExtensions);
+        Assert.True(new BrowserExtensions(settings, folders, store).UpdatesAtStartup);
+    }
+
     private sealed class NoProcesses : Sidecar.Core.Apps.IProcessHost
     {
         public IEnumerable<Sidecar.Core.Apps.RunningProcess> Running() => [];

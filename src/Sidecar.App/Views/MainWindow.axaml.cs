@@ -412,9 +412,10 @@ public partial class MainWindow : Window
         new ExtensionPopupWindow(popup, ViewModel.ShowExtensionPage).ShowBelow(ExtensionsButton, this);
     }
 
-    private void OnExtensionsMenuClick(object? sender, RoutedEventArgs e) => ExtensionsButton.Flyout?.Hide();
+    // Closed after the button's command has run: closing it first takes the button out of the window, and its command with it.
+    private void OnExtensionsMenuClick(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() => ExtensionsButton.Flyout?.Hide());
 
-    /// <summary>Starts the extensions, then checks for Sidecar's updates and then theirs, without stopping the window.</summary>
+    /// <summary>Starts the extensions, then checks for Sidecar's updates and, when they're set to update, theirs, without stopping the window.</summary>
     private async Task StartQuietWorkAsync()
     {
         if (DataContext is not MainViewModel viewModel) return;
@@ -432,6 +433,6 @@ public partial class MainWindow : Window
             engine?.MarkStarted();
         }
         if (viewModel.Updates is { } updates) await updates.CheckQuietlyAsync();
-        if (viewModel.Extensions is { } toUpdate) await toUpdate.UpdateAllAsync();
+        if (viewModel.Extensions is { UpdatesAtStartup: true } toUpdate) await toUpdate.UpdateAllAsync();
     }
 }

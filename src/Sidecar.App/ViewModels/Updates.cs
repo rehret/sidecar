@@ -1,21 +1,45 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sidecar.App.Services;
+using Sidecar.Core.Config;
 
 namespace Sidecar.App.ViewModels;
 
 /// <summary>
-/// Sidecar's updates: looked for quietly at startup and on request from settings. A newer version is
-/// downloaded at once and installed when Sidecar closes, or right away by restarting.
+/// Sidecar's updates: looked for quietly at startup and on request from settings. A newer version is said to be
+/// available and downloaded on a click, or at once when Sidecar is set to download updates by itself. A downloaded
+/// version is installed when Sidecar closes, or right away by restarting.
 /// </summary>
-public sealed partial class Updates(IUpdater updater) : ObservableObject
+public sealed partial class Updates(IUpdater updater, SettingsStore settings) : ObservableObject
 {
     private Task? running;
     private bool reportsProblems;   // someone asked, so a failure is said instead of kept quiet
     private bool restartWanted;
 
     /// <summary>The version downloaded and waiting to be installed.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ReadyNotice))] private string? readyVersion;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ReadyNotice), nameof(Notice), nameof(CanDownload), nameof(CanRestart))] private string? readyVersion;
+
+    /// <summary>A newer version found, not downloaded yet.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Notice), nameof(CanDownload))] private string? availableVersion;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Notice), nameof(CanDownload))] private bool isDownloading;
+
+    /// <summary>What the window says about a new version, with Download or Restart beside it.</summary>
+    public string? Notice => ReadyNotice ?? (AvailableVersion is { } version && !IsDownloading ? $"Sidecar {version} is available." : null);
+
+    public bool CanDownload => AvailableVersion is not null && ReadyVersion is null && !IsDownloading;
+    public bool CanRestart => ReadyVersion is not null;
+
+    /// <summary>Sidecar downloads new versions by itself, kept in settings.yaml; off unless turned on.</summary>
+    public bool DownloadsByItself
+    {
+        get => settings.Load().Settings.DownloadUpdates;
+        set
+        {
+            settings.SaveDownloadUpdates(value);
+            OnPropertyChanged();
+        }
+    }
 
     /// <summary>What settings shows about updates.</summary>
     [ObservableProperty] private string? status;
@@ -61,10 +85,13 @@ public sealed partial class Updates(IUpdater updater) : ObservableObject
                 if (reportsProblems) Status = "Sidecar is up to date.";
                 return;
             }
-            Status = $"Downloading version {version}...";
-            await updater.DownloadAsync();
-            ReadyVersion = version;
-            Status = ReadyNotice;
+            AvailableVersion = version;
+            if (!DownloadsByItself)
+            {
+                Status = Notice;
+                return;
+            }
+            await DownloadFound();
         }
         catch (Exception e)
         {
@@ -74,6 +101,31 @@ public sealed partial class Updates(IUpdater updater) : ObservableObject
         {
             reportsProblems = false;
         }
+    }
+
+    /// <summary>Downloads the version found, on a click.</summary>
+    [RelayCommand]
+    private Task Download()
+    {
+        if (!CanDownload) return running ?? Task.CompletedTask;
+        running = DownloadSaying();
+        return running;
+    }
+
+    private async Task DownloadSaying()
+    {
+        try { await DownloadFound(); }
+        catch (Exception e) { Status = $"Couldn't download version {AvailableVersion}: {e.Message}"; }
+    }
+
+    private async Task DownloadFound()
+    {
+        Status = $"Downloading version {AvailableVersion}...";
+        IsDownloading = true;
+        try { await updater.DownloadAsync(); }
+        finally { IsDownloading = false; }
+        ReadyVersion = AvailableVersion;
+        Status = ReadyNotice;
     }
 
     [RelayCommand]

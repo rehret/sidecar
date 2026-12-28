@@ -10,6 +10,12 @@ public sealed class AppSettings
     /// <summary>Browser extensions, in the order they're listed.</summary>
     public List<ExtensionConfig> Extensions { get; set; } = [];
 
+    /// <summary>Sidecar downloads new versions by itself; otherwise it says one is available and waits for a click.</summary>
+    public bool DownloadUpdates { get; set; }
+
+    /// <summary>Store extensions are updated when Sidecar starts.</summary>
+    public bool UpdateExtensions { get; set; }
+
     public static string SettingsFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Sidecar");
 

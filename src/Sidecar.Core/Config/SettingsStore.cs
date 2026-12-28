@@ -30,6 +30,17 @@ public sealed class SettingsStore(string path)
 
     public void SaveConfigFolder(string folder) => YamlFile.Edit(path, p => p.Set(["configFolder"], folder));
 
+    public void SaveDownloadUpdates(bool on) => SaveSwitch("downloadUpdates", on);
+
+    public void SaveUpdateExtensions(bool on) => SaveSwitch("updateExtensions", on);
+
+    /// <summary>A setting that's off unless it's in the file.</summary>
+    private void SaveSwitch(string key, bool on) => YamlFile.Edit(path, p =>
+    {
+        if (on) p.Set([key], true);
+        else p.Remove([key]);
+    });
+
     /// <summary>Writes the whole list of extensions in place of the one there.</summary>
     public void SaveExtensions(IReadOnlyList<ExtensionConfig> extensions) => YamlFile.Edit(path, p =>
     {

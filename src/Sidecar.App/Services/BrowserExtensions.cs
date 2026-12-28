@@ -25,6 +25,17 @@ public sealed partial class BrowserExtensions(SettingsStore settings, ExtensionF
 
     public IReadOnlyList<ExtensionConfig> List => settings.Load().Settings.Extensions;
 
+    /// <summary>Store extensions are updated when Sidecar starts, kept in settings.yaml; off unless turned on.</summary>
+    public bool UpdatesAtStartup
+    {
+        get => settings.Load().Settings.UpdateExtensions;
+        set
+        {
+            settings.SaveUpdateExtensions(value);
+            OnPropertyChanged();
+        }
+    }
+
     /// <summary>Starts each listed extension from its folder, downloading a store one whose folder is missing, then switches them for the open game.</summary>
     public async Task StartAsync(IExtensionProfile? started, string? whyNot)
     {
