@@ -202,21 +202,43 @@
           </Button>
           <Button DockPanel.Dock="Right" Classes="quiet" Content="Wrong page?" Command="{Binding SelectedPage.Check.FindCommand, FallbackValue={x:Null}}" IsVisible="{Binding CanFixPage}"
                   ToolTip.Tip="Pick another page for this name" />
-          <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding ExtensionButtons}" IsVisible="{Binding HasExtensionButtons}" Margin="0,0,4,0">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:ExtensionButtonViewModel">
-                <Button Classes="quiet" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
-                  <Panel Width="18" Height="18">
-                    <Image Source="{Binding Icon}" Stretch="Uniform" />
-                    <TextBlock Text="{Binding Letter}" IsVisible="{Binding HasNoIcon}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                  </Panel>
-                </Button>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          <Button x:Name="ExtensionsButton" DockPanel.Dock="Right" Classes="quiet" IsVisible="{Binding HasExtensionsMenu}" ToolTip.Tip="Extensions" AutomationProperties.Name="Extensions">
+            <Path Classes="icon" Data="{StaticResource IconExtensions}" />
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedRight">
+                <StackPanel MinWidth="220" Spacing="2">
+                  <ItemsControl ItemsSource="{Binding ExtensionButtons}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:ExtensionButtonViewModel">
+                        <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Name}">
+                          <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Panel Width="18" Height="18">
+                              <Image Source="{Binding Icon}" Stretch="Uniform" />
+                              <TextBlock Text="{Binding Letter}" IsVisible="{Binding HasNoIcon}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Panel>
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                          </StackPanel>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Classes="hint" Margin="8,4" Text="No extension with a button is on in this game." IsVisible="{Binding !HasExtensionButtons}" TextWrapping="Wrap" MaxWidth="260" />
+                  <Separator Margin="0,4" />
+                  <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Browse the Chrome Web Store" Command="{Binding OpenStoreCommand}" Click="OnExtensionsMenuClick" />
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+          <Button DockPanel.Dock="Right" Classes="accent" Content="Add to Sidecar" Command="{Binding AddFromStorePageCommand}" Margin="4,0" VerticalAlignment="Center"
+                  ToolTip.Tip="Add this extension to Sidecar; the store's own button doesn't work here">
+            <Button.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="ShowsPageBar" />
+                <Binding Path="HasExtensionsMenu" />
+                <Binding Path="SelectedPage.StoreExtensionId" Converter="{x:Static ObjectConverters.IsNotNull}" FallbackValue="False" />
+              </MultiBinding>
+            </Button.IsVisible>
+          </Button>
           <Button x:Name="AddToList" DockPanel.Dock="Right" Classes="quiet" Click="OnAddToList" IsVisible="{Binding ShowsPageBar}"
                   ToolTip.Tip="Add this page to a list" AutomationProperties.Name="Add to list">
             <Path Classes="icon" Data="{StaticResource IconAddToList}" />
@@ -274,20 +296,6 @@
             <Button Content="Cancel" Command="{Binding SelectedPage.Check.CancelCommand, FallbackValue={x:Null}}" />
           </StackPanel>
           <TextBlock Text="{Binding SelectedPage.Check.Text, FallbackValue=''}" TextWrapping="Wrap" VerticalAlignment="Center" />
-        </DockPanel>
-      </Border>
-
-      <!-- An extension's popup, or a page an extension opened, beside the game's page -->
-      <Border DockPanel.Dock="Right" Width="380" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource LineBrush}" Background="{DynamicResource PanelBrush}"
-              IsVisible="{Binding OpenExtensionPage, Converter={x:Static ObjectConverters.IsNotNull}}">
-        <DockPanel>
-          <DockPanel DockPanel.Dock="Top" Margin="10,2,4,2">
-            <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding CloseExtensionPageCommand}" ToolTip.Tip="Close" AutomationProperties.Name="Close the extension">
-              <Path Classes="icon" Data="{StaticResource IconClose}" />
-            </Button>
-            <TextBlock Classes="heading" Text="{Binding OpenExtensionPage.Name, FallbackValue=''}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-          </DockPanel>
-          <ContentControl x:Name="ExtensionView" />
         </DockPanel>
       </Border>
 

@@ -15,6 +15,7 @@ using Sidecar.App.ViewModels.Reference;
 using Sidecar.App.ViewModels.Search;
 using Sidecar.App.ViewModels.Settings;
 using Sidecar.Core.Config;
+using Sidecar.Core.Extensions;
 using Sidecar.Core.Lists.Goals;
 using Sidecar.Core.Lists.Lookups;
 using Sidecar.Core.Lists;
@@ -75,30 +76,42 @@ public sealed partial class MainViewModel : ObservableObject,
 
     public bool HasExtensionButtons => ExtensionButtons.Count > 0;
 
-    /// <summary>What the extension panel shows: a popup, or a page an extension opened; null when it's closed.</summary>
-    [ObservableProperty] private ExtensionPage? openExtensionPage;
+    /// <summary>The extensions button shows once extensions run, even with none added, for the store.</summary>
+    public bool HasExtensionsMenu => Extensions?.IsRunning == true;
 
-    /// <summary>Opens a button's popup in the panel, or closes the panel when it's already showing it.</summary>
-    private void OpenExtensionPopup(ExtensionPage popup) =>
-        OpenExtensionPage = OpenExtensionPage == popup ? null : popup;
+    /// <summary>A button's popup is wanted, in a small window below the extensions button.</summary>
+    public event Action<ExtensionPage>? ExtensionPopupWanted;
 
-    /// <summary>Shows a page an extension opened itself in the panel, named for the extension.</summary>
+    private void OpenExtensionPopup(ExtensionPage popup) => ExtensionPopupWanted?.Invoke(popup);
+
+    /// <summary>Shows a page an extension opened, such as its welcome page or options, where list links open.</summary>
     public void ShowExtensionPage(Uri address)
     {
-        var name = Extensions?.FindName(address.Host) ?? "Extension";
-        OpenExtensionPage = new ExtensionPage(name, address);
+        var name = BrowserEngine.IsExtensionPage(address) ? Extensions?.FindName(address.Host) : null;
+        OpenLink(new ListLink(name, address.AbsoluteUri));
     }
 
+    /// <summary>Opens the Chrome Web Store where list links open; its extension pages get Sidecar's own Add button.</summary>
     [RelayCommand]
-    private void CloseExtensionPage() => OpenExtensionPage = null;
+    private void OpenStore() => OpenLink(new ListLink("Chrome Web Store", "https://chromewebstore.google.com/category/extensions"));
+
+    /// <summary>Adds the extension whose store page is showing, asking every game or only the open one.</summary>
+    [RelayCommand]
+    private async Task AddFromStorePage()
+    {
+        if (Extensions is null || SelectedPage?.StoreExtensionId is not { } id) return;
+        if (await ExtensionGamesQuestion.AskAsync(questions, SelectedGame?.FolderName, SelectedGame?.DisplayName) is not { } chosen) return;
+        StatusMessage = "Adding the extension...";
+        try { StatusMessage = $"{(await Extensions.AddFromStoreAsync(id, chosen.Games)).Name} is added. Pages opened from now on use it."; }
+        catch (Exception e) { StatusMessage = $"Couldn't add the extension: {e.Message}"; }
+    }
 
     private void ShowExtensionButtons()
     {
         ExtensionButtons.Clear();
         foreach (var popup in Extensions?.ListPopups(SelectedGame?.FolderName) ?? []) ExtensionButtons.Add(new ExtensionButtonViewModel(popup, OpenExtensionPopup));
-        // A page of an extension that's now off closes with it.
-        if (OpenExtensionPage is { } open && !ExtensionButtons.Any(b => b.Popup.ExtensionId == open.ExtensionId)) OpenExtensionPage = null;
         OnPropertyChanged(nameof(HasExtensionButtons));
+        OnPropertyChanged(nameof(HasExtensionsMenu));
     }
     public NoticeLineViewModel Notices { get; }
 
@@ -748,8 +761,12 @@ public sealed partial class PageViewModel(string name, Uri url, PageConfig? sour
             field = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(Address));
+            OnPropertyChanged(nameof(StoreExtensionId));
         }
     } = url;
+
+    /// <summary>The extension's id when this is its page in the Chrome Web Store, whose own Add button doesn't work in Sidecar.</summary>
+    public string? StoreExtensionId => StoreLink.ReadId(Current.AbsoluteUri);
     /// <summary>The site's own icon, once it's known.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsGlobe)), NotifyPropertyChangedFor(nameof(ShowsIcon))] private Avalonia.Media.Imaging.Bitmap? icon;
     public bool ShowsIcon => Icon is not null && !IsLinked;

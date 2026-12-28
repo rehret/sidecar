@@ -98,7 +98,7 @@ public partial class MainWindow : Window
         {
             if (DataContext is not MainViewModel vm) return;
             if (vm.Updates is { } updates) updates.CloseWanted += Close;
-            vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.OpenExtensionPage)) ShowExtensionPage(vm.OpenExtensionPage); };
+            vm.ExtensionPopupWanted += ShowExtensionPopup;
             vm.Lists.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ListsViewModel.HasPanel)) ApplyLayout(); };
             vm.Notes.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(NotesViewModel.HasGame)) ApplyLayout(); };
             vm.PropertyChanged += (_, e) =>
@@ -405,17 +405,14 @@ public partial class MainWindow : Window
 
     private void OnExtensionPageWanted(Uri address) => (DataContext as MainViewModel)?.ShowExtensionPage(address);
 
-    /// <summary>Shows the extension panel's page in a web view of its own, made when it opens and dropped when it closes.</summary>
-    private void ShowExtensionPage(ExtensionPage? page)
+    /// <summary>Opens an extension's popup below the extensions button, as a browser does.</summary>
+    private void ShowExtensionPopup(ExtensionPage popup)
     {
-        if (page is null)
-        {
-            ExtensionView.Content = null;
-            return;
-        }
-        if (ExtensionView.Content is NativeWebView view) view.Navigate(page.Address);
-        else ExtensionView.Content = PageHost.CreateView(page.Address);
+        ExtensionsButton.Flyout?.Hide();
+        new ExtensionPopupWindow(popup, ViewModel.ShowExtensionPage).ShowBelow(ExtensionsButton, this);
     }
+
+    private void OnExtensionsMenuClick(object? sender, RoutedEventArgs e) => ExtensionsButton.Flyout?.Hide();
 
     /// <summary>Starts the extensions, then checks for Sidecar's updates and then theirs, without stopping the window.</summary>
     private async Task StartQuietWorkAsync()

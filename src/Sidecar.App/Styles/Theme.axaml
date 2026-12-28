@@ -104,6 +104,7 @@
       <StreamGeometry x:Key="IconReload">M13,8 A5,5 0 1 1 11.5,4.5 M13,2.5 V5.2 H10.3</StreamGeometry>
       <StreamGeometry x:Key="IconHome">M2.5,7.5 L8,3 L13.5,7.5 M4,6.5 V13 H12 V6.5</StreamGeometry>
       <StreamGeometry x:Key="IconExternal">M9.5,3 H13 V6.5 M13,3 L7.5,8.5 M11.5,9.5 V13 H3 V4.5 H6.5</StreamGeometry>
+      <StreamGeometry x:Key="IconExtensions">M3,5.5 H6 A1.5,1.5 0 1 1 9,5.5 H12 V8.5 A1.5,1.5 0 1 1 12,11.5 V13.5 H3 Z</StreamGeometry>
       <StreamGeometry x:Key="IconGlobe">M13.5,8 A5.5,5.5 0 1 1 2.5,8 A5.5,5.5 0 1 1 13.5,8 M2.5,8 H13.5 M8,2.5 C5,5.5 5,10.5 8,13.5 M8,2.5 C11,5.5 11,10.5 8,13.5</StreamGeometry>
       <StreamGeometry x:Key="IconSidebar">M2.5,3.5 H13.5 V12.5 H2.5 Z M6.2,3.5 V12.5</StreamGeometry>
       <StreamGeometry x:Key="IconNotes">M2.5,3.5 H13.5 V12.5 H2.5 Z M9.8,3.5 V12.5</StreamGeometry>

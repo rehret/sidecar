@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using Sidecar.App.Services;
+using Sidecar.App.ViewModels;
 using Sidecar.App.ViewModels.Settings;
 using Sidecar.Core.Config;
 using Sidecar.Core.Extensions;
@@ -284,8 +285,8 @@ public sealed class BrowserExtensionsTests : IDisposable
         Assert.Null(extensions.FindName("someone-elses"));
     }
 
-    [Fact]
-    public async Task The_page_bar_has_the_open_games_buttons_and_the_panel_closes_with_its_extension()
+    /// <summary>The window with destiny-2 and warframe, and the three extensions started.</summary>
+    private async Task<MainViewModel> OpenWindow(FakeDialogs? dialogs = null)
     {
         await StartThree();
         var config = Path.Combine(root, "config");
@@ -295,23 +296,61 @@ public sealed class BrowserExtensionsTests : IDisposable
             File.WriteAllText(Path.Combine(config, "games", game, "game.yaml"), $"name: {name}\n");
         }
         settings.SaveConfigFolder(config);
-        var main = TestWindow.Build(settings, new Sidecar.Core.Apps.AppLauncher(new NoProcesses()), extensions: extensions);
+        return TestWindow.Build(settings, new Sidecar.Core.Apps.AppLauncher(new NoProcesses()), dialogs: dialogs, extensions: extensions);
+    }
+
+    [Fact]
+    public async Task The_extensions_menu_has_the_open_games_popups()
+    {
+        var main = await OpenWindow();
+        var wanted = new List<ExtensionPage>();
+        main.ExtensionPopupWanted += wanted.Add;
 
         main.SelectedGame = main.Games.Single(g => g.FolderName == "destiny-2");
+        Assert.True(main.HasExtensionsMenu);
         Assert.Equal(["Keeper", "Helper"], main.ExtensionButtons.Select(b => b.Name));
-
         main.ExtensionButtons[1].OpenCommand.Execute(null);
-        Assert.Equal("Helper", main.OpenExtensionPage?.Name);
-        main.ExtensionButtons[1].OpenCommand.Execute(null);   // its button again closes it
-        Assert.Null(main.OpenExtensionPage);
+        Assert.Equal("Helper", Assert.Single(wanted).Name);
 
-        main.ExtensionButtons[1].OpenCommand.Execute(null);
         main.SelectedGame = main.Games.Single(g => g.FolderName == "warframe");
         Assert.Equal(["Keeper"], main.ExtensionButtons.Select(b => b.Name));
-        Assert.Null(main.OpenExtensionPage);
+    }
+
+    [Fact]
+    public async Task A_page_an_extension_opens_goes_where_list_links_open_named_for_it()
+    {
+        var main = await OpenWindow();
 
         main.ShowExtensionPage(new Uri("chrome-extension://id-folder-keeper/welcome.html"));
-        Assert.Equal(new ExtensionPage("Keeper", new Uri("chrome-extension://id-folder-keeper/welcome.html")), main.OpenExtensionPage);
+
+        var page = Assert.Single(main.Pages, p => p.IsLinked);
+        Assert.Equal("Keeper", page.Title);
+        Assert.Equal(page, main.SelectedPage);
+    }
+
+    [Fact]
+    public async Task A_store_page_offers_Sidecars_own_add()
+    {
+        var dialogs = new FakeDialogs();
+        var main = await OpenWindow(dialogs);
+        main.SelectedGame = main.Games.Single(g => g.FolderName == "warframe");
+        const string reader = "ghbmnnjooekpmoecnnnilnnbdlolhkhi";
+        store.Offered[reader] = ("4.9", Package("Dark Reader", "4.9"));
+
+        main.OpenStoreCommand.Execute(null);
+        Assert.Equal("Chrome Web Store", main.SelectedPage?.Title);
+        Assert.Null(main.SelectedPage?.StoreExtensionId);
+        var told = new List<string?>();
+        main.SelectedPage!.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+        main.SelectedPage.Current = new Uri($"https://chromewebstore.google.com/detail/dark-reader/{reader}");
+        Assert.Equal(reader, main.SelectedPage.StoreExtensionId);
+        Assert.Contains(nameof(PageViewModel.StoreExtensionId), told);   // the Add button shows when it's told
+
+        dialogs.Answers.Enqueue(1);   // Only in Warframe
+        await main.AddFromStorePageCommand.ExecuteAsync(null);
+
+        Assert.Equal("Dark Reader is added. Pages opened from now on use it.", main.StatusMessage);
+        Assert.Equal(["warframe"], extensions.List.Single(e => e.Store == reader).Games);
     }
 
     [Fact]

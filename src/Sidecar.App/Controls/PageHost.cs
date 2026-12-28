@@ -312,7 +312,8 @@ public sealed class PageHost : Panel
     }
 
     /// <summary>A web view on Sidecar's one shared browser profile.</summary>
-    public static NativeWebView CreateView(Uri url)
+    /// <param name="openElsewhere">Where pages it opens in a new window go; none opens them in the same view, or an extension's own page where extension pages go.</param>
+    public static NativeWebView CreateView(Uri url, Action<Uri>? openElsewhere = null)
     {
         var view = new NativeWebView { Source = url };
         view.EnvironmentRequested += (_, e) =>
@@ -324,7 +325,12 @@ public sealed class PageHost : Panel
         {
             e.Handled = true;
             if (e.Request is not { } target) return;
-            // An extension's own page goes to the extension panel, not over the game's page.
+            if (openElsewhere is not null)
+            {
+                openElsewhere(target);
+                return;
+            }
+            // An extension's own page goes where list links open, not over the game's page.
             var isElsewhere = BrowserEngine.IsExtensionPage(target) && !BrowserEngine.IsExtensionPage(view.Source ?? url) && BrowserEngine.Shared is not null;
             if (isElsewhere) BrowserEngine.Shared!.ShowExtensionPage(target);
             else view.Navigate(target);

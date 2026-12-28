@@ -75,12 +75,7 @@ public sealed partial class ExtensionsViewModel : ObservableObject
     }
 
     /// <summary>Every game, or only the one open, when there's one open. Null when the question was closed.</summary>
-    private async Task<ChosenGames?> AskGames()
-    {
-        if (NameOf(openGame) is not { } name) return new ChosenGames(null);
-        var choice = await questions.Choose("Add extension", $"Use it in every game, or only in {name}?", "Every game", $"Only in {name}");
-        return choice switch { 0 => new ChosenGames(null), 1 => new ChosenGames([openGame!]), _ => null };
-    }
+    private Task<ChosenGames?> AskGames() => ExtensionGamesQuestion.AskAsync(questions, openGame, NameOf(openGame));
 
     internal async Task SetOnAsync(ExtensionRowViewModel row, bool on)
     {
