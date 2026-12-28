@@ -50,7 +50,7 @@ public static class SidecarParts
         builder.RegisterType<WindowDesktop>().As<IDesktop>().InstancePerLifetimeScope();
     }
 
-    /// <summary>What every window on this machine shares: the settings, the layout the window was left in, the clock, and what Windows and Steam have.</summary>
+    /// <summary>What every window on this machine shares: the settings, the layout the window was left in, the clock, updates, and what Windows and Steam have.</summary>
     public static void AddThisMachine(ContainerBuilder builder, SettingsStore store, WindowLayout layout)
     {
         builder.RegisterInstance(store);
@@ -60,6 +60,8 @@ public static class SidecarParts
         builder.RegisterType<WindowsRecycleBin>().As<IRecycleBin>().SingleInstance();
         builder.Register(_ => SteamLibrary.ForThisMachine()).SingleInstance();
         builder.RegisterInstance(PagePictures.ForThisMachine);
+        builder.RegisterType<VelopackUpdater>().As<IUpdater>().SingleInstance();
+        builder.RegisterType<Updates>().SingleInstance();
         AddDialogs(builder);
     }
 

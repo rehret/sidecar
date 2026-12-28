@@ -25,9 +25,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <param name="selectFolder">The game to open on, by its folder; none opens the first.</param>
     /// <param name="recycleBin">Where deleted games and pictures go; none is the Windows Recycle Bin.</param>
-    public SettingsViewModel(SettingsStore store, string? selectFolder, IQuestions questions, IFilePickers filePickers, ISettingsDialogs settingsDialogs, IRecycleBin? recycleBin = null)
+    public SettingsViewModel(SettingsStore store, string? selectFolder, IQuestions questions, IFilePickers filePickers, ISettingsDialogs settingsDialogs, IRecycleBin? recycleBin = null, Updates? updates = null)
     {
-        (this.store, this.questions, this.filePickers, this.settingsDialogs, this.recycleBin) = (store, questions, filePickers, settingsDialogs, recycleBin);
+        (this.store, this.questions, this.filePickers, this.settingsDialogs, this.recycleBin, Updates) = (store, questions, filePickers, settingsDialogs, recycleBin, updates);
         Reload(selectFolder);
     }
 
@@ -54,6 +54,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public bool HasSelection => SelectedGame is ReadableGame;
     public string Version => $"Sidecar {AppVersion.Text}";
+
+    /// <summary>Sidecar's updates, checked from General; none in tests.</summary>
+    public Updates? Updates { get; }
     public string Heading => SelectedGame?.DisplayName ?? "General";
     public bool NoPages => Pages.Count == 0;
     public bool NoApps => Apps.Count == 0;

@@ -87,6 +87,10 @@
             </Border>
             <TextBlock Classes="hint" Text="Finds the pictures no note, text, card or list in any game uses, and sends them to the Recycle Bin once you agree. One game's menu does the same for that game." />
             <SelectableTextBlock Classes="hint" Text="{Binding Version}" Margin="0,16,0,0" />
+            <DockPanel IsVisible="{Binding Updates, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <Button DockPanel.Dock="Left" Content="Check for updates" Command="{Binding Updates.CheckNowCommand, FallbackValue={x:Null}}" Margin="0,0,12,0" VerticalAlignment="Top" />
+              <TextBlock Classes="hint" Text="{Binding Updates.Status, FallbackValue={x:Null}}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
           </StackPanel>
 
           <Border Classes="warning" CornerRadius="8" Padding="14,10" IsVisible="{Binding SelectedProblems, Converter={x:Static ObjectConverters.IsNotNull}}">

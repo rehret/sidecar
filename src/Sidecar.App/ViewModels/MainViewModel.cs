@@ -41,9 +41,9 @@ public sealed partial class MainViewModel : ObservableObject,
     /// <param name="openSettings">Settings for a game, by its folder, with dialogs over this window: for the changes made from the sidebar.</param>
     public MainViewModel(NotesViewModel notes, ListsViewModel lists, ReferenceViewModel reference, HomeViewModel home, PlaySessions plays, NoticeLineViewModel notices,
         NowPlaying nowPlaying, GamePages pages, GameApps apps, StatusLine status, IMessenger messenger,
-        SettingsStore settingsStore, Func<string?, SettingsViewModel> openSettings, IQuestions questions, IFilePickers filePickers, IRecycleBin recycleBin, Lazy<SteamLibrary> steam)
+        SettingsStore settingsStore, Func<string?, SettingsViewModel> openSettings, IQuestions questions, IFilePickers filePickers, IRecycleBin recycleBin, Lazy<SteamLibrary> steam, Updates? updates = null)
     {
-        (Notes, Lists, Reference, Home, Plays, Notices) = (notes, lists, reference, home, plays, notices);
+        (Notes, Lists, Reference, Home, Plays, Notices, Updates) = (notes, lists, reference, home, plays, notices, updates);
         (NowPlaying, this.pages, this.apps, this.status, this.messenger) = (nowPlaying, pages, apps, status, messenger);
         (this.settingsStore, this.openSettings, this.questions, this.filePickers, this.recycleBin, this.steam) = (settingsStore, openSettings, questions, filePickers, recycleBin, steam);
         status.PropertyChanged += (_, _) => OnPropertyChanged(nameof(StatusMessage));
@@ -66,6 +66,9 @@ public sealed partial class MainViewModel : ObservableObject,
     public HomeViewModel Home { get; }
     public PlaySessions Plays { get; }
     public NoticeLineViewModel Notices { get; }
+
+    /// <summary>Sidecar's updates; none in tests.</summary>
+    public Updates? Updates { get; }
 
     [ObservableProperty] private GameEntry? selectedGame;
     [ObservableProperty] private string configFolder = "";

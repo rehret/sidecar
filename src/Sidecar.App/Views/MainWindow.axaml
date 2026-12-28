@@ -48,6 +48,12 @@
           </StackPanel>
         </Button>
         <v:NoticeLine DockPanel.Dock="Bottom" DataContext="{Binding Notices}" Margin="18,8,14,0" />
+        <Border DockPanel.Dock="Bottom" Classes="card" Margin="8,8,8,0" IsVisible="{Binding Updates.ReadyNotice, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
+          <StackPanel Spacing="8">
+            <TextBlock Text="{Binding Updates.ReadyNotice, FallbackValue={x:Null}}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            <Button Content="Restart" Command="{Binding Updates.RestartCommand, FallbackValue={x:Null}}" HorizontalAlignment="Left" ToolTip.Tip="Closes Sidecar, installs the new version and starts it" />
+          </StackPanel>
+        </Border>
         <ScrollViewer>
           <StackPanel Margin="8,0" IsVisible="{Binding HasGame}">
             <Button Classes="quiet row" Margin="0,6,0,0" Click="OnSearch" AutomationProperties.Name="Search everything">

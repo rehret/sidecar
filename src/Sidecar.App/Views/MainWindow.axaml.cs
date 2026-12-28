@@ -81,13 +81,17 @@ public partial class MainWindow : Window
             ViewModel.Reference.Flush();
             saveTimer.Stop();
             SaveLayout();
+            ViewModel.Updates?.InstallOnClose();   // last, so Velopack's wait for the exit starts as late as it can
         };
         Closed += (_, _) => scope?.Dispose();
+        // Looked for once the window is up, so a slow network never holds up the start.
+        Opened += (_, _) => _ = (DataContext as MainViewModel)?.Updates?.CheckQuietlyAsync();
         // It can have been open since the last time, so "today" and what counts as last time may have moved on.
         Activated += (_, _) => { if (DataContext is MainViewModel { ShowsHome: true } vm) vm.Home.Refresh(); };
         DataContextChanged += (_, _) =>
         {
             if (DataContext is not MainViewModel vm) return;
+            if (vm.Updates is { } updates) updates.CloseWanted += Close;
             vm.Lists.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ListsViewModel.HasPanel)) ApplyLayout(); };
             vm.Notes.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(NotesViewModel.HasGame)) ApplyLayout(); };
             vm.PropertyChanged += (_, e) =>
