@@ -115,6 +115,13 @@ public sealed class LookUpsTests
     [InlineData("https://a.example/items/dark_alloy_set", "Dark Alloy", null)]
     [InlineData("https://a.example/search", "aim", null)]
     [InlineData("https://a.example/search", "", null)]
+    [InlineData("https://www.light.gg/db/all?f=12(Ice%20Breaker)", "Ice Breaker", "https://www.light.gg/db/all?f=12({name})")]
+    [InlineData("https://www.light.gg/db/all?f=12(Ice Breaker)", "Ice Breaker", "https://www.light.gg/db/all?f=12({name})")]
+    [InlineData("https://www.light.gg/db/all?f=12(Aim)", "Aim", "https://www.light.gg/db/all?f=12({name})")]
+    [InlineData("https://a.example/find?q=%5Bdark%20alloy%5D", "Dark Alloy", "https://a.example/find?q=%5B{name}%5D")]
+    [InlineData("https://a.example/find?q=%22dark%20alloy%22&exact=1", "Dark Alloy", "https://a.example/find?q=%22{name}%22&exact=1")]
+    [InlineData("https://a.example/wiki/Ash_(Prime_Frame)", "Prime Frame", null)]
+    [InlineData("https://a.example/find?q=(dark%20alloy", "Dark Alloy", null)]
     public void A_search_that_was_made_shows_the_form(string url, string text, string? form) => Assert.Equal(form, LookUps.FormOf(url, text).Url);
 
     [Theory]

@@ -86,7 +86,8 @@ public sealed partial class LookUps(IReadOnlyList<LookupConfig> sites, IReadOnly
         if (name.Length == 0) return new AddressForm(null, false);
         if (Forms(url, [name]).Select(f => f.Form).Concat(LookupConfig.Ways(name).SelectMany(w => FormsWith(url, w.Text, w.Place, w.Match))).FirstOrDefault(LookupConfig.IsUsable) is not { } form) return new AddressForm(null, false);
         // What a search is sent is written the same way everywhere, but a page's own address isn't.
-        var isSent = form[form.IndexOf('{') - 1] == '=';
+        var place = form.IndexOf('{');
+        var isSent = form[place - 1] == '=' || form.IndexOf('?') is >= 0 and var query && query < place;
         return isSent || LookupConfig.HasSeveralWords(name) ? new AddressForm(form, false) : new AddressForm(null, true);
     }
 
@@ -129,8 +130,17 @@ public sealed partial class LookUps(IReadOnlyList<LookupConfig> sites, IReadOnly
         if (at < 0) yield break;
         var (before, after) = (url[..at], url[(at + written.Length)..]);
         // Whole: "Ash" in "/Dash" isn't a name, and in "/Ash_(Frame)" it's only some of one.
-        if (before.Length > 0 && before[^1] is '/' or '=' or ':' && (after.Length == 0 || after[0] is '/' or '&' or '#' or '?')) yield return before + place + after;
+        var isBare = before.Length > 0 && before[^1] is '/' or '=' or ':' && (after.Length == 0 || after[0] is '/' or '&' or '#' or '?');
+        if (isBare || IsWrapped(before, after)) yield return before + place + after;
     }
+
+    /// <summary>Marks a search can put around a name, as in "?f=12(Ice Breaker)", as typed and as escaped.</summary>
+    private static readonly (string Open, string Close)[] Wrappers =
+        [("(", ")"), ("%28", "%29"), ("[", "]"), ("%5B", "%5D"), ("\"", "\""), ("%22", "%22")];
+
+    /// <summary>Whether a name sits between a pair of marks, such as brackets or quotes, in the query, where a search puts it.</summary>
+    private static bool IsWrapped(string before, string after) =>
+        before.Contains('?') && Wrappers.Any(w => before.EndsWith(w.Open, StringComparison.OrdinalIgnoreCase) && after.StartsWith(w.Close, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>"Dante: Infernal Symphony" is about Dante.</summary>
     public static string BeforeColon(string title) => Colon().Match(title) is { Success: true } m ? m.Groups[1].Value.Trim() : title;
