@@ -29,7 +29,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         (this.store, this.questions, this.filePickers, this.settingsDialogs, this.recycleBin, Updates) = (store, questions, filePickers, settingsDialogs, recycleBin, updates);
         Reload(selectFolder);
-        if (extensions is not null) Extensions = new ExtensionsViewModel(extensions, questions, filePickers, settingsDialogs, Games, selectFolder);
+        if (extensions is not null) Extensions = new ExtensionsViewModel(extensions, questions, filePickers, settingsDialogs, Games, selectFolder, FinalFolder);
     }
 
     private readonly IQuestions questions;

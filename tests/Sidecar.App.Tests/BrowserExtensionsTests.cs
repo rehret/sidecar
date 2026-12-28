@@ -51,10 +51,14 @@ public sealed class BrowserExtensionsTests : IDisposable
         public Task<StoreRelease?> FindNewerAsync(string id, string? version) =>
             Task.FromResult(Offered.TryGetValue(id, out var offered) && offered.Version != version ? new StoreRelease(offered.Version, id, null) : null);
 
-        public Task<byte[]> DownloadAsync(StoreRelease release)
+        /// <summary>Downloads wait for this when it's set.</summary>
+        public TaskCompletionSource? Gate { get; set; }
+
+        public async Task<byte[]> DownloadAsync(StoreRelease release)
         {
             Downloaded.Add(release.Address);
-            return Task.FromResult(Offered[release.Address].Package);
+            if (Gate is { } gate) await gate.Task;
+            return Offered[release.Address].Package;
         }
     }
 
@@ -69,7 +73,7 @@ public sealed class BrowserExtensionsTests : IDisposable
             if (!File.Exists(Path.Combine(folder, "manifest.json"))) throw new InvalidOperationException("no manifest");
             var id = "id-" + Path.GetFileName(folder);
             Added.Add(id);
-            On.TryAdd(id, true);
+            On[id] = true;   // as if adding it again switched it on
             return Task.FromResult(id);
         }
 
@@ -209,7 +213,7 @@ public sealed class BrowserExtensionsTests : IDisposable
         settings.SaveExtensions([new() { Name = "Blocker", Store = Blocker, Version = "1" }]);
         await extensions.StartAsync(profile, null);
 
-        await extensions.RemoveAsync(0);
+        await extensions.RemoveAsync(Blocker);
 
         Assert.Empty(profile.On);
         Assert.False(Directory.Exists(folders.PathOf(Blocker)));
@@ -308,6 +312,131 @@ public sealed class BrowserExtensionsTests : IDisposable
 
         main.ShowExtensionPage(new Uri("chrome-extension://id-folder-keeper/welcome.html"));
         Assert.Equal(new ExtensionPage("Keeper", new Uri("chrome-extension://id-folder-keeper/welcome.html")), main.OpenExtensionPage);
+    }
+
+    [Fact]
+    public async Task Changes_made_in_settings_during_an_update_are_kept()
+    {
+        Unpacked(Blocker, "Blocker", "1");
+        Unpacked(Helper, "Helper", "1");
+        Unpacked("folder-mine", "Mine", "1");
+        settings.SaveExtensions([new() { Name = "Blocker", Store = Blocker, Version = "1" }, new() { Name = "Helper", Store = Helper, Version = "1" }, new() { Name = "Mine", Folder = "folder-mine" }]);
+        await extensions.StartAsync(profile, null);
+        store.Offered[Blocker] = ("2", Package("Blocker", "2"));
+        store.Offered[Helper] = ("2", Package("Helper", "2"));
+        store.Gate = new TaskCompletionSource();
+
+        var updating = extensions.UpdateAllAsync();
+        await extensions.RemoveAsync(Helper);
+        await extensions.SetOffAsync("folder-mine", true);
+        store.Gate.SetResult();
+        await updating;
+
+        Assert.Equivalent(new[] { new ExtensionConfig { Name = "Blocker", Store = Blocker, Version = "2" }, new ExtensionConfig { Name = "Mine", Folder = "folder-mine", Off = true } },
+            settings.Load().Settings.Extensions, strict: true);
+        Assert.False(Directory.Exists(folders.PathOf(Helper)));
+        Assert.DoesNotContain("id-" + Helper, profile.On.Keys);
+    }
+
+    [Fact]
+    public async Task An_updated_extension_stays_off_where_its_game_isnt_open()
+    {
+        Unpacked(Helper, "Helper", "1");
+        settings.SaveExtensions([new() { Name = "Helper", Store = Helper, Version = "1", Games = ["destiny-2"] }]);
+        await extensions.StartAsync(profile, null);
+        await extensions.SwitchToAsync("warframe");
+        store.Offered[Helper] = ("2", Package("Helper", "2"));
+
+        await extensions.UpdateAllAsync();
+
+        Assert.False(profile.On["id-" + Helper]);
+    }
+
+    [Fact]
+    public async Task An_extension_that_cant_be_saved_is_taken_out_again()
+    {
+        await extensions.StartAsync(profile, null);
+        var source = Path.Combine(root, "mine");
+        CrxFile.Unpack(Package("Mine", "1"), source);
+        File.WriteAllText(Path.Combine(root, "settings.yaml"), "configFolder: [unclosed\n");
+
+        await Assert.ThrowsAnyAsync<Exception>(() => extensions.AddFromFolderAsync(source, null));
+
+        Assert.Empty(profile.On);
+        Assert.False(Directory.Exists(folders.PathOf("folder-mine")));
+    }
+
+    [Fact]
+    public async Task A_row_acts_on_its_own_extension_after_the_list_changed_elsewhere()
+    {
+        Unpacked(Blocker, "Blocker", "1");
+        Unpacked(Helper, "Helper", "1");
+        settings.SaveExtensions([new() { Name = "Blocker", Store = Blocker }, new() { Name = "Helper", Store = Helper }]);
+        await extensions.StartAsync(profile, null);
+        var dialogs = new FakeDialogs();
+        var section = new ExtensionsViewModel(extensions, dialogs, dialogs, dialogs, [], null);
+        var helper = section.Rows[1];
+
+        await extensions.RemoveAsync(Blocker);   // as an update or another window might
+        Assert.Equal(["Helper"], section.Rows.Select(r => r.Name));
+        dialogs.Answers.Enqueue(true);
+        await helper.RemoveCommand.ExecuteAsync(null);
+
+        Assert.Empty(extensions.List);
+        section.Close();
+    }
+
+    [Fact]
+    public async Task Choosing_games_starts_from_games_renamed_in_the_same_window()
+    {
+        settings.SaveExtensions([new() { Name = "Helper", Folder = "folder-helper", Games = ["old"] }]);
+        await extensions.StartAsync(profile, null);
+        var dialogs = new FakeDialogs();
+        var games = new List<GameEntry> { new ReadableGame("new", Path.Combine(root, "new"), new GameConfig { Name = "New" }, []) };
+        var section = new ExtensionsViewModel(extensions, dialogs, dialogs, dialogs, games, null, f => f == "old" ? "new" : f);
+
+        Assert.Equal("New", section.Rows[0].Details);
+        dialogs.Answers.Enqueue(null);
+        await section.Rows[0].ChooseGamesCommand.ExecuteAsync(null);
+
+        Assert.Equal(["new"], dialogs.GamesChosenBefore);
+    }
+
+    [Fact]
+    public async Task Adding_is_offered_once_extensions_have_started()
+    {
+        var dialogs = new FakeDialogs();
+        var section = new ExtensionsViewModel(extensions, dialogs, dialogs, dialogs, [], null);
+        var changed = new List<string?>();
+        section.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.False(section.CanAdd);
+
+        await extensions.StartAsync(profile, null);
+
+        Assert.True(section.CanAdd);
+        Assert.Contains(nameof(ExtensionsViewModel.CanAdd), changed);
+    }
+
+    [Fact]
+    public async Task A_switch_that_never_finishes_holds_later_ones_only_for_a_while()
+    {
+        // At startup, switches wait for the extensions to start, which here never happens.
+        var engine = BrowserEngine.WaitingToStart(TimeSpan.FromMilliseconds(50));
+        var secondRan = false;
+
+        // Each switch reads the open game when it runs, so their order doesn't matter.
+        var first = engine.Hold(() => Task.Delay(Timeout.Infinite));
+        var second = engine.Hold(() => { secondRan = true; return Task.CompletedTask; });
+
+        await second.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(secondRan);
+        Assert.False(first.IsCompleted);
+    }
+
+    [Fact]
+    public void A_copied_folder_doesnt_take_a_listed_extensions_name()
+    {
+        Assert.Equal("folder-mine-2", folders.NewFolderName("Mine", ["folder-mine"]));
     }
 
     private sealed class NoProcesses : Sidecar.Core.Apps.IProcessHost

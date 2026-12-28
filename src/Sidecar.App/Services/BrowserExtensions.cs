@@ -39,7 +39,7 @@ public sealed partial class BrowserExtensions(SettingsStore settings, ExtensionF
                 if (!folders.Has(extension.FolderName))
                 {
                     if (extension.Store is not { } id) throw new InvalidDataException($"its folder {folders.PathOf(extension.FolderName)} is gone.");
-                    await DownloadAsync(id, null);
+                    if (await DownloadAsync(id, null) is { } downloaded) SaveVersion(extension.FolderName, downloaded.Version);
                 }
                 ids[extension.FolderName] = await started.AddAsync(folders.PathOf(extension.FolderName));
             }
@@ -107,69 +107,89 @@ public sealed partial class BrowserExtensions(SettingsStore settings, ExtensionF
     {
         RequireProfile();
         var manifest = Usable(ExtensionManifest.Read(source));
-        var name = folders.NewFolderName(manifest.Name);
+        var name = folders.NewFolderName(manifest.Name, List.Select(e => e.FolderName));
         folders.Replace(name, copy => ExtensionFolders.Copy(source, copy));
         return await InstallAsync(new ExtensionConfig { Name = manifest.Name, Folder = name, Version = manifest.Version, Games = games });
     }
 
     private async Task<ExtensionConfig> InstallAsync(ExtensionConfig added)
     {
-        try { ids[added.FolderName] = await RequireProfile().AddAsync(folders.PathOf(added.FolderName)); }
+        var profile = RequireProfile();
+        string? id = null;
+        try
+        {
+            id = await profile.AddAsync(folders.PathOf(added.FolderName));
+            // Saved last: an extension the list doesn't have would never be switched off.
+            Save([.. List, added]);
+        }
         catch
         {
+            if (id is not null) await profile.RemoveAsync(id);
             folders.Delete(added.FolderName);
             throw;
         }
-        Save([.. List, added]);
+        ids[added.FolderName] = id;
         await SwitchToAsync(openGame);
         return added;
     }
 
-    public Task SetOffAsync(int index, bool off) => ChangeAsync(index, e => e.Off = off);
+    // Extensions are found by their folder's name, which never changes, so a list saved meanwhile can't turn one into another.
+
+    public Task SetOffAsync(string folderName, bool off) => ChangeAsync(folderName, e => e.Off = off);
 
     /// <param name="games">Game folders, or null for every game.</param>
-    public Task SetGamesAsync(int index, List<string>? games) => ChangeAsync(index, e => e.Games = games);
+    public Task SetGamesAsync(string folderName, List<string>? games) => ChangeAsync(folderName, e => e.Games = games);
 
-    private async Task ChangeAsync(int index, Action<ExtensionConfig> change)
+    private async Task ChangeAsync(string folderName, Action<ExtensionConfig> change)
     {
         var list = List.ToList();
-        change(list[index]);
+        if (list.FirstOrDefault(e => Is(e, folderName)) is not { } changed) return;
+        change(changed);
         Save(list);
         await SwitchToAsync(openGame);
     }
 
     /// <summary>Takes it out of the profile, with its settings, and deletes its folder.</summary>
-    public async Task RemoveAsync(int index)
+    public async Task RemoveAsync(string folderName)
     {
-        var list = List.ToList();
-        var gone = list[index];
-        if (ids.Remove(gone.FolderName, out var id) && profile is not null) await profile.RemoveAsync(id);
-        folders.Delete(gone.FolderName);
-        list.RemoveAt(index);
-        Save(list);
+        if (ids.Remove(folderName, out var id) && profile is not null) await profile.RemoveAsync(id);
+        folders.Delete(folderName);
+        Save(List.Where(e => !Is(e, folderName)).ToList());
     }
+
+    private static bool Is(ExtensionConfig extension, string folderName) =>
+        string.Equals(extension.FolderName, folderName, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Takes newer versions of store extensions, quietly: one that fails stays as it was.</summary>
     public async Task UpdateAllAsync()
     {
         if (profile is null) return;
-        var updated = false;
-        var list = List.ToList();
-        foreach (var extension in list.Where(e => e.Store is not null))
+        foreach (var listed in List.Where(e => e.Store is not null))
         {
             try
             {
-                if (await DownloadAsync(extension.Store!, extension.Version) is not { } manifest) continue;
-                // Taken again from the same folder, it keeps its id and settings.
-                ids[extension.FolderName] = await profile.AddAsync(folders.PathOf(extension.FolderName));
-                extension.Version = manifest.Version;
-                updated = true;
+                if (await DownloadAsync(listed.Store!, listed.Version) is not { } manifest) continue;
+                // The list is read again: it can have changed in settings during the download.
+                if (List.FirstOrDefault(e => Is(e, listed.FolderName)) is not { } extension)
+                {
+                    folders.Delete(listed.FolderName);   // removed meanwhile; the download brought its folder back
+                    continue;
+                }
+                // Taken again from the same folder, it keeps its id and settings; it's switched for the open game at once.
+                var id = ids[extension.FolderName] = await profile.AddAsync(folders.PathOf(extension.FolderName));
+                await profile.SetOnAsync(id, extension.IsOnFor(openGame));
+                SaveVersion(extension.FolderName, manifest.Version);
             }
             catch (Exception) { }
         }
-        if (!updated) return;
+    }
+
+    private void SaveVersion(string folderName, string version)
+    {
+        var list = List.ToList();
+        if (list.FirstOrDefault(e => Is(e, folderName)) is not { } extension) return;
+        extension.Version = version;
         Save(list);
-        await SwitchToAsync(openGame);
     }
 
     /// <summary>After the settings window: an extension's games follow games renamed there.</summary>

@@ -544,6 +544,7 @@ public sealed partial class MainViewModel : ObservableObject,
     {
         Plays.FollowRenamedGames(settings.FinalFolder);
         Extensions?.FollowRenamedGames(settings.FinalFolder);
+        settings.Extensions?.Close();
         Lists.Chosen = Lists.Chosen.GroupBy(c => settings.FinalFolder(c.Key)!).ToDictionary(g => g.Key, g => g.Last().Value);
         Reference.SectionsOf = new(Reference.SectionsOf.GroupBy(c => settings.FinalFolder(c.Key)!).ToDictionary(g => g.Key, g => g.Last().Value), StringComparer.OrdinalIgnoreCase);
         Lists.NoLookup = new(Lists.NoLookup.Select(f => settings.FinalFolder(f)!), StringComparer.OrdinalIgnoreCase);
@@ -602,6 +603,7 @@ public sealed partial class MainViewModel : ObservableObject,
         // The game's folder can have gone since it was listed; never change another game instead.
         if (string.Equals(settings.SelectedGame?.FolderName, folder, StringComparison.OrdinalIgnoreCase)) await change(settings);
         if (settings.Error is { } error) StatusMessage = error;
+        settings.Extensions?.Close();
         Reload(folder, launchAutostart: false);
     }
 

@@ -9,8 +9,6 @@ using Sidecar.Core.Extensions;
 namespace Sidecar.App.ViewModels.Settings;
 
 /// <summary>The Extensions section on General: the list, and adding from the store or a folder.</summary>
-/// <param name="games">The games there are, for naming them.</param>
-/// <param name="openGame">The folder of the game open in the main window, which a new extension can be kept to.</param>
 public sealed partial class ExtensionsViewModel : ObservableObject
 {
     private readonly BrowserExtensions extensions;
@@ -19,12 +17,23 @@ public sealed partial class ExtensionsViewModel : ObservableObject
     private readonly ISettingsDialogs settingsDialogs;
     private readonly IReadOnlyList<GameEntry> games;
     private readonly string? openGame;
+    private readonly Func<string?, string?> finalFolder;
 
-    public ExtensionsViewModel(BrowserExtensions extensions, IQuestions questions, IFilePickers filePickers, ISettingsDialogs settingsDialogs, IReadOnlyList<GameEntry> games, string? openGame)
+    /// <param name="games">The games there are, for naming them.</param>
+    /// <param name="openGame">The folder of the game open in the main window, which a new extension can be kept to.</param>
+    /// <param name="finalFolder">Where a game's folder is now, after renames in the settings window that the list follows only once it closes.</param>
+    public ExtensionsViewModel(BrowserExtensions extensions, IQuestions questions, IFilePickers filePickers, ISettingsDialogs settingsDialogs, IReadOnlyList<GameEntry> games, string? openGame,
+        Func<string?, string?>? finalFolder = null)
     {
         (this.extensions, this.questions, this.filePickers, this.settingsDialogs, this.games, this.openGame) = (extensions, questions, filePickers, settingsDialogs, games, openGame);
+        this.finalFolder = finalFolder ?? (f => f);
+        // Started, updated or changed elsewhere: the rows, the Add buttons and the problem follow.
+        extensions.Changed += Refresh;
         Refresh();
     }
+
+    /// <summary>Stops following the extensions, when the settings window closes.</summary>
+    public void Close() => extensions.Changed -= Refresh;
 
     public ObservableCollection<ExtensionRowViewModel> Rows { get; } = [];
 
@@ -75,22 +84,22 @@ public sealed partial class ExtensionsViewModel : ObservableObject
 
     internal async Task SetOnAsync(ExtensionRowViewModel row, bool on)
     {
-        await Try(() => extensions.SetOffAsync(row.Index, !on));
+        await Try(() => extensions.SetOffAsync(row.FolderName, !on));
         Refresh();
     }
 
     internal async Task ChooseGamesAsync(ExtensionRowViewModel row)
     {
-        var current = extensions.List[row.Index].Games;
+        var current = row.Games?.Select(g => finalFolder(g) ?? g).ToList();
         if (await settingsDialogs.ChooseGames(row.Name, games.Select(g => (g.FolderName, g.DisplayName)).ToList(), current) is not { } chosen) return;
-        await Try(() => extensions.SetGamesAsync(row.Index, chosen.Games));
+        await Try(() => extensions.SetGamesAsync(row.FolderName, chosen.Games));
         Refresh();
     }
 
     internal async Task RemoveAsync(ExtensionRowViewModel row)
     {
         if (!await questions.Confirm("Remove extension", $"Remove {row.Name}? The settings it kept go too.", "Remove")) return;
-        await Try(() => extensions.RemoveAsync(row.Index));
+        await Try(() => extensions.RemoveAsync(row.FolderName));
         Refresh();
     }
 
@@ -103,8 +112,7 @@ public sealed partial class ExtensionsViewModel : ObservableObject
     private void Refresh()
     {
         Rows.Clear();
-        var list = extensions.List;
-        for (var i = 0; i < list.Count; i++) Rows.Add(new ExtensionRowViewModel(list[i], i, DescribeGames(list[i].Games), this));
+        foreach (var extension in extensions.List) Rows.Add(new ExtensionRowViewModel(extension, DescribeGames(extension.Games), this));
         Status ??= extensions.Problem;
         OnPropertyChanged(nameof(HasNone));
         OnPropertyChanged(nameof(CanAdd));
@@ -114,7 +122,7 @@ public sealed partial class ExtensionsViewModel : ObservableObject
     {
         null => "every game",
         [] => "no game",
-        _ => string.Join(", ", folders.Select(f => NameOf(f) ?? f)),
+        _ => string.Join(", ", folders.Select(f => NameOf(finalFolder(f)) ?? f)),
     };
 
     private string? NameOf(string? folder) =>

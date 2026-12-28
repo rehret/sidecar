@@ -31,19 +31,29 @@ public sealed class ExtensionFolders(string root)
             DeleteIfThere(incoming);
             throw;
         }
-        if (Directory.Exists(final)) Directory.Move(final, outgoing);
-        Directory.Move(incoming, final);
-        DeleteIfThere(outgoing);
+        var hadOne = Directory.Exists(final);
+        if (hadOne) Directory.Move(final, outgoing);
+        try { Directory.Move(incoming, final); }
+        catch
+        {
+            if (hadOne) Directory.Move(outgoing, final);
+            DeleteIfThere(incoming);
+            throw;
+        }
+        // The new files are in; a locked old file only leaves the old folder behind, which the next swap deletes.
+        try { DeleteIfThere(outgoing); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return final;
     }
 
-    /// <summary>A name for a folder copied in, from the extension's name, that no other extension has.</summary>
-    public string NewFolderName(string name)
+    /// <summary>A name for a folder copied in, from the extension's name, that no other extension has, on disk or listed.</summary>
+    public string NewFolderName(string name, IEnumerable<string>? listed = null)
     {
+        var taken = new HashSet<string>(listed ?? [], StringComparer.OrdinalIgnoreCase);
         var bare = new string(name.Select(c => char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : '-').ToArray()).Trim('-');
         if (bare.Length == 0) bare = "extension";
         var candidate = $"folder-{bare}";
-        for (var n = 2; Directory.Exists(PathOf(candidate)); n++) candidate = $"folder-{bare}-{n}";
+        for (var n = 2; Directory.Exists(PathOf(candidate)) || taken.Contains(candidate); n++) candidate = $"folder-{bare}-{n}";
         return candidate;
     }
 

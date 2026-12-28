@@ -18,6 +18,8 @@ public sealed class BrowserEngine
     // ICoreWebView2Environment, what the web view library takes.
     private static readonly Guid EnvironmentInterface = new("b96d755e-0319-4e92-a296-23436f46a1fc");
 
+    internal BrowserEngine() { }
+
     private CoreWebView2Environment? environment;
     private IntPtr pointer;
     private CoreWebView2Controller? hidden;
@@ -115,6 +117,14 @@ public sealed class BrowserEngine
     /// <summary>Whether an address is a page of an extension's own.</summary>
     public static bool IsExtensionPage(Uri address) => address.Scheme == "chrome-extension";
 
+    /// <summary>An engine whose switches wait for the extensions to start, as at startup, for tests.</summary>
+    internal static BrowserEngine WaitingToStart(TimeSpan queueWait)
+    {
+        var engine = new BrowserEngine { QueueWait = queueWait };
+        engine.settled = engine.ready.Task;
+        return engine;
+    }
+
     /// <summary>Pages may load: the extensions are started, or couldn't be.</summary>
     public void MarkStarted() => ready.TrySetResult();
 
@@ -126,10 +136,13 @@ public sealed class BrowserEngine
         return next;
     }
 
-    private static async Task RunAfter(Task before, Func<Task> work)
+    /// <summary>How long a switch waits for the one before it; one that never finishes mustn't stop every later one.</summary>
+    internal TimeSpan QueueWait { get; init; } = TimeSpan.FromSeconds(10);
+
+    private async Task RunAfter(Task before, Func<Task> work)
     {
-        try { await before; }
-        catch (Exception) { }   // what failed before was said there
+        try { await before.WaitAsync(QueueWait); }
+        catch (Exception) { }   // what failed before was said there; one taking too long is left running
         await work();
     }
 }

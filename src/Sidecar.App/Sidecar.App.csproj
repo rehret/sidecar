@@ -39,6 +39,10 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sidecar.App.Tests" />
+  </ItemGroup>
+
   <!-- WebView2's package also brings its WPF and Windows Forms controls, which Sidecar doesn't use and which clash with .NET's own WPF types. -->
   <Target Name="LeaveOutWebView2Controls" BeforeTargets="ResolveAssemblyReferences">
     <ItemGroup>
