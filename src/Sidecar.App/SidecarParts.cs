@@ -64,7 +64,7 @@ public static class SidecarParts
         builder.RegisterType<VelopackUpdater>().As<IUpdater>().SingleInstance();
         builder.RegisterType<Updates>().SingleInstance();
         builder.Register(c => new BrowserExtensions(c.Resolve<SettingsStore>(), new ExtensionFolders(ExtensionFolders.ForCurrentUser),
-            new ChromeStore(new HttpClient { Timeout = TimeSpan.FromMinutes(2) }), BrowserEngine.Shared)).SingleInstance();
+            new ChromeStore(new HttpClient { Timeout = TimeSpan.FromMinutes(2) }, BrowserEngine.Shared?.BrowserVersion ?? "0"), BrowserEngine.Shared)).SingleInstance();
         AddDialogs(builder);
     }
 

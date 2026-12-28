@@ -32,6 +32,9 @@ public sealed class BrowserEngine
 
     public bool AllowsExtensions => pointer != IntPtr.Zero;
 
+    /// <summary>The browser's version, such as 159.0.4402.78; null without the engine.</summary>
+    public string? BrowserVersion => environment?.BrowserVersionString;
+
     /// <summary>Done once the extensions are switched for the open game; pages wait for it before they load.</summary>
     public Task Settled => settled;
 

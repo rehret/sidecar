@@ -6,16 +6,14 @@ namespace Sidecar.Core.Extensions;
 /// <summary>
 /// The Chrome Web Store, through the address Chromium's updater uses. Google doesn't document it, so it can stop working.
 /// </summary>
-public sealed class ChromeStore(HttpClient http) : IExtensionStore
+/// <param name="browserVersion">The browser's version, such as 159.0.4402.78. The store offers only what that version runs, and nothing below an extension's minimum.</param>
+public sealed class ChromeStore(HttpClient http, string browserVersion) : IExtensionStore
 {
     private const string Address = "https://clients2.google.com/service/update2/crx";
 
-    /// <summary>The Chromium version the store is told, which decides what it offers. WebView2's own is newer.</summary>
-    private const string ChromiumVersion = "130.0";
-
     public async Task<StoreRelease?> FindNewerAsync(string id, string? version)
     {
-        var asked = $"{Address}?response=updatecheck&prodversion={ChromiumVersion}&acceptformat=crx3&x={Uri.EscapeDataString($"id={id}&v={version ?? "0.0.0.0"}&uc")}";
+        var asked = $"{Address}?response=updatecheck&prodversion={browserVersion}&acceptformat=crx3&x={Uri.EscapeDataString($"id={id}&v={version ?? "0.0.0.0"}&uc")}";
         return ReadAnswer(await http.GetStringAsync(asked), id);
     }
 
@@ -33,6 +31,7 @@ public sealed class ChromeStore(HttpClient http) : IExtensionStore
         var check = app.Elements().FirstOrDefault(e => e.Name.LocalName == "updatecheck")
             ?? throw new InvalidDataException("The store's answer has no version in it.");
         var checkStatus = (string?)check.Attribute("status");
+        // For an extension not added yet, this is also the answer when this browser is older than it needs.
         if (checkStatus == "noupdate") return null;
         if (checkStatus != "ok") throw new InvalidDataException($"The store doesn't offer this extension ({checkStatus}).");
         var codebase = (string?)check.Attribute("codebase") ?? throw new InvalidDataException("The store's answer has no download address.");

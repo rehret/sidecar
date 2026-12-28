@@ -15,6 +15,31 @@ public sealed class ChromeStoreTests
     public void A_newer_version_comes_with_its_address_and_hash() =>
         Assert.Equal(new StoreRelease("2026.1223.54", "https://clients2.googleusercontent.com/crx/blobs/x/U.crx", "f3f9e7"), ChromeStore.ReadAnswer(Offered, Id));
 
+    private sealed class Answering(string answer) : HttpMessageHandler
+    {
+        public List<Uri> Asked { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked.Add(request.RequestUri!);
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(answer) });
+        }
+    }
+
+    [Fact]
+    public async Task The_store_is_told_the_browsers_version_and_the_one_there_is()
+    {
+        // The store offers nothing to a browser older than an extension's minimum, as Bitwarden's was for 130.0.
+        var handler = new Answering(Offered);
+
+        var release = await new ChromeStore(new HttpClient(handler), "159.0.4402.78").FindNewerAsync(Id, "2026.1.1");
+
+        Assert.Equal("2026.1223.54", release?.Version);
+        var asked = Uri.UnescapeDataString(Assert.Single(handler.Asked).Query);
+        Assert.Contains("prodversion=159.0.4402.78", asked);
+        Assert.Contains($"x=id={Id}&v=2026.1.1&uc", asked);
+    }
+
     [Fact]
     public void Nothing_newer_is_null() => Assert.Null(ChromeStore.ReadAnswer(Current, Id));
 

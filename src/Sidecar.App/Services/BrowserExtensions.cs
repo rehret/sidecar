@@ -75,7 +75,7 @@ public sealed partial class BrowserExtensions(SettingsStore settings, ExtensionF
     {
         if (List.Any(e => e.Store == id)) throw new InvalidDataException("This extension is added already.");
         RequireProfile();
-        var manifest = await DownloadAsync(id, null) ?? throw new InvalidDataException("The store has no version of it to download.");
+        var manifest = await DownloadAsync(id, null) ?? throw new InvalidDataException("The store has no version of it for this browser.");
         return await InstallAsync(new ExtensionConfig { Name = manifest.Name, Store = id, Version = manifest.Version, Games = games });
     }
 
