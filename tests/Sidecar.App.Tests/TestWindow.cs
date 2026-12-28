@@ -17,7 +17,7 @@ internal static class TestWindow
     /// <param name="pictures">Pictures of web pages; none keeps them in a folder that stays empty.</param>
     /// <param name="layout">The window as it was left; none is a window used for the first time.</param>
     public static ILifetimeScope Open(SettingsStore store, AppLauncher launcher, Func<DateTime>? clock = null, IRecycleBin? recycleBin = null, SteamLibrary? steam = null,
-        FakeDialogs? dialogs = null, IDesktop? desktop = null, PagePictures? pictures = null, WindowLayout? layout = null)
+        FakeDialogs? dialogs = null, IDesktop? desktop = null, PagePictures? pictures = null, WindowLayout? layout = null, BrowserExtensions? extensions = null)
     {
         var builder = new ContainerBuilder();
         SidecarParts.AddWindowParts(builder);
@@ -29,12 +29,13 @@ internal static class TestWindow
         builder.RegisterInstance(steam ?? new SteamLibrary(null));
         builder.RegisterInstance(pictures ?? new PagePictures(Path.Combine(Path.GetTempPath(), "sidecar-no-pictures")));
         builder.RegisterInstance(desktop ?? new FakeDesktop());
+        if (extensions is not null) builder.RegisterInstance(extensions);
         builder.RegisterInstance(dialogs ?? new FakeDialogs()).As<IQuestions>().As<IFilePickers>().As<IGoalDialogs>().As<IReferenceDialogs>().As<ISettingsDialogs>().As<IJournalDialogs>();
         return builder.Build().BeginLifetimeScope(SidecarParts.WindowScope);
     }
 
     /// <summary>The window's view model, built the way the app builds it.</summary>
     public static MainViewModel Build(SettingsStore store, AppLauncher launcher, Func<DateTime>? clock = null, IRecycleBin? recycleBin = null, SteamLibrary? steam = null,
-        FakeDialogs? dialogs = null, IDesktop? desktop = null, PagePictures? pictures = null, WindowLayout? layout = null) =>
-        Open(store, launcher, clock, recycleBin, steam, dialogs, desktop, pictures, layout).Resolve<MainViewModel>();
+        FakeDialogs? dialogs = null, IDesktop? desktop = null, PagePictures? pictures = null, WindowLayout? layout = null, BrowserExtensions? extensions = null) =>
+        Open(store, launcher, clock, recycleBin, steam, dialogs, desktop, pictures, layout, extensions).Resolve<MainViewModel>();
 }

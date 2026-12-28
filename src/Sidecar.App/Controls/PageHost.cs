@@ -323,7 +323,11 @@ public sealed class PageHost : Panel
         view.NewWindowRequested += (_, e) =>
         {
             e.Handled = true;
-            if (e.Request is { } target) view.Navigate(target);
+            if (e.Request is not { } target) return;
+            // An extension's own page goes to the extension panel, not over the game's page.
+            var isElsewhere = BrowserEngine.IsExtensionPage(target) && !BrowserEngine.IsExtensionPage(view.Source ?? url) && BrowserEngine.Shared is not null;
+            if (isElsewhere) BrowserEngine.Shared!.ShowExtensionPage(target);
+            else view.Navigate(target);
         };
         return view;
     }

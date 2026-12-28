@@ -27,13 +27,14 @@ public sealed class BrowserExtensionsTests : IDisposable
 
     public void Dispose() { try { Directory.Delete(root, true); } catch (IOException) { } }
 
-    /// <summary>A store package of an extension with this name, version and manifest version.</summary>
-    private static byte[] Package(string name, string version, int manifestVersion = 3)
+    /// <summary>A store package of an extension with this name, version and manifest version, and a button when it has a popup.</summary>
+    private static byte[] Package(string name, string version, int manifestVersion = 3, string? popup = null)
     {
         var zip = new MemoryStream();
+        var button = popup is null ? "" : $$""", "action": { "default_popup": "{{popup}}", "default_icon": { "16": "i16.png", "48": "i48.png" } }""";
         using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, leaveOpen: true))
         using (var writer = new StreamWriter(archive.CreateEntry("manifest.json").Open()))
-            writer.Write($$"""{ "manifest_version": {{manifestVersion}}, "name": "{{name}}", "version": "{{version}}" }""");
+            writer.Write($$"""{ "manifest_version": {{manifestVersion}}, "name": "{{name}}", "version": "{{version}}"{{button}} }""");
         var package = new MemoryStream();
         package.Write("Cr24"u8);
         package.Write(BitConverter.GetBytes(3));
@@ -76,8 +77,8 @@ public sealed class BrowserExtensionsTests : IDisposable
         public Task RemoveAsync(string id) { On.Remove(id); return Task.CompletedTask; }
     }
 
-    private void Unpacked(string folderName, string name, string version) =>
-        folders.Replace(folderName, f => CrxFile.Unpack(Package(name, version), f));
+    private void Unpacked(string folderName, string name, string version, string? popup = null) =>
+        folders.Replace(folderName, f => CrxFile.Unpack(Package(name, version, popup: popup), f));
 
     [Fact]
     public async Task Each_starts_from_its_folder_and_only_those_for_the_open_game_are_on()
@@ -250,5 +251,68 @@ public sealed class BrowserExtensionsTests : IDisposable
         dialogs.Answers.Enqueue(new ChosenGames(null));
         await row.ChooseGamesCommand.ExecuteAsync(null);
         Assert.Equal("1, every game", section.Rows[0].Details);
+    }
+
+    /// <summary>A blocker without a button for every game, a password keeper for every game and a game helper for destiny-2.</summary>
+    private async Task StartThree()
+    {
+        Unpacked(Blocker, "Blocker", "1");
+        Unpacked("folder-keeper", "Keeper", "1", popup: "popup/index.html");
+        Unpacked(Helper, "Helper", "1", popup: "/helper.html");
+        settings.SaveExtensions([
+            new() { Name = "Blocker", Store = Blocker },
+            new() { Name = "Keeper", Folder = "folder-keeper" },
+            new() { Name = "Helper", Store = Helper, Games = ["destiny-2"] },
+        ]);
+        await extensions.StartAsync(profile, null);
+    }
+
+    [Fact]
+    public async Task Extensions_with_a_popup_on_in_the_game_have_one_to_open()
+    {
+        await StartThree();
+
+        Assert.Equal([new ExtensionPage("Keeper", new Uri("chrome-extension://id-folder-keeper/popup/index.html"), Path.Combine(folders.PathOf("folder-keeper"), "i48.png"))],
+            extensions.ListPopups("warframe"));
+        Assert.Equal(["Keeper", "Helper"], extensions.ListPopups("destiny-2").Select(p => p.Name));
+        Assert.Equal("id-" + Helper, extensions.ListPopups("destiny-2")[1].ExtensionId);
+        Assert.Equal("Helper", extensions.FindName("id-" + Helper));
+        Assert.Null(extensions.FindName("someone-elses"));
+    }
+
+    [Fact]
+    public async Task The_page_bar_has_the_open_games_buttons_and_the_panel_closes_with_its_extension()
+    {
+        await StartThree();
+        var config = Path.Combine(root, "config");
+        foreach (var (game, name) in new[] { ("destiny-2", "Destiny 2"), ("warframe", "Warframe") })
+        {
+            Directory.CreateDirectory(Path.Combine(config, "games", game));
+            File.WriteAllText(Path.Combine(config, "games", game, "game.yaml"), $"name: {name}\n");
+        }
+        settings.SaveConfigFolder(config);
+        var main = TestWindow.Build(settings, new Sidecar.Core.Apps.AppLauncher(new NoProcesses()), extensions: extensions);
+
+        main.SelectedGame = main.Games.Single(g => g.FolderName == "destiny-2");
+        Assert.Equal(["Keeper", "Helper"], main.ExtensionButtons.Select(b => b.Name));
+
+        main.ExtensionButtons[1].OpenCommand.Execute(null);
+        Assert.Equal("Helper", main.OpenExtensionPage?.Name);
+        main.ExtensionButtons[1].OpenCommand.Execute(null);   // its button again closes it
+        Assert.Null(main.OpenExtensionPage);
+
+        main.ExtensionButtons[1].OpenCommand.Execute(null);
+        main.SelectedGame = main.Games.Single(g => g.FolderName == "warframe");
+        Assert.Equal(["Keeper"], main.ExtensionButtons.Select(b => b.Name));
+        Assert.Null(main.OpenExtensionPage);
+
+        main.ShowExtensionPage(new Uri("chrome-extension://id-folder-keeper/welcome.html"));
+        Assert.Equal(new ExtensionPage("Keeper", new Uri("chrome-extension://id-folder-keeper/welcome.html")), main.OpenExtensionPage);
+    }
+
+    private sealed class NoProcesses : Sidecar.Core.Apps.IProcessHost
+    {
+        public IEnumerable<Sidecar.Core.Apps.RunningProcess> Running() => [];
+        public void Start(System.Diagnostics.ProcessStartInfo info) { }
     }
 }

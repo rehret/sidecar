@@ -51,6 +51,7 @@ public sealed partial class MainViewModel : ObservableObject,
         NowPlaying.Reloaded += () => { if (ShowsHome) Home.Refresh(); };
         NowPlaying.Reloaded += () => { if (SelectedGame is { } game) GameIcons.ReportChanged(game.FolderPath); };   // its icon file may be what changed
         messenger.RegisterAll(this);
+        if (extensions is not null) extensions.Changed += ShowExtensionButtons;
         Reload();
     }
 
@@ -68,6 +69,37 @@ public sealed partial class MainViewModel : ObservableObject,
 
     /// <summary>The browser extensions, switched as the game changes; none in tests.</summary>
     public BrowserExtensions? Extensions { get; }
+
+    /// <summary>The buttons of the open game's extensions that have a popup.</summary>
+    public ObservableCollection<ExtensionButtonViewModel> ExtensionButtons { get; } = [];
+
+    public bool HasExtensionButtons => ExtensionButtons.Count > 0;
+
+    /// <summary>What the extension panel shows: a popup, or a page an extension opened; null when it's closed.</summary>
+    [ObservableProperty] private ExtensionPage? openExtensionPage;
+
+    /// <summary>Opens a button's popup in the panel, or closes the panel when it's already showing it.</summary>
+    private void OpenExtensionPopup(ExtensionPage popup) =>
+        OpenExtensionPage = OpenExtensionPage == popup ? null : popup;
+
+    /// <summary>Shows a page an extension opened itself in the panel, named for the extension.</summary>
+    public void ShowExtensionPage(Uri address)
+    {
+        var name = Extensions?.FindName(address.Host) ?? "Extension";
+        OpenExtensionPage = new ExtensionPage(name, address);
+    }
+
+    [RelayCommand]
+    private void CloseExtensionPage() => OpenExtensionPage = null;
+
+    private void ShowExtensionButtons()
+    {
+        ExtensionButtons.Clear();
+        foreach (var popup in Extensions?.ListPopups(SelectedGame?.FolderName) ?? []) ExtensionButtons.Add(new ExtensionButtonViewModel(popup, OpenExtensionPopup));
+        // A page of an extension that's now off closes with it.
+        if (OpenExtensionPage is { } open && !ExtensionButtons.Any(b => b.Popup.ExtensionId == open.ExtensionId)) OpenExtensionPage = null;
+        OnPropertyChanged(nameof(HasExtensionButtons));
+    }
     public NoticeLineViewModel Notices { get; }
 
     /// <summary>Sidecar's updates; none in tests.</summary>
@@ -428,6 +460,7 @@ public sealed partial class MainViewModel : ObservableObject,
         Lists.Show(game);
         // Before the pages, which wait for it, so none loads with another game's extensions.
         _ = Extensions?.SwitchToAsync(game?.FolderName);
+        ShowExtensionButtons();
         ShowPages(game);
         apps.Show(game);
         foreach (var name in new[] { nameof(HasPages), nameof(ShowsPageBar), nameof(PagesHint), nameof(HasGame), nameof(HasApps), nameof(WindowTitle) }) OnPropertyChanged(name);

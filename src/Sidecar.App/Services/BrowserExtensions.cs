@@ -50,7 +50,30 @@ public sealed partial class BrowserExtensions(SettingsStore settings, ExtensionF
         }
         if (failed.Count > 0) Problem = "Some extensions couldn't start. " + string.Join(" ", failed);
         await SwitchAsync();
+        Changed?.Invoke();
     }
+
+    /// <summary>The popups of the extensions on in this game that have one, for their buttons.</summary>
+    public IReadOnlyList<ExtensionPage> ListPopups(string? gameFolder)
+    {
+        var popups = new List<ExtensionPage>();
+        foreach (var extension in List)
+        {
+            if (!extension.IsOnFor(gameFolder) || !ids.TryGetValue(extension.FolderName, out var id)) continue;
+            var folder = folders.PathOf(extension.FolderName);
+            ExtensionManifest manifest;
+            try { manifest = ExtensionManifest.Read(folder); }
+            catch (InvalidDataException) { continue; }
+            if (manifest.Popup is not { } popup) continue;
+            var icon = manifest.Icon is { } file ? Path.Combine(folder, file.TrimStart('/')) : null;
+            popups.Add(new ExtensionPage(extension.Name, new Uri($"chrome-extension://{id}/{popup.TrimStart('/')}"), icon));
+        }
+        return popups;
+    }
+
+    /// <summary>The name of the extension with this id, for a page it opened; null when it isn't one of the list.</summary>
+    public string? FindName(string id) =>
+        List.FirstOrDefault(e => ids.TryGetValue(e.FolderName, out var known) && string.Equals(known, id, StringComparison.OrdinalIgnoreCase))?.Name;
 
     /// <summary>Switches on those for this game or every game and off the rest. Pages wait until it's done.</summary>
     public Task SwitchToAsync(string? gameFolder)

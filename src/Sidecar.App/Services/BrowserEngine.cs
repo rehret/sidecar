@@ -35,6 +35,9 @@ public sealed class BrowserEngine
     /// <summary>The browser's version, such as 159.0.4402.78; null without the engine.</summary>
     public string? BrowserVersion => environment?.BrowserVersionString;
 
+    /// <summary>An extension wants one of its pages shown: one it opened itself, or one a page linked to.</summary>
+    public event Action<Uri>? ExtensionPageWanted;
+
     /// <summary>Done once the extensions are switched for the open game; pages wait for it before they load.</summary>
     public Task Settled => settled;
 
@@ -91,6 +94,12 @@ public sealed class BrowserEngine
             var handle = window.TryGetPlatformHandle()?.Handle ?? throw new InvalidOperationException("the window has no handle yet.");
             hidden = await environment.CreateCoreWebView2ControllerAsync(handle);
             hidden.IsVisible = false;
+            // A page opened where no web page is showing, such as by an extension's background script, goes to the panel too.
+            hidden.CoreWebView2.NewWindowRequested += (_, e) =>
+            {
+                e.Handled = true;
+                if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var address)) ShowExtensionPage(address);
+            };
             window.Closed += (_, _) => hidden?.Close();
             return new WebView2ExtensionProfile(hidden.CoreWebView2.Profile);
         }
@@ -100,6 +109,11 @@ public sealed class BrowserEngine
             return null;
         }
     }
+
+    public void ShowExtensionPage(Uri address) => Dispatcher.UIThread.Post(() => ExtensionPageWanted?.Invoke(address));
+
+    /// <summary>Whether an address is a page of an extension's own.</summary>
+    public static bool IsExtensionPage(Uri address) => address.Scheme == "chrome-extension";
 
     /// <summary>Pages may load: the extensions are started, or couldn't be.</summary>
     public void MarkStarted() => ready.TrySetResult();

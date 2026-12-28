@@ -62,6 +62,11 @@ public partial class MainWindow : Window
         Host.SearchChosen += answer => _ = ViewModel.Lists.UseSearch(answer);
         Host.PictureWanted = address => ViewModel.Reference.PictureWanted(address);
         Host.PictureTaken += () => ViewModel.Reference.ShowPictures();
+        if (BrowserEngine.Shared is { } engine)
+        {
+            engine.ExtensionPageWanted += OnExtensionPageWanted;
+            Closed += (_, _) => engine.ExtensionPageWanted -= OnExtensionPageWanted;
+        }
         Width = layout.Width;
         Height = layout.Height;
         if (layout.PlaceOn(Screens.All.Select(s => (s.WorkingArea.X, s.WorkingArea.Y, s.WorkingArea.Width, s.WorkingArea.Height))) is { } place)
@@ -93,6 +98,7 @@ public partial class MainWindow : Window
         {
             if (DataContext is not MainViewModel vm) return;
             if (vm.Updates is { } updates) updates.CloseWanted += Close;
+            vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.OpenExtensionPage)) ShowExtensionPage(vm.OpenExtensionPage); };
             vm.Lists.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ListsViewModel.HasPanel)) ApplyLayout(); };
             vm.Notes.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(NotesViewModel.HasGame)) ApplyLayout(); };
             vm.PropertyChanged += (_, e) =>
@@ -396,6 +402,20 @@ public partial class MainWindow : Window
 
     private async void OnEditApp(object? sender, RoutedEventArgs e) { if (ItemOf<AppButtonViewModel>(sender) is { } app) await ViewModel.EditApp(app); }
     private async void OnRemoveApp(object? sender, RoutedEventArgs e) { if (ItemOf<AppButtonViewModel>(sender) is { } app) await ViewModel.RemoveApp(app); }
+
+    private void OnExtensionPageWanted(Uri address) => (DataContext as MainViewModel)?.ShowExtensionPage(address);
+
+    /// <summary>Shows the extension panel's page in a web view of its own, made when it opens and dropped when it closes.</summary>
+    private void ShowExtensionPage(ExtensionPage? page)
+    {
+        if (page is null)
+        {
+            ExtensionView.Content = null;
+            return;
+        }
+        if (ExtensionView.Content is NativeWebView view) view.Navigate(page.Address);
+        else ExtensionView.Content = PageHost.CreateView(page.Address);
+    }
 
     /// <summary>Starts the extensions, then checks for Sidecar's updates and then theirs, without stopping the window.</summary>
     private async Task StartQuietWorkAsync()
