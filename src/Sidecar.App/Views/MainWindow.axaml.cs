@@ -10,6 +10,7 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Sidecar.App.Controls;
+using Sidecar.App.Services;
 using Sidecar.App.ViewModels.Lists;
 using Sidecar.App.ViewModels.Notes;
 using Sidecar.App.ViewModels.Settings;
@@ -85,7 +86,7 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) => scope?.Dispose();
         // Looked for once the window is up, so a slow network never holds up the start.
-        Opened += (_, _) => _ = (DataContext as MainViewModel)?.Updates?.CheckQuietlyAsync();
+        Opened += (_, _) => _ = StartQuietWorkAsync();
         // It can have been open since the last time, so "today" and what counts as last time may have moved on.
         Activated += (_, _) => { if (DataContext is MainViewModel { ShowsHome: true } vm) vm.Home.Refresh(); };
         DataContextChanged += (_, _) =>
@@ -395,4 +396,25 @@ public partial class MainWindow : Window
 
     private async void OnEditApp(object? sender, RoutedEventArgs e) { if (ItemOf<AppButtonViewModel>(sender) is { } app) await ViewModel.EditApp(app); }
     private async void OnRemoveApp(object? sender, RoutedEventArgs e) { if (ItemOf<AppButtonViewModel>(sender) is { } app) await ViewModel.RemoveApp(app); }
+
+    /// <summary>Starts the extensions, then checks for Sidecar's updates and then theirs, without stopping the window.</summary>
+    private async Task StartQuietWorkAsync()
+    {
+        if (DataContext is not MainViewModel viewModel) return;
+        var engine = BrowserEngine.Shared;
+        try
+        {
+            if (viewModel.Extensions is { } extensions)
+            {
+                var profile = engine is null ? null : await engine.AttachAsync(this);
+                await extensions.StartAsync(profile, engine?.Problem);
+            }
+        }
+        finally
+        {
+            engine?.MarkStarted();
+        }
+        if (viewModel.Updates is { } updates) await updates.CheckQuietlyAsync();
+        if (viewModel.Extensions is { } toUpdate) await toUpdate.UpdateAllAsync();
+    }
 }

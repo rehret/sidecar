@@ -14,5 +14,8 @@ public interface ISettingsDialogs
     Task ShowSites(SitesViewModel sites);
     /// <summary>Shows the pictures nothing uses, and asks whether to send them to the Recycle Bin.</summary>
     /// <param name="game">The one game they're from, or null when they're from every game.</param>
+    /// <summary>Which games an extension runs in: every game, or those ticked. Null when it was closed.</summary>
+    Task<ChosenGames?> ChooseGames(string extension, IReadOnlyList<(string Folder, string Name)> games, IReadOnlyList<string>? chosen);
+
     Task<bool> ConfirmPictureCleanup(IReadOnlyList<UnusedPicture> pictures, string? game);
 }

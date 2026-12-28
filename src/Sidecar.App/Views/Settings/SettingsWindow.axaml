@@ -86,6 +86,39 @@
               </StackPanel>
             </Border>
             <TextBlock Classes="hint" Text="Finds the pictures no note, text, card or list in any game uses, and sends them to the Recycle Bin once you agree. One game's menu does the same for that game." />
+            <StackPanel Spacing="8" IsVisible="{Binding Extensions, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Classes="heading" Text="Extensions" Margin="0,16,0,0" />
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="No extensions yet." IsVisible="{Binding Extensions.HasNone, FallbackValue=False}" />
+                  <ItemsControl ItemsSource="{Binding Extensions.Rows, FallbackValue={x:Null}}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vmSettings:ExtensionRowViewModel">
+                        <DockPanel Margin="0,0,0,8">
+                          <ToggleSwitch DockPanel.Dock="Left" IsChecked="{Binding IsOn}" OnContent="" OffContent="" MinWidth="0" Margin="0,0,8,0" VerticalAlignment="Center"
+                                        AutomationProperties.Name="{Binding Name}" ToolTip.Tip="On or off in every game" />
+                          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Button Content="Games..." Command="{Binding ChooseGamesCommand}" />
+                            <Button Content="Remove" Command="{Binding RemoveCommand}" />
+                          </StackPanel>
+                          <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Classes="hint" Text="{Binding Details}" TextWrapping="Wrap" ToolTip.Tip="{Binding Source}" />
+                          </StackPanel>
+                        </DockPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Content="Add from Chrome Web Store..." Command="{Binding Extensions.AddFromStoreCommand, FallbackValue={x:Null}}" IsEnabled="{Binding Extensions.CanAdd, FallbackValue=False}" />
+                    <Button Content="Add from folder..." Command="{Binding Extensions.AddFromFolderCommand, FallbackValue={x:Null}}" IsEnabled="{Binding Extensions.CanAdd, FallbackValue=False}" />
+                  </StackPanel>
+                  <TextBlock Classes="hint" Text="{Binding Extensions.Status, FallbackValue={x:Null}}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                             IsVisible="{Binding Extensions.Status, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+                </StackPanel>
+              </Border>
+              <TextBlock Classes="hint" Text="Extensions run in every web page Sidecar shows, in every game or only the ones you choose. Store extensions update when Sidecar starts." TextWrapping="Wrap" />
+            </StackPanel>
             <SelectableTextBlock Classes="hint" Text="{Binding Version}" Margin="0,16,0,0" />
             <DockPanel IsVisible="{Binding Updates, Converter={x:Static ObjectConverters.IsNotNull}}">
               <Button DockPanel.Dock="Left" Content="Check for updates" Command="{Binding Updates.CheckNowCommand, FallbackValue={x:Null}}" Margin="0,0,12,0" VerticalAlignment="Top" />

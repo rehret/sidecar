@@ -2,6 +2,7 @@ using Autofac;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Sidecar.App.Services;
 using Sidecar.App.ViewModels;
 using Sidecar.App.Views;
 using Sidecar.Core.Config;
@@ -23,6 +24,8 @@ public partial class App : Application
             var store = settingsPath is null ? SettingsStore.ForCurrentUser() : new SettingsStore(Path.GetFullPath(settingsPath));
             var layoutPath = WindowLayout.PathFor(store);
             var layout = WindowLayout.Load(layoutPath);
+            // Before any window, so every web view gets the engine that runs extensions.
+            BrowserEngine.Start();
             var builder = new ContainerBuilder();
             SidecarParts.AddWindowParts(builder);
             SidecarParts.AddThisMachine(builder, store, layout);

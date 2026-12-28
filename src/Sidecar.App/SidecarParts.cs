@@ -12,6 +12,7 @@ using Sidecar.App.ViewModels.Reference;
 using Sidecar.App.ViewModels.Settings;
 using Sidecar.Core.Apps;
 using Sidecar.Core.Config;
+using Sidecar.Core.Extensions;
 using Sidecar.Core.Notes;
 
 namespace Sidecar.App;
@@ -62,6 +63,8 @@ public static class SidecarParts
         builder.RegisterInstance(PagePictures.ForThisMachine);
         builder.RegisterType<VelopackUpdater>().As<IUpdater>().SingleInstance();
         builder.RegisterType<Updates>().SingleInstance();
+        builder.Register(c => new BrowserExtensions(c.Resolve<SettingsStore>(), new ExtensionFolders(ExtensionFolders.ForCurrentUser),
+            new ChromeStore(new HttpClient { Timeout = TimeSpan.FromMinutes(2) }), BrowserEngine.Shared)).SingleInstance();
         AddDialogs(builder);
     }
 

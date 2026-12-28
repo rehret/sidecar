@@ -41,9 +41,9 @@ public sealed partial class MainViewModel : ObservableObject,
     /// <param name="openSettings">Settings for a game, by its folder, with dialogs over this window: for the changes made from the sidebar.</param>
     public MainViewModel(NotesViewModel notes, ListsViewModel lists, ReferenceViewModel reference, HomeViewModel home, PlaySessions plays, NoticeLineViewModel notices,
         NowPlaying nowPlaying, GamePages pages, GameApps apps, StatusLine status, IMessenger messenger,
-        SettingsStore settingsStore, Func<string?, SettingsViewModel> openSettings, IQuestions questions, IFilePickers filePickers, IRecycleBin recycleBin, Lazy<SteamLibrary> steam, Updates? updates = null)
+        SettingsStore settingsStore, Func<string?, SettingsViewModel> openSettings, IQuestions questions, IFilePickers filePickers, IRecycleBin recycleBin, Lazy<SteamLibrary> steam, Updates? updates = null, BrowserExtensions? extensions = null)
     {
-        (Notes, Lists, Reference, Home, Plays, Notices, Updates) = (notes, lists, reference, home, plays, notices, updates);
+        (Notes, Lists, Reference, Home, Plays, Notices, Updates, Extensions) = (notes, lists, reference, home, plays, notices, updates, extensions);
         (NowPlaying, this.pages, this.apps, this.status, this.messenger) = (nowPlaying, pages, apps, status, messenger);
         (this.settingsStore, this.openSettings, this.questions, this.filePickers, this.recycleBin, this.steam) = (settingsStore, openSettings, questions, filePickers, recycleBin, steam);
         status.PropertyChanged += (_, _) => OnPropertyChanged(nameof(StatusMessage));
@@ -65,6 +65,9 @@ public sealed partial class MainViewModel : ObservableObject,
     public ReferenceViewModel Reference { get; }
     public HomeViewModel Home { get; }
     public PlaySessions Plays { get; }
+
+    /// <summary>The browser extensions, switched as the game changes; none in tests.</summary>
+    public BrowserExtensions? Extensions { get; }
     public NoticeLineViewModel Notices { get; }
 
     /// <summary>Sidecar's updates; none in tests.</summary>
@@ -423,6 +426,8 @@ public sealed partial class MainViewModel : ObservableObject,
         Notes.Show(game);
         Reference.Show(game);   // before the lists, which tell it to read again
         Lists.Show(game);
+        // Before the pages, which wait for it, so none loads with another game's extensions.
+        _ = Extensions?.SwitchToAsync(game?.FolderName);
         ShowPages(game);
         apps.Show(game);
         foreach (var name in new[] { nameof(HasPages), nameof(ShowsPageBar), nameof(PagesHint), nameof(HasGame), nameof(HasApps), nameof(WindowTitle) }) OnPropertyChanged(name);
@@ -505,6 +510,7 @@ public sealed partial class MainViewModel : ObservableObject,
     public void FollowSettings(SettingsViewModel settings, string configBefore)
     {
         Plays.FollowRenamedGames(settings.FinalFolder);
+        Extensions?.FollowRenamedGames(settings.FinalFolder);
         Lists.Chosen = Lists.Chosen.GroupBy(c => settings.FinalFolder(c.Key)!).ToDictionary(g => g.Key, g => g.Last().Value);
         Reference.SectionsOf = new(Reference.SectionsOf.GroupBy(c => settings.FinalFolder(c.Key)!).ToDictionary(g => g.Key, g => g.Last().Value), StringComparer.OrdinalIgnoreCase);
         Lists.NoLookup = new(Lists.NoLookup.Select(f => settings.FinalFolder(f)!), StringComparer.OrdinalIgnoreCase);

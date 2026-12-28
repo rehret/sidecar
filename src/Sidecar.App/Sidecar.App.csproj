@@ -35,7 +35,16 @@
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
     <!-- Installs and updates Sidecar. The vpk tool in .config/dotnet-tools.json packs releases and must be the same version. -->
     <PackageReference Include="Velopack" Version="1.2.161" />
+    <!-- Starts the browser engine with extensions allowed, which the web view library doesn't offer. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
   </ItemGroup>
+
+  <!-- WebView2's package also brings its WPF and Windows Forms controls, which Sidecar doesn't use and which clash with .NET's own WPF types. -->
+  <Target Name="LeaveOutWebView2Controls" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf' Or '%(Filename)' == 'Microsoft.Web.WebView2.WinForms'" />
+    </ItemGroup>
+  </Target>
 
   <!-- Debug symbols of the native drawing libraries, 105 MB that nobody here reads. -->
   <Target Name="LeaveOutNativeSymbols" AfterTargets="ComputeResolvedFilesToPublishList">

@@ -53,6 +53,7 @@ internal sealed class FakeDialogs : IQuestions, IFilePickers, IGoalDialogs, IRef
     public Task ShowSites(SitesViewModel sites) => Task.CompletedTask;
     /// <summary>The pictures the last clean-up offered.</summary>
     public IReadOnlyList<UnusedPicture>? Unused { get; private set; }
+    public Task<ChosenGames?> ChooseGames(string extension, IReadOnlyList<(string Folder, string Name)> games, IReadOnlyList<string>? chosen) => Task.FromResult((ChosenGames?)Answers.Dequeue());
     public Task<bool> ConfirmPictureCleanup(IReadOnlyList<UnusedPicture> pictures, string? game) { Unused = pictures; return Task.FromResult((bool)Answers.Dequeue()!); }
     /// <summary>What the last need form opened with.</summary>
     public RequirementChange? Need { get; private set; }

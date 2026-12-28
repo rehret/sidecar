@@ -60,7 +60,11 @@ public sealed class PageHost : Panel
     /// <summary>A card's page was kept a picture of.</summary>
     public event Action? PictureTaken;
 
+    /// <summary>How long a page waits for the extensions before it loads anyway.</summary>
+    private static readonly TimeSpan SwitchWait = TimeSpan.FromSeconds(10);
+
     private readonly Dictionary<PageViewModel, NativeWebView> views = [];
+    private Task? waitedOut;   // a switch that took too long, which pages stop waiting for
     private readonly DispatcherTimer addressTimer = new() { Interval = TimeSpan.FromSeconds(1) };
 
     public PageHost() => addressTimer.Tick += (_, _) => _ = RefreshState();
@@ -98,6 +102,17 @@ public sealed class PageHost : Panel
     /// <summary>A page loads when it's first in view, not before.</summary>
     private void ShowSelected()
     {
+        // The open game's extensions are switched on first, so a page never loads with another game's.
+        if (BrowserEngine.Shared?.Settled is { IsCompleted: false } switching && switching != waitedOut)
+        {
+            _ = switching.WaitAsync(SwitchWait).ContinueWith(waited =>
+            {
+                if (waited.Exception?.InnerException is TimeoutException) waitedOut = switching;
+                Dispatcher.UIThread.Post(ShowSelected);
+            }, TaskScheduler.Default);
+            foreach (var (open, shown) in views) shown.IsVisible = ReferenceEquals(open, SelectedPage);
+            return;
+        }
         if (IsVisible && SelectedPage is { IsCard: false } page && !views.ContainsKey(page) && Pages?.Contains(page) == true)
         {
             var view = CreateView(page.Current);
@@ -302,8 +317,7 @@ public sealed class PageHost : Panel
         var view = new NativeWebView { Source = url };
         view.EnvironmentRequested += (_, e) =>
         {
-            if (e is WindowsWebView2EnvironmentRequestedEventArgs webView2)
-                webView2.UserDataFolder = AppSettings.BrowserProfileFolder;
+            if (e is WindowsWebView2EnvironmentRequestedEventArgs webView2) BrowserEngine.Apply(webView2);
         };
         // Links that would open a new window load in the same tab instead.
         view.NewWindowRequested += (_, e) =>

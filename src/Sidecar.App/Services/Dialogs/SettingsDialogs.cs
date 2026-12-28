@@ -111,6 +111,32 @@ public sealed class SettingsDialogs(Window owner) : ISettingsDialogs
         return confirmed;
     }
 
+    public async Task<ChosenGames?> ChooseGames(string extension, IReadOnlyList<(string Folder, string Name)> games, IReadOnlyList<string>? chosen)
+    {
+        var every = new CheckBox { Content = "Every game", IsChecked = chosen is null };
+        var boxes = games.Select(g => new CheckBox
+        {
+            Content = g.Name, Tag = g.Folder, Margin = new Thickness(24, 0, 0, 0),
+            IsChecked = chosen?.Contains(g.Folder, StringComparer.OrdinalIgnoreCase) == true,
+        }).ToList();
+        void FollowEvery()
+        {
+            foreach (var box in boxes) box.IsEnabled = every.IsChecked != true;
+        }
+        every.IsCheckedChanged += (_, _) => FollowEvery();
+        FollowEvery();
+        var list = new StackPanel { Spacing = 4 };
+        list.Children.Add(every);
+        foreach (var box in boxes) list.Children.Add(box);
+        var accepted = false;
+        var window = DialogWindow.Build("Extension games", $"Which games does {extension} run in?", new ScrollViewer { MaxHeight = 380, Content = list },
+            [("Save", true), ("Cancel", false)], ok => accepted = ok);
+        await window.ShowDialog(owner);
+        if (!accepted) return null;
+        if (every.IsChecked == true) return new ChosenGames(null);
+        return new ChosenGames(boxes.Where(b => b.IsChecked == true).Select(b => (string)b.Tag!).ToList());
+    }
+
     /// <summary>The picture small, its file name under it, and its game's when there are several games.</summary>
     private static Control BuildTile(UnusedPicture picture, bool showGame)
     {
