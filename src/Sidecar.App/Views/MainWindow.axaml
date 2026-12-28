@@ -166,8 +166,14 @@
 
     <!-- The page, under its bar -->
     <DockPanel Grid.Column="1">
-      <!-- With the sidebar closed, what just happened shows here -->
-      <Panel x:Name="NoticeBelow" DockPanel.Dock="Bottom"><v:NoticeLine DataContext="{Binding Notices}" Margin="16,8" HorizontalAlignment="Left" /></Panel>
+      <!-- With the sidebar closed, what just happened, and an update waiting, show here -->
+      <StackPanel x:Name="NoticeBelow" DockPanel.Dock="Bottom">
+        <StackPanel Orientation="Horizontal" Spacing="10" Margin="16,8,16,0" IsVisible="{Binding Updates.ReadyNotice, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
+          <TextBlock Classes="hint" Text="{Binding Updates.ReadyNotice, FallbackValue={x:Null}}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+          <Button Classes="link" Content="Restart" Command="{Binding Updates.RestartCommand, FallbackValue={x:Null}}" VerticalAlignment="Center" ToolTip.Tip="Closes Sidecar, installs the new version and starts it" />
+        </StackPanel>
+        <v:NoticeLine DataContext="{Binding Notices}" Margin="16,8" HorizontalAlignment="Left" />
+      </StackPanel>
       <Border x:Name="PageBar" ZIndex="1" DockPanel.Dock="Top" Classes="bar over-page" Padding="6,0" BorderThickness="0,0,0,1">
         <DockPanel>
           <Button x:Name="SidebarToggle" DockPanel.Dock="Left" Classes="quiet" Click="OnSidebarToggle">

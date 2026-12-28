@@ -94,7 +94,9 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          if [ -f out/releases/assets.win.json ]; then
+          if [[ "$TAG" != *-* ]]; then
+            # A full release without its update index would never reach installed copies.
+            if [ ! -f out/releases/assets.win.json ]; then echo "The Velopack pack made no assets.win.json."; exit 1; fi
             # This version's installer, portable zip and packages, and the index installed copies read.
             # The previous release's package, downloaded for the delta, stays on its own release.
             mapfile -t files < <(jq -r '.[].RelativeFileName' out/releases/assets.win.json | sed 's|^|out/releases/|')

@@ -26,12 +26,28 @@ public sealed class VelopackUpdater : IUpdater
     {
         if (found is null) return;
         // Velopack's Update.exe waits up to 60 seconds for Sidecar to exit, then installs.
-        Manager.WaitExitThenApplyUpdates(found.TargetFullRelease, silent: true, restart: restart);
+        Manager.WaitExitThenApplyUpdates(found.TargetFullRelease, silent: true, restart: restart, RestartArguments(Environment.GetCommandLineArgs()[1..]));
+    }
+
+    /// <summary>
+    /// What the new version starts with: the same options, so --settings keeps its setup. --game is left out:
+    /// it starts that game's apps, and they're running already. The new version opens the last game instead.
+    /// </summary>
+    public static string[] RestartArguments(string[] args)
+    {
+        var kept = new List<string>();
+        for (var i = 0; i < args.Length; i++)
+        {
+            var isGame = string.Equals(args[i], "--game", StringComparison.OrdinalIgnoreCase);
+            if (isGame) i++;   // and the folder after it
+            else kept.Add(args[i]);
+        }
+        return [.. kept];
     }
 
     private UpdateManager Manager => manager.Value ?? throw new InvalidOperationException("Velopack wasn't started, so Sidecar can't update.");
 
-    /// <summary>Null when VelopackApp.Build().Run() never ran, as in tests: then Velopack can't tell where Sidecar is installed.</summary>
+    /// <summary>Null when Velopack can't tell where Sidecar is installed, such as when VelopackApp.Build().Run() never ran, as in tests.</summary>
     private static UpdateManager? Start()
     {
         try
@@ -39,8 +55,9 @@ public sealed class VelopackUpdater : IUpdater
             // Pre-releases, the rolling build included, are never offered.
             return new UpdateManager(new GithubSource(Repository, accessToken: null, prerelease: false));
         }
-        catch (InvalidOperationException)
+        catch (Exception)
         {
+            // Not started, or Velopack can't read where Sidecar is installed: either way it can't update.
             return null;
         }
     }
