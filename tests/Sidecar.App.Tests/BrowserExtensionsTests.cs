@@ -329,6 +329,26 @@ public sealed class BrowserExtensionsTests : IDisposable
     }
 
     [Fact]
+    public async Task Add_to_Sidecar_shows_only_over_an_extensions_store_page_and_goes_with_it()
+    {
+        var main = await OpenWindow();
+        main.SelectedGame = main.Games.Single(g => g.FolderName == "warframe");
+        main.OpenStoreCommand.Execute(null);
+        Assert.False(main.ShowsStoreAdd);   // the store's front page names no extension
+        var told = new List<string?>();
+        main.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+        main.SelectedPage!.Current = new Uri("https://chromewebstore.google.com/detail/dark-reader/ghbmnnjooekpmoecnnnilnnbdlolhkhi");
+        Assert.True(main.ShowsStoreAdd);
+        Assert.Contains(nameof(MainViewModel.ShowsStoreAdd), told);
+
+        told.Clear();
+        main.CloseLinked();
+        Assert.True(main.ShowsHome);
+        Assert.False(main.ShowsStoreAdd);
+        Assert.Contains(nameof(MainViewModel.ShowsStoreAdd), told);
+    }
+
+    [Fact]
     public async Task A_store_page_offers_Sidecars_own_add()
     {
         var dialogs = new FakeDialogs();

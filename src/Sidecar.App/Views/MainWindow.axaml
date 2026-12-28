@@ -231,16 +231,8 @@
               </Flyout>
             </Button.Flyout>
           </Button>
-          <Button DockPanel.Dock="Right" Classes="accent" Content="Add to Sidecar" Command="{Binding AddFromStorePageCommand}" Margin="4,0" VerticalAlignment="Center"
-                  ToolTip.Tip="Add this extension to Sidecar; the store's own button doesn't work here">
-            <Button.IsVisible>
-              <MultiBinding Converter="{x:Static BoolConverters.And}">
-                <Binding Path="ShowsPageBar" />
-                <Binding Path="HasExtensionsMenu" />
-                <Binding Path="SelectedPage.StoreExtensionId" Converter="{x:Static ObjectConverters.IsNotNull}" FallbackValue="False" />
-              </MultiBinding>
-            </Button.IsVisible>
-          </Button>
+          <Button DockPanel.Dock="Right" Classes="accent" Content="Add to Sidecar" Command="{Binding AddFromStorePageCommand}" IsVisible="{Binding ShowsStoreAdd}" Margin="4,0" VerticalAlignment="Center"
+                  ToolTip.Tip="Add this extension to Sidecar; the store's own button doesn't work here" />
           <Button x:Name="AddToList" DockPanel.Dock="Right" Classes="quiet" Click="OnAddToList" IsVisible="{Binding ShowsPageBar}"
                   ToolTip.Tip="Add this page to a list" AutomationProperties.Name="Add to list">
             <Path Classes="icon" Data="{StaticResource IconAddToList}" />

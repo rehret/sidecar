@@ -79,6 +79,9 @@ public sealed partial class MainViewModel : ObservableObject,
     /// <summary>The extensions button shows once extensions run, even with none added, for the store.</summary>
     public bool HasExtensionsMenu => Extensions?.IsRunning == true;
 
+    /// <summary>Add to Sidecar shows over an extension's store page, since the store's own button doesn't work here.</summary>
+    public bool ShowsStoreAdd => ShowsPageBar && HasExtensionsMenu && SelectedPage!.StoreExtensionId is not null;
+
     /// <summary>A button's popup is wanted, in a small window below the extensions button.</summary>
     public event Action<ExtensionPage>? ExtensionPopupWanted;
 
@@ -421,6 +424,7 @@ public sealed partial class MainViewModel : ObservableObject,
 
     private void OnPageMoved(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(PageViewModel.StoreExtensionId)) OnPropertyChanged(nameof(ShowsStoreAdd));
         if (e.PropertyName == nameof(PageViewModel.Current) && ShowsPage && SelectedPage is { } page && page == sender) Used(page);
     }
     public string WindowTitle => SelectedGame is null ? "Sidecar" : $"{SelectedGame.DisplayName} - Sidecar";
@@ -548,6 +552,7 @@ public sealed partial class MainViewModel : ObservableObject,
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
+        if (e.PropertyName is nameof(ShowsPageBar) or nameof(HasExtensionsMenu)) OnPropertyChanged(nameof(ShowsStoreAdd));
         if (e.PropertyName != nameof(SelectedPage) || showingPages) return;
         if (SelectedPage is null) GoHome(); else ShowPage();
     }
