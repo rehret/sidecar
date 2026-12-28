@@ -1,9 +1,14 @@
+using Sidecar.Core.Extensions;
+
 namespace Sidecar.Core.Config;
 
-/// <summary>Machine-level settings in %APPDATA%\Sidecar\settings.yaml: where the config folder is.</summary>
+/// <summary>Machine-level settings in %APPDATA%\Sidecar\settings.yaml: where the config folder is, and the browser extensions.</summary>
 public sealed class AppSettings
 {
     public string? ConfigFolder { get; set; }
+
+    /// <summary>Browser extensions, in the order they're listed.</summary>
+    public List<ExtensionConfig> Extensions { get; set; } = [];
 
     public static string SettingsFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Sidecar");

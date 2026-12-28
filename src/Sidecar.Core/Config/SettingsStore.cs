@@ -1,3 +1,4 @@
+using Sidecar.Core.Extensions;
 using Sidecar.Core.Yaml;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
@@ -28,4 +29,14 @@ public sealed class SettingsStore(string path)
     }
 
     public void SaveConfigFolder(string folder) => YamlFile.Edit(path, p => p.Set(["configFolder"], folder));
+
+    /// <summary>Writes the whole list of extensions in place of the one there.</summary>
+    public void SaveExtensions(IReadOnlyList<ExtensionConfig> extensions) => YamlFile.Edit(path, p =>
+    {
+        p.Remove(["extensions"]);
+        foreach (var extension in extensions)
+            p.Append(["extensions"], [
+                new("name", extension.Name), new("store", extension.Store), new("folder", extension.Folder), new("version", extension.Version),
+                new("off", extension.Off ? true : null), new("games", extension.Games?.ToArray())]);
+    });
 }
