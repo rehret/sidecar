@@ -41,7 +41,7 @@ public sealed class SharingGames : IDisposable
     public string OpenAll(string? into, Func<string, bool>? installed = null)
     {
         using var shared = SharedGame.Open(File, Work);
-        var merge = new GameMerge(shared, Theirs, into, new Bin(), installed ?? (_ => false));
+        var merge = new GameMerge(shared, Theirs, into, installed ?? (_ => false));
         return merge.Apply(merge.Parts.SelectMany(p => p.Items).Where(i => !i.IsAlreadyHere).ToList(), new DateOnly(2027, 1, 2));
     }
 

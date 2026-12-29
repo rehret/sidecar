@@ -4,6 +4,7 @@ using Sidecar.App.ViewModels;
 using Sidecar.App.ViewModels.Settings;
 using Sidecar.Core.Config;
 using Sidecar.Core.Extensions;
+using Sidecar.Core.Sharing;
 
 namespace Sidecar.App.Tests;
 
@@ -105,6 +106,52 @@ public sealed class BrowserExtensionsTests : IDisposable
         await extensions.SwitchToAsync("warframe");
         Assert.False(profile.On["id-" + Helper]);
         Assert.Null(extensions.Problem);
+    }
+
+    [Fact]
+    public async Task A_shared_game_carries_the_store_extensions_on_for_it_and_brings_new_ones_in_for_that_game_only()
+    {
+        const string Reader = "ghbmnnjooekpmoecnnnilnnbdlolhkhi";
+        Unpacked(Blocker, "Blocker", "1");
+        Unpacked(Helper, "Helper", "1");
+        Unpacked("folder-mine", "Mine", "1");
+        settings.SaveExtensions([
+            new() { Name = "Blocker", Store = Blocker, Version = "1" },
+            new() { Name = "Helper", Store = Helper, Version = "1", Games = ["warframe"] },
+            new() { Name = "Mine", Folder = "folder-mine" },
+        ]);
+        await extensions.StartAsync(profile, null);
+        var game = Path.Combine(root, "config", "games", "destiny-2");
+        Directory.CreateDirectory(game);
+        File.WriteAllText(Path.Combine(game, "game.yaml"), "name: Destiny 2\n");
+        var dialogs = new FakeDialogs();
+        var sharing = new GameSharing(dialogs, dialogs, dialogs, extensions, () => new DateOnly(2027, 1, 2));
+        var file = Path.Combine(root, "Destiny 2.sidecar");
+        dialogs.Answers.Enqueue((Func<IReadOnlyList<SharePart>, IReadOnlyList<ShareItem>>)(parts => parts.SelectMany(p => p.Items).ToList()));
+        dialogs.Answers.Enqueue(file);
+
+        await sharing.ShareAsync((ReadableGame)GameLibrary.LoadGame(game));
+
+        Assert.Equal(["Blocker"], dialogs.ShareOffered!.Single(p => p.Kind == SharePartKind.Extensions).Items.Select(i => i.Label));   // Helper is Warframe's, Mine isn't from the store
+
+        // As a friend who has the blocker already: the file's list is edited to add one they don't have.
+        using (var zip = ZipFile.Open(file, ZipArchiveMode.Update))
+        {
+            zip.GetEntry("share.yaml")!.Delete();
+            using var writer = new StreamWriter(zip.CreateEntry("share.yaml").Open());
+            writer.Write($"format: 1\nname: Destiny 2\nparts: [extensions]\nextensions:\n  - id: {Blocker}\n    name: Blocker\n  - id: {Reader}\n    name: Dark Reader\n");
+        }
+        store.Offered[Reader] = ("4.9", Package("Dark Reader", "4.9"));
+        dialogs.Answers.Enqueue(file);
+        dialogs.Answers.Enqueue(new Sidecar.App.Services.Dialogs.SharedGameTarget("destiny-2"));
+        dialogs.Answers.Enqueue((Func<IReadOnlyList<SharePart>, IReadOnlyList<ShareItem>>)(parts => parts.SelectMany(p => p.Items).Where(i => !i.IsAlreadyHere).ToList()));
+
+        await sharing.AddSharedAsync(Path.Combine(root, "config"), [("destiny-2", "Destiny 2")]);
+
+        Assert.Equal([("Blocker", true), ("Dark Reader", false)], dialogs.ShareOffered!.Single().Items.Select(i => (i.Label, i.IsAlreadyHere)));
+        var added = extensions.List.Single(e => e.Store == Reader);
+        Assert.Equal(["destiny-2"], added.Games);
+        Assert.Equal("Dark Reader is added from the Chrome Web Store.", dialogs.Informed.Last());
     }
 
     [Fact]

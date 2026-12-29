@@ -7,4 +7,8 @@ public interface IFilePickers
     Task<string?> PickPicture(string title, bool orProgram = false);
     /// <summary>Asks for pictures, tables or texts.</summary>
     Task<IReadOnlyList<string>> PickReferenceFiles(string title, bool several);
+    /// <summary>Asks for a .sidecar file to open.</summary>
+    Task<string?> PickSharedGame(string title);
+    /// <summary>Asks where to save a .sidecar file.</summary>
+    Task<string?> PickShareDestination(string title, string suggestedName);
 }

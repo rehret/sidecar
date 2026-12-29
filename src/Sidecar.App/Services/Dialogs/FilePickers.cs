@@ -27,6 +27,20 @@ public sealed class FilePickers(Window owner) : IFilePickers
     private static FilePickerFileType PicturesAndPrograms =>
         new("Pictures and programs") { Patterns = [.. FilePickerFileTypes.ImageAll.Patterns ?? [], "*.ico", "*.exe"] };
 
+    private static readonly FilePickerFileType SharedGames = new("Shared games") { Patterns = ["*.sidecar"] };
+
+    public async Task<string?> PickSharedGame(string title)
+    {
+        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = false, FileTypeFilter = [SharedGames] });
+        return files.FirstOrDefault()?.TryGetLocalPath();
+    }
+
+    public async Task<string?> PickShareDestination(string title, string suggestedName)
+    {
+        var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = title, SuggestedFileName = suggestedName, DefaultExtension = "sidecar", FileTypeChoices = [SharedGames], ShowOverwritePrompt = true });
+        return file?.TryGetLocalPath();
+    }
+
     public async Task<IReadOnlyList<string>> PickReferenceFiles(string title, bool several)
     {
         var fileType = new FilePickerFileType("Pictures, tables and text") { Patterns = [.. FilePickerFileTypes.ImageAll.Patterns ?? [], "*.csv", "*.md", "*.txt"] };

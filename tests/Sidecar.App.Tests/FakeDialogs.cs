@@ -3,6 +3,7 @@ using Sidecar.App.ViewModels.Settings;
 using Sidecar.Core.Config;
 using Sidecar.Core.Lists.Goals;
 using Sidecar.Core.Lists.Needs;
+using Sidecar.Core.Sharing;
 
 namespace Sidecar.App.Tests;
 
@@ -26,7 +27,9 @@ internal sealed class FakeDialogs : IQuestions, IFilePickers, IGoalDialogs, IRef
 
     public Task<bool> Confirm(string title, string message, string confirmText) => Task.FromResult((bool)Answers.Dequeue()!);
     public Task<int> Choose(string title, string message, params string[] options) => Task.FromResult((int)Answers.Dequeue()!);
-    public Task Inform(string title, string message) => Task.CompletedTask;
+    public Task Inform(string title, string message) { Informed.Add(message); return Task.CompletedTask; }
+    /// <summary>What every message said, in order.</summary>
+    public List<string> Informed { get; } = [];
     /// <summary>What the last list to pick from held.</summary>
     public IReadOnlyList<string> Pickable { get; private set; } = [];
     public Task<int?> Pick(string title, string message, IReadOnlyList<string> options) { Pickable = options; return Task.FromResult(Answers.Dequeue() is string picked ? options.ToList().IndexOf(picked) : (int?)null); }
@@ -67,4 +70,21 @@ internal sealed class FakeDialogs : IQuestions, IFilePickers, IGoalDialogs, IRef
     public Task<RequirementChange?> EditNeed(RequirementChange need) { Need = need; return Task.FromResult(Answers.Dequeue() is Func<RequirementChange, RequirementChange> edit ? edit(need) : null); }
     public Task<GoalAnswer?> EditGoal(GoalAnswer goal) => Task.FromResult(Answers.Dequeue() switch { string title => goal with { Title = title }, GoalAnswer typed => typed, _ => null });
     public Task<string?> PickFolder(string title) => Task.FromResult((string?)Answers.Dequeue());
+    public Task<string?> PickSharedGame(string title) => Task.FromResult((string?)Answers.Dequeue());
+    public Task<string?> PickShareDestination(string title, string suggestedName) { SuggestedShareName = suggestedName; return Task.FromResult((string?)Answers.Dequeue()); }
+    public string? SuggestedShareName { get; private set; }
+    /// <summary>The parts the last checkbox tree offered. The answer is a function picking from them, or null for Cancel.</summary>
+    public IReadOnlyList<SharePart>? ShareOffered { get; private set; }
+    public Task<IReadOnlyList<ShareItem>?> ChooseShareParts(string title, string message, IReadOnlyList<SharePart> parts, string action)
+    {
+        ShareOffered = parts;
+        return Task.FromResult(Answers.Dequeue() is Func<IReadOnlyList<SharePart>, IReadOnlyList<ShareItem>> choose ? choose(parts) : null);
+    }
+    /// <summary>The game the target dialog opened with picked.</summary>
+    public string? TargetPicked { get; private set; }
+    public Task<SharedGameTarget?> ChooseSharedGameTarget(string name, IReadOnlyList<(string Folder, string Name)> games, string? picked)
+    {
+        TargetPicked = picked;
+        return Task.FromResult((SharedGameTarget?)Answers.Dequeue());
+    }
 }

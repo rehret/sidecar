@@ -1,5 +1,6 @@
 using Sidecar.App.ViewModels.Settings;
 using Sidecar.Core.Config;
+using Sidecar.Core.Sharing;
 
 namespace Sidecar.App.Services.Dialogs;
 
@@ -16,6 +17,14 @@ public interface ISettingsDialogs
     /// <param name="game">The one game they're from, or null when they're from every game.</param>
     /// <summary>Which games an extension runs in: every game, or those ticked. Null when it was closed.</summary>
     Task<ChosenGames?> ChooseGames(string extension, IReadOnlyList<(string Folder, string Name)> games, IReadOnlyList<string>? chosen);
+
+    /// <summary>The checkbox tree for sharing a game or bringing one in. Null when it was closed.</summary>
+    /// <param name="action">The accepting button's text.</param>
+    Task<IReadOnlyList<ShareItem>?> ChooseShareParts(string title, string message, IReadOnlyList<SharePart> parts, string action);
+
+    /// <summary>Which game a shared game goes into: one of the person's, or a new one. Null when it was closed.</summary>
+    /// <param name="picked">The folder picked to start with; null picks a new game.</param>
+    Task<SharedGameTarget?> ChooseSharedGameTarget(string name, IReadOnlyList<(string Folder, string Name)> games, string? picked);
 
     Task<bool> ConfirmPictureCleanup(IReadOnlyList<UnusedPicture> pictures, string? game);
 }

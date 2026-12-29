@@ -28,6 +28,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public SettingsViewModel(SettingsStore store, string? selectFolder, IQuestions questions, IFilePickers filePickers, ISettingsDialogs settingsDialogs, IRecycleBin? recycleBin = null, Updates? updates = null, BrowserExtensions? extensions = null)
     {
         (this.store, this.questions, this.filePickers, this.settingsDialogs, this.recycleBin, Updates) = (store, questions, filePickers, settingsDialogs, recycleBin, updates);
+        sharing = new GameSharing(questions, filePickers, settingsDialogs, extensions, () => DateOnly.FromDateTime(DateTime.Now));
         Reload(selectFolder);
         if (extensions is not null) Extensions = new ExtensionsViewModel(extensions, questions, filePickers, settingsDialogs, Games, selectFolder, FinalFolder);
     }
@@ -36,6 +37,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IFilePickers filePickers;
     private readonly ISettingsDialogs settingsDialogs;
     private readonly IRecycleBin? recycleBin;
+    private readonly GameSharing sharing;
 
     public ObservableCollection<GameEntry> Games { get; } = [];
     public ObservableCollection<PageConfig> Pages { get; } = [];
@@ -205,6 +207,24 @@ public sealed partial class SettingsViewModel : ObservableObject
         Apply(() => folder = Editor.CreateGame(name));
         if (folder is null) return;
         AddedFolder = folder;
+        Reload(folder);
+    }
+
+    /// <summary>Writes the game's setup to a .sidecar file to send someone.</summary>
+    [RelayCommand]
+    private async Task ShareGame()
+    {
+        if (SelectedGame is ReadableGame game) await sharing.ShareAsync(game);
+    }
+
+    /// <summary>Brings in a .sidecar file someone sent: as a new game, or into one of the games.</summary>
+    [RelayCommand]
+    private async Task AddSharedGame()
+    {
+        var games = Games.OfType<ReadableGame>().Select(g => (g.FolderName, g.DisplayName)).ToList();
+        var folder = await sharing.AddSharedAsync(ConfigFolder, games);
+        if (folder is null) return;
+        if (!games.Any(g => g.FolderName == folder)) AddedFolder = folder;
         Reload(folder);
     }
 

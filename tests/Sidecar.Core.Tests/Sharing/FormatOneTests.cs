@@ -82,7 +82,7 @@ public sealed class FormatOneTests : IDisposable
             }
 
         using var shared = SharedGame.Open(games.File, games.Work);
-        var merge = new GameMerge(shared, games.Theirs, null, new SharingGames.Bin(), _ => false);
+        var merge = new GameMerge(shared, games.Theirs, null, _ => false);
         var parts = merge.Parts;
         var folder = merge.Apply(parts.SelectMany(p => p.Items).ToList(), new DateOnly(2027, 1, 2));
 

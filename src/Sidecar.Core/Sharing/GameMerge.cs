@@ -17,7 +17,6 @@ public sealed class GameMerge
 {
     private readonly SharedGame shared;
     private readonly string configFolder;
-    private readonly IRecycleBin recycleBin;
     private readonly Func<string, bool> isInstalled;
     private readonly GameConfig sharedConfig;
     private readonly IReadOnlyList<GoalListDefinition> sharedLists;
@@ -27,12 +26,12 @@ public sealed class GameMerge
 
     /// <param name="target">The folder name of the game it comes into, or null for a new game.</param>
     /// <param name="isInstalled">Whether the person has an extension, by its store id, on or off.</param>
-    public GameMerge(SharedGame shared, string configFolder, string? target, IRecycleBin recycleBin, Func<string, bool> isInstalled)
+    public GameMerge(SharedGame shared, string configFolder, string? target, Func<string, bool> isInstalled)
     {
-        (this.shared, this.configFolder, Target, this.recycleBin, this.isInstalled) = (shared, configFolder, target, recycleBin, isInstalled);
+        (this.shared, this.configFolder, Target, this.isInstalled) = (shared, configFolder, target, isInstalled);
         var known = shared.Manifest.KnownParts;
         bool Has(SharePartKind kind) => known.Contains(kind);
-        sharedReferences = Has(SharePartKind.Reference) ? new ReferenceFiles(shared.Folder, recycleBin).Load().Items.Where(i => i is not FileCard { IsMissing: true }).ToList() : [];
+        sharedReferences = Has(SharePartKind.Reference) ? new ReferenceFiles(shared.Folder, NothingDeleted.Instance).Load().Items.Where(i => i is not FileCard { IsMissing: true }).ToList() : [];
         var config = (GameLibrary.LoadGame(shared.Folder) as ReadableGame)?.Config ?? new GameConfig();
         sharedConfig = new GameConfig
         {
@@ -60,7 +59,7 @@ public sealed class GameMerge
     {
         get
         {
-            var here = Here.Read(TargetPath, recycleBin);
+            var here = Here.Read(TargetPath);
             var match = new ReferenceMatch(sharedReferences, here, shared.Folder);
             var parts = new List<SharePart>
             {
@@ -93,12 +92,12 @@ public sealed class GameMerge
     public string Apply(IReadOnlyCollection<ShareItem> chosen, DateOnly today)
     {
         bool Picked(SharePartKind kind, string key) => chosen.Any(c => c.Kind == kind && c.Key == key);
-        var editor = new GameEditor(configFolder, recycleBin);
+        var editor = new GameEditor(configFolder, NothingDeleted.Instance);
         var folder = Target ?? CreateGame(editor);
         var game = Path.Combine(GameLibrary.GamesFolder(configFolder), folder);
-        var here = Here.Read(game, recycleBin);
+        var here = Here.Read(game);
         var match = new ReferenceMatch(sharedReferences, here, shared.Folder);
-        var references = new ReferenceFiles(game, recycleBin);
+        var references = new ReferenceFiles(game, NothingDeleted.Instance);
         var ids = new IdMap(match, sharedReferences.Where((_, at) => Picked(SharePartKind.Reference, at.ToString())).ToList(), here, references);
 
         AddReference(game, here, match, ids, chosen, today);
@@ -106,7 +105,7 @@ public sealed class GameMerge
             if (Picked(SharePartKind.Pages, at.ToString()) && !here.HasPage(page, match)) AddPage(editor, folder, page, ids);
         foreach (var (lookup, at) in sharedConfig.Lookup.Select((l, at) => (l, at)))
             if (Picked(SharePartKind.Lookups, at.ToString()) && !here.HasLookup(lookup)) AddLookup(game, lookup);
-        here = Here.Read(game, recycleBin);   // the look-up sites just added name the terms' sites
+        here = Here.Read(game);   // the look-up sites just added name the terms' sites
         foreach (var name in SharedPictures())
             if (Picked(SharePartKind.Pictures, name) && !here.HasPicture(name)) File.Copy(GamePicture.Find(shared.Folder, name)!, Path.Combine(game, Path.GetFileName(GamePicture.Find(shared.Folder, name)!)));
         foreach (var list in sharedLists)
@@ -285,10 +284,10 @@ public sealed class GameMerge
         public IReadOnlyList<GoalListDefinition> Lists { get; private init; } = [];
         public IReadOnlyList<Term> Terms { get; private init; } = [];
 
-        public static Here Read(string? game, IRecycleBin recycleBin)
+        public static Here Read(string? game)
         {
             if (game is null || !Directory.Exists(game)) return new Here();
-            var references = new ReferenceFiles(game, recycleBin);
+            var references = new ReferenceFiles(game, NothingDeleted.Instance);
             var folder = references.Folder;
             return new Here
             {

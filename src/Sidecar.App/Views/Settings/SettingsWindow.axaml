@@ -29,6 +29,9 @@
             <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding AddGameCommand}" ToolTip.Tip="Add game" AutomationProperties.Name="Add game">
               <Path Classes="icon" Data="{StaticResource IconPlus}" />
             </Button>
+            <Button DockPanel.Dock="Right" Classes="quiet small" Command="{Binding AddSharedGameCommand}" ToolTip.Tip="Add a shared game..." AutomationProperties.Name="Add a shared game">
+              <Path Classes="icon" Data="{StaticResource IconImport}" />
+            </Button>
             <TextBlock Text="Games" />
           </DockPanel>
         </StackPanel>
@@ -45,11 +48,12 @@
     <DockPanel Grid.Column="1">
       <Border DockPanel.Dock="Top" Classes="bar" Padding="24,0,140,0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Classes="quiet" IsVisible="{Binding !GeneralOpen}" ToolTip.Tip="Open, clean up or delete this game" AutomationProperties.Name="Game actions">
+          <Button DockPanel.Dock="Right" Classes="quiet" IsVisible="{Binding !GeneralOpen}" ToolTip.Tip="Open, share, clean up or delete this game" AutomationProperties.Name="Game actions">
             <Path Classes="icon dots" Data="{StaticResource IconMore}" />
             <Button.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedRight">
                 <MenuItem Header="Open folder" Command="{Binding OpenGameFolderCommand}" />
+                <MenuItem Header="Share..." Command="{Binding ShareGameCommand}" />
                 <MenuItem Header="Clean up unused pictures..." Command="{Binding CleanUpPicturesCommand}" />
                 <MenuItem Header="Delete game..." Command="{Binding DeleteGameCommand}" />
               </MenuFlyout>

@@ -34,7 +34,7 @@ public sealed class GameShare
         var lists = Directory.Exists(ListFiles.SharedLists(gameFolder))
             ? ListFiles.AllLists(gameFolder).Where(l => l.Shared && l.Readable).OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).ToList()
             : [];
-        var references = new ReferenceFiles(gameFolder, NoRecycleBin.Instance).Load().Items.Where(i => i is not FileCard { IsMissing: true }).ToList();
+        var references = new ReferenceFiles(gameFolder, NothingDeleted.Instance).Load().Items.Where(i => i is not FileCard { IsMissing: true }).ToList();
         return new GameShare(gameFolder, readable.Config, lists, references, extensions);
     }
 
@@ -210,12 +210,4 @@ public sealed class GameShare
     private static byte[] Encode(string text) => new UTF8Encoding(false).GetBytes(text);
 
     private static string Decode(byte[] data) => TextFile.Decode(data).Text;
-
-    /// <summary>Nothing is deleted while sharing; reading reference items needs one anyway.</summary>
-    private sealed class NoRecycleBin : IRecycleBin
-    {
-        public static readonly NoRecycleBin Instance = new();
-        public void Delete(string path) => throw new InvalidOperationException("Sharing deletes nothing.");
-        public void DeleteFolder(string path) => throw new InvalidOperationException("Sharing deletes nothing.");
-    }
 }

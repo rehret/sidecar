@@ -10,6 +10,7 @@ using Sidecar.App.Services.Pictures;
 using Sidecar.App.ViewModels.Settings;
 using Sidecar.App.Views.Settings;
 using Sidecar.Core.Config;
+using Sidecar.Core.Sharing;
 
 namespace Sidecar.App.Services.Dialogs;
 
@@ -135,6 +136,34 @@ public sealed class SettingsDialogs(Window owner) : ISettingsDialogs
         if (!accepted) return null;
         if (every.IsChecked == true) return new ChosenGames(null);
         return new ChosenGames(boxes.Where(b => b.IsChecked == true).Select(b => (string)b.Tag!).ToList());
+    }
+
+    public async Task<IReadOnlyList<ShareItem>?> ChooseShareParts(string title, string message, IReadOnlyList<SharePart> parts, string action)
+    {
+        var tree = new ShareChoiceTree(parts);
+        var accepted = false;
+        var window = DialogWindow.Build(title, message, tree.View, [(action, true), ("Cancel", false)], ok => accepted = ok, () => tree.Chosen.Count > 0);
+        await window.ShowDialog(owner);
+        return accepted ? tree.Chosen : null;
+    }
+
+    public async Task<SharedGameTarget?> ChooseSharedGameTarget(string name, IReadOnlyList<(string Folder, string Name)> games, string? picked)
+    {
+        var fresh = new RadioButton { Content = $"A new game called {name}", GroupName = "target", IsChecked = picked is null };
+        var buttons = games.Select(g => new RadioButton
+        {
+            Content = $"Add to {g.Name}", Tag = g.Folder, GroupName = "target",
+            IsChecked = string.Equals(g.Folder, picked, StringComparison.OrdinalIgnoreCase),
+        }).ToList();
+        var list = new StackPanel { Spacing = 4 };
+        list.Children.Add(fresh);
+        foreach (var button in buttons) list.Children.Add(button);
+        var accepted = false;
+        var window = DialogWindow.Build("Add a shared game", $"Where does {name} go? Adding to a game only adds what it doesn't have.", new ScrollViewer { MaxHeight = 380, Content = list },
+            [("Next", true), ("Cancel", false)], ok => accepted = ok);
+        await window.ShowDialog(owner);
+        if (!accepted) return null;
+        return new SharedGameTarget(buttons.FirstOrDefault(b => b.IsChecked == true)?.Tag as string);
     }
 
     /// <summary>The picture small, its file name under it, and its game's when there are several games.</summary>

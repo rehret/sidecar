@@ -111,7 +111,7 @@ public sealed class GameMergeTests : IDisposable
         var before = Directory.EnumerateFiles(games.TheirGame(folder), "*", SearchOption.AllDirectories).ToDictionary(f => f, Read);
 
         using var shared = SharedGame.Open(games.File, games.Work);
-        var parts = new GameMerge(shared, games.Theirs, folder, new SharingGames.Bin(), _ => false).Parts;
+        var parts = new GameMerge(shared, games.Theirs, folder, _ => false).Parts;
         games.OpenAll(into: folder);
 
         Assert.All(parts, p => Assert.True(p.IsAlreadyHere, p.Kind.ToString()));
@@ -257,7 +257,7 @@ public sealed class GameMergeTests : IDisposable
         games.ShareAll(extensions: [new SharedExtension("aaaabbbbccccddddeeeeffffgggghhhh", "Reader"), new SharedExtension("ppppoooonnnnmmmmllllkkkkjjjjiiii", "Blocker")]);
 
         using var shared = SharedGame.Open(games.File, games.Work);
-        var part = new GameMerge(shared, games.Theirs, null, new SharingGames.Bin(), id => id.StartsWith('a')).Parts.Single(p => p.Kind == SharePartKind.Extensions);
+        var part = new GameMerge(shared, games.Theirs, null, id => id.StartsWith('a')).Parts.Single(p => p.Kind == SharePartKind.Extensions);
 
         Assert.Equal([("Reader", true), ("Blocker", false)], part.Items.Select(i => (i.Label, i.IsAlreadyHere)));
     }
