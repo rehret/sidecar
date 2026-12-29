@@ -25,6 +25,9 @@ internal sealed class GoalListFile
         YamlFile.Edit(list.Path, patcher => change(new GoalListFile(patcher)));
     }
 
+    /// <summary>A list's text being changed in memory, such as one from a shared game.</summary>
+    public static GoalListFile Over(YamlPatcher patcher) => new(patcher);
+
     /// <summary>Writes a new list file with only a name.</summary>
     public static void Create(string path, string name) => YamlFile.Edit(path, patcher => patcher.Set(["name"], name));
 

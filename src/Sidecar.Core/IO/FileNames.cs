@@ -22,6 +22,14 @@ public static class FileNames
         return Reserved.Contains(clean.Split('.')[0].TrimEnd()) ? "_" + clean : clean;
     }
 
+    /// <summary>Whether a name from elsewhere can be a file's name as it is: no folders, nothing Windows refuses or reserves.</summary>
+    public static bool IsSafe(string name) =>
+        name.Length is > 0 and <= 255
+        && name.IndexOfAny([.. Path.GetInvalidFileNameChars(), '/', '\\', ':']) < 0
+        && name == name.Trim().TrimEnd('.')
+        && name is not ("." or "..")
+        && !Reserved.Contains(name.Split('.')[0].TrimEnd());
+
     /// <summary>The name with the extension, with " 2", " 3"... when that's taken.</summary>
     public static string Unused(string name, string extension, Func<string, bool> taken)
     {

@@ -9,6 +9,11 @@ public static class GamePicture
     public const string Picture = "picture", Icon = "icon";
     private static readonly string[] Extensions = [".jpg", ".png", ".webp", ".gif", ".bmp", ".jpeg", ".ico"];
 
+    /// <summary>Whether a file name is one of a game's own pictures: icon or picture, with an extension Sidecar shows.</summary>
+    public static bool IsPictureFile(string fileName) =>
+        new[] { Picture, Icon }.Contains(Path.GetFileNameWithoutExtension(fileName), StringComparer.OrdinalIgnoreCase)
+        && Extensions.Contains(Path.GetExtension(fileName), StringComparer.OrdinalIgnoreCase);
+
     public static string? Find(string gameFolder, string name = Picture) => Extensions.Select(e => Path.Combine(gameFolder, name + e)).FirstOrDefault(File.Exists);
 
     /// <summary>Gives the game a picture or an icon. The one it had goes to the Recycle Bin.</summary>
