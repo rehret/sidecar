@@ -183,6 +183,25 @@ public sealed class GameMergeTests : IDisposable
     }
 
     [Fact]
+    public void A_ticked_page_whose_card_wasnt_ticked_is_said_to_be_left_out()
+    {
+        MyGame(reference: """
+            items:
+              - title: Punch guide
+                url: https://guide.example/punch
+                id: punch
+            """);
+        games.ShareAll();
+        using var shared = SharedGame.Open(games.File, games.Work);
+        var merge = new GameMerge(shared, games.Theirs, null, _ => false);
+
+        var folder = merge.Apply(merge.Parts.Where(p => p.Kind == SharePartKind.Pages).SelectMany(p => p.Items).ToList(), new DateOnly(2027, 1, 2));
+
+        Assert.Equal(["DIM"], ((ReadableGame)GameLibrary.LoadGame(games.TheirGame(folder))).Config.Pages.Select(p => p.Title));
+        Assert.Equal(["Left out the page Punch card: it shows a reference card that wasn't ticked."], merge.Skipped);
+    }
+
+    [Fact]
     public void A_card_left_out_of_the_share_is_taken_off_the_entries_that_pointed_at_it()
     {
         MyGame(reference: """

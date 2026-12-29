@@ -13,18 +13,23 @@ public sealed class GameSharing(IQuestions questions, IFilePickers filePickers, 
     public async Task ShareAsync(ReadableGame game)
     {
         GameShare share;
-        try { share = GameShare.Read(game.FolderPath, StoreExtensionsFor(game.FolderName)); }
-        catch (SharedGameException e)
+        IReadOnlyList<SharePart> parts;
+        try
+        {
+            share = GameShare.Read(game.FolderPath, StoreExtensionsFor(game.FolderName));
+            parts = share.Parts;
+        }
+        catch (Exception e) when (IsFileTrouble(e))
         {
             await questions.Inform("Can't share it", e.Message);
             return;
         }
-        var chosen = await settingsDialogs.ChooseShareParts($"Share {game.DisplayName}", "Tick what goes in the file. Apps and playthroughs never go; extensions go only by their store id.", share.Parts, "Save...");
+        var chosen = await settingsDialogs.ChooseShareParts($"Share {game.DisplayName}", "Tick what goes in the file. Apps and playthroughs never go; extensions go only by their store id.", parts, "Save...");
         if (chosen is null) return;
         var file = await filePickers.PickShareDestination("Save the shared game", FileNames.FromTitle(game.DisplayName) + ".sidecar");
         if (file is null) return;
         try { share.Write(file, chosen); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (IsFileTrouble(e))
         {
             await questions.Inform("Can't share it", $"Couldn't write {Path.GetFileName(file)}: {e.Message}");
             return;
@@ -40,7 +45,7 @@ public sealed class GameSharing(IQuestions questions, IFilePickers filePickers, 
         if (file is null) return null;
         SharedGame shared;
         try { shared = SharedGame.Open(file, Path.Combine(Path.GetTempPath(), "Sidecar", "shared-" + Guid.NewGuid().ToString("N"))); }
-        catch (Exception e) when (e is SharedGameException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (IsFileTrouble(e))
         {
             await questions.Inform("Can't open it", e.Message);
             return null;
@@ -52,8 +57,18 @@ public sealed class GameSharing(IQuestions questions, IFilePickers filePickers, 
     {
         var sameName = games.FirstOrDefault(g => string.Equals(g.Name, shared.Name, StringComparison.CurrentCultureIgnoreCase)).Folder;
         if (await settingsDialogs.ChooseSharedGameTarget(shared.Name, games, sameName) is not { } target) return null;
-        var merge = new GameMerge(shared, configFolder, target.Folder, IsInstalled);
-        var parts = merge.Parts;
+        GameMerge merge;
+        IReadOnlyList<SharePart> parts;
+        try
+        {
+            merge = new GameMerge(shared, configFolder, target.Folder, IsInstalled);
+            parts = merge.Parts;
+        }
+        catch (Exception e) when (IsFileTrouble(e))
+        {
+            await questions.Inform("Can't open it", e.Message);
+            return null;
+        }
         var into = games.FirstOrDefault(g => g.Folder == target.Folder).Name;
         if (parts.All(p => p.IsAlreadyHere))
         {
@@ -65,12 +80,12 @@ public sealed class GameSharing(IQuestions questions, IFilePickers filePickers, 
         if (chosen is null) return null;
         string folder;
         try { folder = merge.Apply(chosen, today()); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or Core.Yaml.YamlPatchException or GameChangedException)
+        catch (Exception e) when (IsFileTrouble(e) || e is ArgumentException or GameChangedException)
         {
             await questions.Inform("Couldn't add all of it", $"Something went wrong partway, so some of it may be in: {e.Message}");
             return target.Folder;
         }
-        var said = new List<string>(shared.LeftOut);
+        var said = new List<string>([.. shared.LeftOut, .. merge.Skipped]);
         foreach (var extension in chosen.Where(c => c.Kind == SharePartKind.Extensions))
             said.Add(await AddExtensionAsync(extension, folder));
         if (said.Count > 0) await questions.Inform(title, string.Join("\n", said));
@@ -91,6 +106,10 @@ public sealed class GameSharing(IQuestions questions, IFilePickers filePickers, 
             return $"Couldn't add {extension.Label}: {e.Message}";
         }
     }
+
+    /// <summary>A file that can't be read or written, or YAML in one of them that has a mistake.</summary>
+    private static bool IsFileTrouble(Exception e) =>
+        e is IOException or UnauthorizedAccessException or SharedGameException or Core.Yaml.YamlPatchException or YamlDotNet.Core.YamlException;
 
     private bool IsInstalled(string id) => extensions?.List.Any(e => string.Equals(e.Store, id, StringComparison.OrdinalIgnoreCase)) == true;
 

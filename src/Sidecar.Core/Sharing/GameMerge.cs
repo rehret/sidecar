@@ -49,6 +49,9 @@ public sealed class GameMerge
         sharedNotes = Has(SharePartKind.Notes) ? NoteFiles.List(Path.Combine(shared.Folder, GameLibrary.NotesFolderName)) : [];
     }
 
+    /// <summary>What was ticked but couldn't come in, in words, after <see cref="Apply"/>.</summary>
+    public List<string> Skipped { get; } = [];
+
     /// <summary>The folder name of the game it comes into; null for a new game.</summary>
     public string? Target { get; }
 
@@ -125,10 +128,14 @@ public sealed class GameMerge
     }
 
     /// <summary>A page pinned to a card that isn't coming along has nothing to show, so it's left out.</summary>
-    private static void AddPage(GameEditor editor, string folder, PageConfig page, IdMap ids)
+    private void AddPage(GameEditor editor, string folder, PageConfig page, IdMap ids)
     {
         var card = page.Card is { } id ? ids.Find(id) : null;
-        if (page.Url.Trim().Length == 0 && card is null) return;
+        if (page.Url.Trim().Length == 0 && card is null)
+        {
+            Skipped.Add($"Left out the page {page.Title}: it shows a reference card that wasn't ticked.");
+            return;
+        }
         editor.AddPage(folder, new PageConfig { Title = page.Title, Url = page.Url, Card = card });
     }
 
@@ -162,7 +169,11 @@ public sealed class GameMerge
             return;
         }
         var theirs = ListFiles.LoadList(path, shared: true);
-        if (!theirs.Readable) return;
+        if (!theirs.Readable)
+        {
+            Skipped.Add($"Left out {list.Name}: the game's own {list.File}{ListFiles.Extension} has a mistake in it to fix first.");
+            return;
+        }
         var source = GoalListFile.Over(new YamlPatcher(text));
         GoalListFile.Edit(theirs, file =>
         {
@@ -218,8 +229,10 @@ public sealed class GameMerge
                 if (!file.IsListed) continue;
                 adding = (FileCard)adding with { File = name };
             }
-            if (item.Picture is { } picture && picture != ReferenceItem.NoPicture && File.Exists(Path.Combine(from, ReferenceFiles.PicturesFolder, picture)))
-                adding = adding with { Picture = CopyPicture(Path.Combine(from, ReferenceFiles.PicturesFolder), Path.Combine(folder, ReferenceFiles.PicturesFolder), picture) };
+            if (item.Picture is { } picture && picture != ReferenceItem.NoPicture)
+                adding = adding with { Picture = FileNames.IsSafe(picture) && File.Exists(Path.Combine(from, ReferenceFiles.PicturesFolder, picture))
+                    ? CopyPicture(Path.Combine(from, ReferenceFiles.PicturesFolder), Path.Combine(folder, ReferenceFiles.PicturesFolder), picture)
+                    : null };
             var entry = GameShare.SharedEntry(adding).Append(new("added", today.ToString("yyyy-MM-dd"))).ToList();
             YamlFile.Edit(Path.Combine(game, ReferenceFiles.IndexName), p => p.Append(["items"], entry));
         }
@@ -253,13 +266,14 @@ public sealed class GameMerge
         var (text, format) = TextFile.Read(from);
         var pictures = Path.Combine(Path.GetDirectoryName(from)!, PastedPictures.FolderName);
         var toPictures = Path.Combine(Path.GetDirectoryName(to)!, PastedPictures.FolderName);
+        var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var picture in PastedPictures.NamesIn(text))
         {
-            if (!File.Exists(Path.Combine(pictures, picture))) continue;
+            if (!FileNames.IsSafe(picture) || !File.Exists(Path.Combine(pictures, picture))) continue;
             var name = CopyPicture(pictures, toPictures, picture);
-            if (name != picture) text = PastedPictures.Rename(text, picture, name);
+            if (name != picture) renamed[picture] = name;
         }
-        TextFile.Write(to, text, format);
+        TextFile.Write(to, PastedPictures.Rename(text, renamed), format);
     }
 
     /// <summary>Copies a picture, unless the same one is there. Returns the name it has there.</summary>
@@ -386,12 +400,12 @@ public sealed class GameMerge
         private readonly ReferenceFiles references;
         private readonly Dictionary<string, string> made = new(StringComparer.OrdinalIgnoreCase);
         private readonly IReadOnlyList<ReferenceItem> adding;
+        private readonly HashSet<string> taken = new(StringComparer.OrdinalIgnoreCase);   // ids here, mentioned here, or given out by this merge
 
         public IdMap(ReferenceMatch match, IReadOnlyList<ReferenceItem> chosen, Here here, ReferenceFiles references)
         {
             (this.match, this.references) = (match, references);
             adding = chosen.Where(c => match.Find(c) is null).ToList();
-            var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in here.References)
             {
                 if (item.Id is { } id) taken.Add(id);
@@ -413,7 +427,9 @@ public sealed class GameMerge
         {
             if (made.TryGetValue(sharedId, out var id)) return id;
             if (match.FindHere(sharedId) is not { } here) return null;
-            return made[sharedId] = references.IdFor(here, _ => false);
+            var given = references.IdFor(here, taken.Contains);
+            taken.Add(given);
+            return made[sharedId] = given;
         }
     }
 }

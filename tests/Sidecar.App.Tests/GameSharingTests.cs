@@ -133,6 +133,33 @@ public sealed class GameSharingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_game_whose_files_have_a_mistake_is_said_and_doesnt_stop_the_window()
+    {
+        await Share();
+        Put(Path.Combine(root, "theirs", "games", "destiny-2", "game.yaml"), "name: Destiny 2\n");
+        Put(Path.Combine(root, "theirs", "games", "destiny-2", "lists", "exotics.yaml"), "name: [broken\n");
+        var (theirs, dialogs) = Open("theirs");
+        dialogs.Answers.Enqueue(File);
+        dialogs.Answers.Enqueue(new SharedGameTarget("destiny-2"));
+        dialogs.Answers.Enqueue(Everything);
+
+        await theirs.AddSharedGameCommand.ExecuteAsync(null);
+
+        Assert.Equal("Left out Exotics: the game's own exotics.yaml has a mistake in it to fix first.", Assert.Single(dialogs.Informed));
+
+        Put(Path.Combine(root, "theirs", "games", "destiny-2", "reference.yaml"), "items: [broken\n");
+        Put(Path.Combine(root, "mine", "games", "destiny-2", "reference.yaml"), "items:\n  - title: Builds\n    url: https://builders.example\n");
+        await Share();
+        dialogs.Answers.Enqueue(File);
+        dialogs.Answers.Enqueue(new SharedGameTarget("destiny-2"));
+        dialogs.Answers.Enqueue(Everything);
+
+        await theirs.AddSharedGameCommand.ExecuteAsync(null);
+
+        Assert.StartsWith("Something went wrong partway", dialogs.Informed.Last());
+    }
+
+    [Fact]
     public async Task A_file_that_cant_be_opened_is_said_and_nothing_is_added()
     {
         Put(File, "not a zip");

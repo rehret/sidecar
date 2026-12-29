@@ -48,7 +48,7 @@ public sealed class ShareManifest
     public IReadOnlyList<string> UnknownParts => Parts.Where(p => KindOf(p) is null).ToList();
 
     public IReadOnlyList<SharedExtension> SharedExtensions =>
-        Extensions.Where(e => !string.IsNullOrWhiteSpace(e.Id)).Select(e => new SharedExtension(e.Id.Trim(), string.IsNullOrWhiteSpace(e.Name) ? e.Id.Trim() : e.Name.Trim())).ToList();
+        Extensions.Where(e => e.Id is not null && Core.Extensions.StoreLink.ReadId(e.Id.Trim()) == e.Id.Trim()).Select(e => new SharedExtension(e.Id.Trim(), string.IsNullOrWhiteSpace(e.Name) ? e.Id.Trim() : e.Name.Trim())).ToList();
 
     public static string NameOf(SharePartKind kind) => kind.ToString().ToLowerInvariant();
 

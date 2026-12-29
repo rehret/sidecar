@@ -75,9 +75,16 @@ public sealed class SharedGame : IDisposable
                 if (!seen.Add(name)) throw new SharedGameException($"This file holds {name} twice.");
                 var path = Path.Combine(workFolder, Path.Combine(place));
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                using var from = entry.Open();
                 using var to = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
-                unpacked += CopyAtMost(from, to, LargestUnpacked - unpacked);
+                try
+                {
+                    using var from = entry.Open();
+                    unpacked += CopyAtMost(from, to, LargestUnpacked - unpacked);
+                }
+                catch (Exception e) when (e is InvalidDataException or NotSupportedException)
+                {
+                    throw new SharedGameException($"This file is damaged: {name} in it can't be read.");
+                }
             }
             return skipped;
         }

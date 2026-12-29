@@ -65,17 +65,21 @@ public sealed class GameShare
     {
         var files = Collect(chosen);
         var temporary = file + ".tmp";
-        using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write))
-        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
+        try
         {
-            foreach (var (path, data) in files)
+            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write))
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
             {
-                var entry = zip.CreateEntry(path, CompressionLevel.Optimal);
-                using var to = entry.Open();
-                to.Write(data);
+                foreach (var (path, data) in files)
+                {
+                    var entry = zip.CreateEntry(path, CompressionLevel.Optimal);
+                    using var to = entry.Open();
+                    to.Write(data);
+                }
             }
+            File.Move(temporary, file, overwrite: true);
         }
-        File.Move(temporary, file, overwrite: true);
+        finally { File.Delete(temporary); }
     }
 
     /// <summary>The file's contents: each path inside it, with forward slashes, and its bytes.</summary>
@@ -171,7 +175,7 @@ public sealed class GameShare
                 else files[inside] = ReferenceFiles.Read(path);
                 if (!file.IsListed) continue;
             }
-            if (item.Picture is { } picture && picture != ReferenceItem.NoPicture && File.Exists(Path.Combine(folder, ReferenceFiles.PicturesFolder, picture)))
+            if (item.Picture is { } picture && picture != ReferenceItem.NoPicture && FileNames.IsSafe(picture) && File.Exists(Path.Combine(folder, ReferenceFiles.PicturesFolder, picture)))
                 files[$"{ReferenceFiles.FolderName}/{ReferenceFiles.PicturesFolder}/{picture}"] = ReferenceFiles.Read(Path.Combine(folder, ReferenceFiles.PicturesFolder, picture));
             patcher.Append(["items"], SharedEntry(item));
         }
@@ -202,6 +206,7 @@ public sealed class GameShare
         var insideFolder = inside[..(inside.LastIndexOf('/') + 1)];
         foreach (var picture in PastedPictures.NamesIn(Decode(data)))
         {
+            if (!FileNames.IsSafe(picture)) continue;
             var picturePath = Path.Combine(folder, PastedPictures.FolderName, picture);
             if (File.Exists(picturePath)) files[$"{insideFolder}{PastedPictures.FolderName}/{picture}"] = ReferenceFiles.Read(picturePath);
         }

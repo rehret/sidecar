@@ -22,9 +22,10 @@ public static partial class PastedPictures
     public static IReadOnlyList<string> NamesIn(string text) =>
         Linked().Matches(text).Select(m => m.Groups["name"].Value).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
-    /// <summary>The text with every link to one picture pointing at another name.</summary>
-    public static string Rename(string text, string from, string to) =>
-        Linked().Replace(text, m => string.Equals(m.Groups["name"].Value, from, StringComparison.OrdinalIgnoreCase) ? m.Value.Replace(FolderName + "/" + m.Groups["name"].Value, FolderName + "/" + to) : m.Value);
+    /// <summary>The text with its links pointing at the pictures' new names, all in one pass, so a new name is never renamed again.</summary>
+    /// <param name="names">Each old name and its new one; the dictionary should ignore case, as file names do.</param>
+    public static string Rename(string text, IReadOnlyDictionary<string, string> names) =>
+        Linked().Replace(text, m => names.TryGetValue(m.Groups["name"].Value, out var to) ? m.Value.Replace(FolderName + "/" + m.Groups["name"].Value, FolderName + "/" + to) : m.Value);
 
     /// <summary>A name not in the folder: the name itself, or with -2, -3... before its extension. No spaces, which would end a Markdown link.</summary>
     public static string FreeName(string folder, string name)
