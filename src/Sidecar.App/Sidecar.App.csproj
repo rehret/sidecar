@@ -9,6 +9,8 @@
     <RootNamespace>Sidecar.App</RootNamespace>
     <!-- NativeWebView throws on attach without a manifest listing supported OS versions. -->
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Made from art/Sidecar.svg by art/make-icon.cs. Shows on the program file, the taskbar and shortcuts. -->
+    <ApplicationIcon>Assets\Sidecar.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <!-- The pipeline gives published builds theirs. -->
     <Version>0.0.0-dev</Version>

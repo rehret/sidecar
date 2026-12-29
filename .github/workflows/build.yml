@@ -62,7 +62,7 @@ jobs:
           dotnet vpk download github --repoUrl "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --token "$GH_TOKEN" -o out/releases
           # The pack id names the install folder in every copy: %LocalAppData%\Sidecar holds sign-ins and rescued notes.
           dotnet vpk pack --packId SidecarApp --packTitle Sidecar --packAuthors Sidecar --packVersion "${TAG#v}" -r win-x64 \
-            --packDir out/Sidecar --mainExe Sidecar.exe --shortcuts StartMenuRoot -o out/releases
+            --packDir out/Sidecar --mainExe Sidecar.exe --shortcuts StartMenuRoot --icon src/Sidecar.App/Assets/Sidecar.ico -o out/releases
       - uses: actions/upload-artifact@v7
         if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
         with:

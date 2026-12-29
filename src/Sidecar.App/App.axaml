@@ -10,5 +10,9 @@
       </FluentTheme.Palettes>
     </FluentTheme>
     <StyleInclude Source="avares://Sidecar/Styles/Theme.axaml" />
+    <!-- Every window's title bar shows Sidecar's icon. -->
+    <Style Selector=":is(Window)">
+      <Setter Property="Icon" Value="/Assets/Sidecar.ico" />
+    </Style>
   </Application.Styles>
 </Application>
