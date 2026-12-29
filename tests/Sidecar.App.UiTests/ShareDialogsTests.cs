@@ -58,6 +58,20 @@ public sealed class ShareDialogsTests
     }
 
     [AvaloniaFact]
+    public async Task Each_extension_links_to_its_store_page()
+    {
+        const string id = "ddkjiahejlhfcafbddmgiahcphecmpfh";
+        var parts = new[] { new SharePart(SharePartKind.Extensions, [new ShareItem(SharePartKind.Extensions, id, "uBlock Origin Lite"), Item(SharePartKind.Extensions, "aaaabbbbccccddddeeeeffffgggghhhh", here: true)], true) };
+        _ = dialogs.ChooseShareParts("Add to Destiny 2", "Tick what comes in.", parts, "Add");
+        var dialog = driver.FindDialog();
+
+        var links = dialog.GetLogicalDescendants().OfType<HyperlinkButton>().ToList();
+        Assert.Equal([$"https://chromewebstore.google.com/detail/{id}", "https://chromewebstore.google.com/detail/aaaabbbbccccddddeeeeffffgggghhhh"], links.Select(l => l.NavigateUri?.AbsoluteUri));
+        Assert.All(links, l => Assert.True(l.IsEnabled));   // one already here can still be looked at
+        DialogDriver.Click(dialog, "Cancel");
+    }
+
+    [AvaloniaFact]
     public async Task Where_it_goes_starts_on_the_game_picked_and_can_be_a_new_game()
     {
         var answer = dialogs.ChooseSharedGameTarget("Destiny 2", [("destiny-2", "Destiny 2"), ("warframe", "Warframe")], "destiny-2");

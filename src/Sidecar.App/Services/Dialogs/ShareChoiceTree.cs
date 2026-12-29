@@ -1,12 +1,15 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Layout;
+using Sidecar.Core.Extensions;
 using Sidecar.Core.Sharing;
 
 namespace Sidecar.App.Services.Dialogs;
 
 /// <summary>
 /// The checkboxes for sharing a game or bringing one in: one per kind of part, and for lists, reference items and
-/// extensions one per item under it. What the game has already is shown, but can't be ticked.
+/// extensions one per item under it. What the game has already is shown, but can't be ticked. Each extension links to its
+/// store page, which opens in the default browser.
 /// </summary>
 internal sealed class ShareChoiceTree
 {
@@ -25,10 +28,9 @@ internal sealed class ShareChoiceTree
                 foreach (var item in part.Items)
                 {
                     var box = Box(item.Label, item.IsAlreadyHere, part.StartsChosen);
-                    box.Margin = new Thickness(24, 0, 0, 0);
                     box.IsCheckedChanged += (_, _) => FollowItems(row);
                     row.Items.Add((item, box));
-                    panel.Children.Add(box);
+                    panel.Children.Add(ItemRow(item, box));
                 }
                 FollowItems(row);
             }
@@ -47,6 +49,20 @@ internal sealed class ShareChoiceTree
     {
         if (row.Part.ShowsItems) return row.Items.Where(i => i.Box.IsChecked == true && !i.Item.IsAlreadyHere).Select(i => i.Item);
         return row.Box.IsChecked == true ? row.Part.Items.Where(i => !i.IsAlreadyHere) : [];
+    }
+
+    /// <summary>An item's box, indented under its kind, with a link to the store page for an extension.</summary>
+    private static Control ItemRow(ShareItem item, CheckBox box)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(24, 0, 0, 0) };
+        row.Children.Add(box);
+        if (item.Kind == SharePartKind.Extensions)
+        {
+            var link = new HyperlinkButton { Content = "Store page", NavigateUri = StoreLink.AddressOf(item.Key), VerticalAlignment = VerticalAlignment.Center };
+            ToolTip.SetTip(link, "Opens in your browser");
+            row.Children.Add(link);
+        }
+        return row;
     }
 
     private static CheckBox Box(string label, bool alreadyHere, bool startsChosen) => new()

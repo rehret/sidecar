@@ -17,6 +17,9 @@ public static partial class StoreLink
         return address.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault(Id().IsMatch);
     }
 
+    /// <summary>The extension's page in the store. The store adds the extension's name to the address itself.</summary>
+    public static Uri AddressOf(string id) => new($"https://chromewebstore.google.com/detail/{id}");
+
     // Extension ids are 32 letters from a to p.
     [GeneratedRegex("^[a-p]{32}$")]
     private static partial Regex Id();
