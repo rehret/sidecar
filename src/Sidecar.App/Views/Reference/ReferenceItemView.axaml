@@ -13,7 +13,7 @@
       <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding CloseBesideCommand}" IsVisible="{Binding IsBeside}" ToolTip.Tip="Close this one" AutomationProperties.Name="Close this one" Margin="8,0,-6,0">
         <Path Classes="icon" Data="{StaticResource IconClose}" />
       </Button>
-      <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding Reference.SwitchStackingCommand}" IsVisible="{Binding IsBeside}" ToolTip.Tip="{Binding Reference.StackingText}" AutomationProperties.Name="{Binding Reference.StackingText}" Margin="8,0,0,0">
+      <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding Reference.SwitchStackingCommand}" IsVisible="{Binding Reference.HasBeside}" ToolTip.Tip="{Binding Reference.StackingText}" AutomationProperties.Name="{Binding Reference.StackingText}" Margin="8,0,0,0">
         <Panel>
           <Path Classes="icon" Data="{StaticResource IconStacked}" IsVisible="{Binding !Reference.IsStacked}" />
           <Path Classes="icon" Data="{StaticResource IconSideBySide}" IsVisible="{Binding Reference.IsStacked}" />

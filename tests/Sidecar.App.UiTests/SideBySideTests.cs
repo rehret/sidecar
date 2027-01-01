@@ -2,6 +2,8 @@ using Autofac;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
+using Avalonia.Automation;
+using Avalonia.VisualTree;
 using Sidecar.App.ViewModels;
 using Sidecar.App.Views.Reference;
 using Sidecar.Core.Config;
@@ -45,6 +47,9 @@ public sealed class SideBySideTests : IDisposable
         reference.OpenBeside(byName["Second encounter"]);
 
         Assert.Equal(5, items.ColumnDefinitions.Count);
+        window.UpdateLayout();
+        var switches = items.GetVisualDescendants().OfType<Button>().Where(b => AutomationProperties.GetName(b) == "Stack them" && b.IsEffectivelyVisible).ToList();
+        Assert.Equal(3, switches.Count);   // on the first one too
         Assert.Equal(2, items.Children.OfType<GridSplitter>().Count());
         var first = items.Children.OfType<ContentControl>().Single(c => c.Content == reference.Beside[0]);
         Assert.Equal(2, Grid.GetColumn(first));

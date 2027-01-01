@@ -603,12 +603,14 @@ public sealed class ReferenceViewModelTests : IDisposable
         await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
         Assert.False(reference.IsStacked);
         Assert.Equal("Stack them", reference.StackingText);
+        Assert.True(reference.HasBeside);   // the switch shows on each of them
 
         reference.Beside[0].Reference.SwitchStackingCommand.Execute(null);
         Assert.True(reference.IsStacked);
         Assert.Equal("Side by side", reference.StackingText);
 
         reference.CloseItem();
+        Assert.False(reference.HasBeside);
         CardOf(reference, "Keys").OpenCommand.Execute(null);
         dialogs.Answers.Enqueue("Tips");
         await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);

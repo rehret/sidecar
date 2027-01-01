@@ -62,6 +62,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         (this.desktop, this.questions, this.filePickers, this.referenceDialogs, this.goalDialogs, this.pictures) = (desktop, questions, filePickers, referenceDialogs, goalDialogs, pictures);
         SectionsOf = new(layout.Sections ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
         nowPlaying.Reloaded += Reload;   // it watches the whole game folder
+        Beside.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasBeside));
         messenger.RegisterAll(this);
     }
 
@@ -119,6 +120,9 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     [ObservableProperty, NotifyPropertyChangedFor(nameof(StackingText))] private bool isStacked;
 
     public string StackingText => IsStacked ? "Side by side" : "Stack them";
+
+    /// <summary>More than one item is open, so each shows the switch between side by side and stacked.</summary>
+    public bool HasBeside => Beside.Count > 0;
 
     [RelayCommand] private void SwitchStacking() => IsStacked = !IsStacked;
     public string? CountText => all.Count == 0 ? null : all.Count.ToString();
