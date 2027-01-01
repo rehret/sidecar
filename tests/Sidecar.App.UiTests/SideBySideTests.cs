@@ -61,7 +61,7 @@ public sealed class SideBySideTests : IDisposable
         var panes = screen.FindControl<PaneLayoutView>("OpenItems")!;
         var byName = reference.Cards.ToDictionary(c => c.Name, c => c.Item);
         ReferenceItemViewModel Item(string name) => reference.Panes.Panes.Single(p => p.Item.Name == name).Item;
-        Border PaneView(string name) => panes.GetVisualDescendants().OfType<Border>().Single(b => b.Child is ContentControl c && c.Content == Item(name));
+        Border PaneView(string name) => panes.GetVisualDescendants().OfType<Border>().Single(b => b.Child is DockPanel inside && inside.Children.OfType<ContentControl>().Any(c => c.Content == Item(name)));
         Point Middle(Visual view, double x, double y) => view.TranslatePoint(new Point(view.Bounds.Width * x, view.Bounds.Height * y), window)!.Value;
 
         reference.OpenOwnPage(byName["Symbols"]);
@@ -80,9 +80,22 @@ public sealed class SideBySideTests : IDisposable
             Assert.All(paneHeader.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible), b => Assert.True(b.TranslatePoint(new Point(b.Bounds.Width, 0), window)!.Value.X <= right + 0.5, $"{AutomationName(b)} runs past {name}"));
         }
 
-        // Drag the second encounter by a button on its header, a narrow pane's header being mostly buttons, onto the bottom edge of the symbols.
-        var button = PaneView("Second encounter").GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Open beside");
-        var from = Middle(button, 0.5, 0.5);
+        // Each pane has a bar across its top to drag it by, the whole width of the pane.
+        var bar = PaneView("Second encounter").GetVisualDescendants().OfType<Control>().Single(c => c.Name == PaneLayoutView.DragBarName);
+        Assert.True(bar.IsEffectivelyVisible);
+        Assert.True(bar.Bounds.Height >= 24);
+        Assert.Equal(PaneView("Second encounter").Bounds.Width - 2, bar.Bounds.Width, 1);   // inside the pane's border
+        Assert.NotNull(bar.Cursor);   // the move cursor, anywhere on it
+        Assert.NotNull(((Border)bar).Background);   // filled, so a press anywhere on it lands on it
+        Assert.NotNull(((Border)PaneView("Symbols").GetVisualDescendants().OfType<Control>().Single(c => c.Name == PaneLayoutView.DragBarName)).Background);   // an inactive one too
+        Assert.All(row.Children.OfType<GridSplitter>(), d => Assert.NotNull(d.Background));
+        var activeBorder = PaneView("Second encounter").BorderBrush as Avalonia.Media.ISolidColorBrush;   // just opened, so active
+        Assert.NotNull(activeBorder);
+        Assert.NotEqual(Avalonia.Media.Colors.Transparent, activeBorder.Color);
+        Assert.Equal(Avalonia.Media.Colors.Transparent, ((Avalonia.Media.ISolidColorBrush)PaneView("Symbols").BorderBrush!).Color);
+
+        // Drag the second encounter by it, near its end, onto the bottom edge of the symbols.
+        var from = Middle(bar, 0.9, 0.5);
         var onto = Middle(PaneView("Symbols"), 0.5, 0.92);
         window.MouseDown(from, MouseButton.Left);
         window.MouseMove(new Point(from.X - 20, from.Y));
@@ -94,9 +107,9 @@ public sealed class SideBySideTests : IDisposable
         Assert.Same(first, PaneView("First encounter"));   // the same view, so a picture keeps its zoom
         Assert.Contains(panes.GetVisualDescendants().OfType<Grid>(), g => g.RowDefinitions.Count == 3);
 
-        // A drop in the middle of a pane is no target.
-        var header = PaneView("First encounter").GetVisualDescendants().OfType<Control>().First(c => c.Name == ReferenceItemView.HeaderName);
-        from = Middle(header, 0.05, 0.5);
+        // A drop in the middle of a pane is no target. This drag starts on a header button: the header drags too.
+        var button = PaneView("First encounter").GetVisualDescendants().OfType<Button>().Single(b => AutomationName(b) == "Open beside");
+        from = Middle(button, 0.5, 0.5);
         onto = Middle(PaneView("Symbols"), 0.5, 0.5);
         window.MouseDown(from, MouseButton.Left);
         window.MouseMove(new Point(from.X - 20, from.Y));

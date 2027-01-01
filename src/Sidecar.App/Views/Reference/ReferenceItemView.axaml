@@ -7,7 +7,6 @@
              x:DataType="vmReference:ReferenceItemViewModel">
   <DockPanel x:Name="Page" Margin="24,14,24,16">
     <DockPanel x:Name="Header" DockPanel.Dock="Top" Margin="0,0,0,14" Background="Transparent">
-      <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconGrip}" IsVisible="{Binding Reference.HasSeveral}" Cursor="SizeAll" VerticalAlignment="Center" Margin="-8,0,6,0" ToolTip.Tip="Drag the header onto another's edge to move this one" />
       <Button DockPanel.Dock="Left" Classes="quiet" Command="{Binding BackCommand}" IsVisible="{Binding IsFirstPane}" ToolTip.Tip="All reference material (Escape)" AutomationProperties.Name="Back to reference" Margin="-6,0,6,0">
         <Path Classes="icon" Data="{StaticResource IconBack}" />
       </Button>
@@ -36,7 +35,7 @@
             </Button>
           </StackPanel>
         </Panel>
-        <Button Classes="quiet" Command="{Binding OpenBesideCommand}" ToolTip.Tip="Open another beside this one. With several open, drag a header onto another's edge to move it." AutomationProperties.Name="Open beside">
+        <Button Classes="quiet" Command="{Binding OpenBesideCommand}" ToolTip.Tip="Open another beside this one. With several open, drag one by the bar across its top onto another's edge to move it." AutomationProperties.Name="Open beside">
           <Path Classes="icon" Data="{StaticResource IconBeside}" />
         </Button>
         <Button Classes="quiet" ToolTip.Tip="More" AutomationProperties.Name="Item actions">

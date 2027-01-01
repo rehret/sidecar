@@ -16,14 +16,18 @@ namespace Sidecar.App.Views.Reference;
 /// </summary>
 public sealed class PaneLayoutView : Panel
 {
-    private const double LeastWidth = 300, LeastHeight = 140, DragStart = 6, DividerSize = 5;
+    private const double LeastWidth = 300, LeastHeight = 140, DragStart = 6, DividerSize = 5, BarHeight = 26;
+
+    /// <summary>The bar across a pane's top it's dragged by, shown while several are open.</summary>
+    public const string DragBarName = "DragBar";
 
     private static readonly IDataTemplate ItemTemplate = new FuncDataTemplate<ReferenceItemViewModel>((_, _) => new ReferenceItemView());
 
     private readonly Border tree = new();
-    private readonly Border dropMark = new() { IsVisible = false, IsHitTestVisible = false, Opacity = 0.35 };
+    private readonly Border dropMark = new() { Classes = { "dropMark" }, IsVisible = false, IsHitTestVisible = false, Opacity = 0.35 };
     private readonly Canvas overlay = new() { IsHitTestVisible = false };
     private readonly Dictionary<ReferenceItemViewModel, Border> paneViews = [];   // kept while open, so a picture keeps its zoom
+    private readonly Dictionary<ReferenceItemViewModel, Border> dragBars = [];
     private ReferenceViewModel? reference;
     private Drag? drag;
 
@@ -71,7 +75,9 @@ public sealed class PaneLayoutView : Panel
         foreach (var (item, view) in paneViews.ToList())
         {
             (view.Parent as Panel)?.Children.Remove(view);
-            if (!open.Contains(item)) paneViews.Remove(item);
+            if (open.Contains(item)) continue;
+            paneViews.Remove(item);
+            dragBars.Remove(item);
         }
         tree.Child = reference?.Panes.Root is { } root ? ViewOf(root) : null;
         MarkActive();
@@ -87,19 +93,36 @@ public sealed class PaneLayoutView : Panel
     private Border PaneViewOf(ReferenceItemViewModel item)
     {
         if (paneViews.TryGetValue(item, out var known)) return known;
-        var view = new Border
+        var bar = DragBarFor(item);
+        DockPanel.SetDock(bar, Dock.Top);
+        var content = new ContentControl
         {
-            BorderThickness = new Thickness(1),
-            Child = new ContentControl
-            {
-                Content = item,
-                ContentTemplate = ItemTemplate,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                VerticalContentAlignment = VerticalAlignment.Stretch,
-            },
+            Content = item,
+            ContentTemplate = ItemTemplate,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
         };
+        var view = new Border { Classes = { "pane" }, BorderThickness = new Thickness(1), Child = new DockPanel { Children = { bar, content } } };
         paneViews[item] = view;
+        dragBars[item] = bar;
         return view;
+    }
+
+    /// <summary>A filled strip across the top with a grip and the item's name: all of it starts a drag.</summary>
+    private Border DragBarFor(ReferenceItemViewModel item)
+    {
+        var name = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        name.Bind(TextBlock.TextProperty, new Avalonia.Data.Binding(nameof(ReferenceItemViewModel.Name)) { Source = item });
+        var grip = new Avalonia.Controls.Shapes.Path { Classes = { "icon" }, Data = this.FindResource("IconGrip") as Geometry, VerticalAlignment = VerticalAlignment.Center };
+        return new Border
+        {
+            Name = DragBarName,
+            Classes = { "paneBar" },
+            Height = BarHeight,
+            Padding = new Thickness(8, 0),
+            Cursor = new Cursor(StandardCursorType.SizeAll),
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { grip, name } },
+        };
     }
 
     /// <summary>A grid with a place for each child, sized by its share, and a divider between each two that keeps the shares it's dragged to.</summary>
@@ -124,7 +147,7 @@ public sealed class PaneLayoutView : Panel
         var divider = new GridSplitter
         {
             ResizeDirection = columns ? GridResizeDirection.Columns : GridResizeDirection.Rows,
-            Background = this.FindResource("FrameBrush") as IBrush,
+            Classes = { "paneDivider" },
         };
         divider.DragCompleted += (_, _) => dragged();
         AddPlace(grid, columns, columns ? new ColumnDefinition(DividerSize, GridUnitType.Pixel) : new RowDefinition(DividerSize, GridUnitType.Pixel), divider);
@@ -148,11 +171,17 @@ public sealed class PaneLayoutView : Panel
     private void KeepShares(PaneSplit<ReferenceItemViewModel> split, List<DefinitionBase> places) =>
         reference?.Panes.SetWeights(split, places.Select(p => p is ColumnDefinition c ? c.ActualWidth : ((RowDefinition)p).ActualHeight).ToList());
 
-    /// <summary>With several panes open, the one that what's opened next goes into has a thin accent border.</summary>
+    /// <summary>
+    /// While several panes are open each has its bar, and the one that what's opened next goes into
+    /// has a thin accent border and a tinted bar.
+    /// </summary>
     private void MarkActive()
     {
-        var accent = this.FindResource("AccentBrush") as IBrush;
-        foreach (var (item, view) in paneViews) view.BorderBrush = item.IsMarkedActive ? accent : Brushes.Transparent;
+        foreach (var (item, view) in paneViews)
+        {
+            view.Classes.Set("active", item.IsMarkedActive);
+            dragBars[item].IsVisible = reference?.HasSeveral == true;
+        }
     }
 
     // ---- clicking and dragging ----
@@ -225,7 +254,6 @@ public sealed class PaneLayoutView : Panel
             PaneEdge.Top => new Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height / 2),
             _ => new Rect(bounds.X, bounds.Y + bounds.Height / 2, bounds.Width, bounds.Height / 2),
         };
-        dropMark.Background = this.FindResource("AccentBrush") as IBrush;
         Canvas.SetLeft(dropMark, half.X);
         Canvas.SetTop(dropMark, half.Y);
         dropMark.Width = half.Width;
@@ -243,7 +271,7 @@ public sealed class PaneLayoutView : Panel
     }
 
     /// <summary>
-    /// On a pane's header, where a drag starts: its buttons too, since a narrow pane's header is mostly buttons.
+    /// On a pane's bar or its header, where a drag starts: the header's buttons too, since a narrow pane's header is mostly buttons.
     /// A press that doesn't move still clicks the button; one that moves takes the pointer, so it doesn't.
     /// </summary>
     private bool IsOnHeader(Visual? source)
@@ -251,7 +279,7 @@ public sealed class PaneLayoutView : Panel
         for (var at = source; at is not null && at != this; at = at.GetVisualParent())
         {
             if (at is TextBox) return false;
-            if (at is Control { Name: ReferenceItemView.HeaderName }) return true;
+            if (at is Control { Name: ReferenceItemView.HeaderName or DragBarName }) return true;
         }
         return false;
     }
