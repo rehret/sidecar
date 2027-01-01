@@ -3,13 +3,19 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 
 namespace Sidecar.App.Controls;
 
-/// <summary>A picture that fits the space it has. The wheel zooms at the pointer, dragging moves it, and a double click fits it again.</summary>
+/// <summary>
+/// A picture that fits the space it has. The wheel zooms at the pointer, dragging moves it, and a double click fits it again.
+/// A picture much larger than that is drawn from a copy the size it's shown at: drawing all of a large one
+/// every frame, as while a divider beside it is dragged, is slow.
+/// </summary>
 public sealed class PictureView : Control
 {
     private const double Step = 1.2, Largest = 12;
+    private const double CopyAbove = 1.5;   // how much larger than it's shown a picture is before it's drawn from a copy
 
     public static readonly StyledProperty<Bitmap?> SourceProperty = AvaloniaProperty.Register<PictureView, Bitmap?>(nameof(Source));
     public Bitmap? Source { get => GetValue(SourceProperty); set => SetValue(SourceProperty, value); }
@@ -17,11 +23,34 @@ public sealed class PictureView : Control
     private double? zoom;      // null while it fits
     private Point center;      // the point of the picture in the middle of the view, in its own pixels
     private (Point Pointer, Point Center)? drag;
+    private Bitmap? copy;
+    private readonly DispatcherTimer settle = new() { Interval = TimeSpan.FromMilliseconds(150) };   // the copy is made again once resizing stops
 
     static PictureView()
     {
         AffectsRender<PictureView>(SourceProperty);
         ClipToBoundsProperty.OverrideDefaultValue<PictureView>(true);
+    }
+
+    public PictureView()
+    {
+        settle.Tick += (_, _) =>
+        {
+            settle.Stop();
+            MakeCopy();
+        };
+    }
+
+    /// <summary>The copy the size it's shown at, once made; null for a picture not much larger than that.</summary>
+    internal Bitmap? ShownCopy => copy;
+
+    /// <summary>The copy, unless zoomed in past what it has: fitting, a copy made for another size is still drawn until the next is ready.</summary>
+    internal Bitmap? PictureToDraw => copy is not null && (zoom is null || Scale * Pixels.Width <= copy.PixelSize.Width) ? copy : Source;
+
+    internal void ZoomBy(double factor)
+    {
+        zoom = Scale * factor;
+        MoveTo(new Point(Pixels.Width / 2, Pixels.Height / 2));
     }
 
     private Size Pixels => Source is { } s ? new Size(s.PixelSize.Width, s.PixelSize.Height) : default;
@@ -33,8 +62,67 @@ public sealed class PictureView : Control
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == SourceProperty) Reset();
-        else if (change.Property == BoundsProperty) InvalidateVisual();
+        if (change.Property == SourceProperty)
+        {
+            DropCopy();
+            Reset();
+            settle.Stop();
+            settle.Start();
+        }
+        else if (change.Property == BoundsProperty)
+        {
+            InvalidateVisual();
+            settle.Stop();
+            settle.Start();
+        }
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        settle.Stop();
+        DropCopy();
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        settle.Start();
+    }
+
+    /// <summary>Scales the picture down to the pixels it takes on screen, away from the window's thread, when it's much larger than that.</summary>
+    private void MakeCopy()
+    {
+        if (Source is not { } picture || TopLevel.GetTopLevel(this) is not { } top) return;
+        var scaling = top.RenderScaling;
+        var size = new PixelSize((int)Math.Ceiling(Pixels.Width * Fit * scaling), (int)Math.Ceiling(Pixels.Height * Fit * scaling));
+        if (size.Width <= 0 || size.Height <= 0) return;
+        if (Pixels.Width < size.Width * CopyAbove)
+        {
+            DropCopy();
+            return;
+        }
+        if (copy?.PixelSize == size) return;
+        _ = Task.Run(() => picture.CreateScaledBitmap(size, BitmapInterpolationMode.HighQuality)).ContinueWith(made =>
+        {
+            if (!made.IsCompletedSuccessfully) return;
+            if (Source != picture || VisualRoot is null)
+            {
+                made.Result.Dispose();
+                return;
+            }
+            var old = copy;
+            copy = made.Result;
+            old?.Dispose();
+            InvalidateVisual();
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    private void DropCopy()
+    {
+        var old = copy;
+        copy = null;
+        old?.Dispose();
     }
 
     private void Reset()
@@ -47,12 +135,13 @@ public sealed class PictureView : Control
     public override void Render(DrawingContext context)
     {
         context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));   // so the wheel works beside the picture too
-        if (Source is not { } picture) return;
+        if (PictureToDraw is not { } picture) return;
         var size = Pixels * Scale;
         var middle = zoom is null ? new Point(Pixels.Width / 2, Pixels.Height / 2) : center;
         var corner = new Point(Bounds.Width / 2, Bounds.Height / 2) - middle * Scale;
+        var drawn = new Size(picture.PixelSize.Width, picture.PixelSize.Height);   // the copy's pixels cover the same picture
         using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = Scale > 3 ? BitmapInterpolationMode.None : BitmapInterpolationMode.HighQuality }))
-            context.DrawImage(picture, new Rect(Pixels), new Rect(corner, size));
+            context.DrawImage(picture, new Rect(drawn), new Rect(corner, size));
     }
 
     /// <summary>The picture never leaves the view: its edge stops at the view's, and a side that fits stays in the middle.</summary>

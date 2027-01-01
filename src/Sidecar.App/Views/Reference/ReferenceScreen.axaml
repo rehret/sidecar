@@ -18,6 +18,9 @@
       <Button Classes="tile acts" Margin="8" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
         <Button.ContextFlyout>
           <MenuFlyout>
+            <MenuItem Header="Add to what's open" Command="{Binding AddToViewCommand}" IsVisible="{Binding ShowsViewChoices}" />
+            <MenuItem Header="Open alone" Command="{Binding OpenAloneCommand}" IsVisible="{Binding ShowsViewChoices}" />
+            <Separator IsVisible="{Binding ShowsViewChoices}" />
             <MenuItem Header="Open the page" Command="{Binding OpenWebPageCommand}" IsVisible="{Binding IsPage}" />
             <MenuItem Header="Open in your browser" Command="{Binding OpenInBrowserCommand}" IsVisible="{Binding IsPage}" />
             <MenuItem Header="Copy link" Command="{Binding CopyLinkCommand}" IsVisible="{Binding IsPage}" />
@@ -91,6 +94,11 @@
     </DataTemplate>
   </UserControl.Resources>
   <DockPanel Background="{DynamicResource FrameBrush}">
+    <!-- While something is open: all of Reference, to add more from, or what's open. -->
+    <StackPanel x:Name="Tabs" DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="12,10,12,8" IsVisible="{Binding HasPanes}">
+      <Button Classes="chip" Classes.on="{Binding ShowsAll}" Content="All reference" Command="{Binding ShowAllCommand}" AutomationProperties.Name="All reference" />
+      <Button Classes="chip" Classes.on="{Binding ShowsPanes}" Content="{Binding PanesText}" Command="{Binding ShowPanesCommand}" AutomationProperties.Name="What's open" />
+    </StackPanel>
     <Panel>
       <!-- The collection -->
       <ScrollViewer x:Name="Scroll" IsVisible="{Binding ShowsCards}">
@@ -183,7 +191,7 @@
         </StackPanel>
       </ScrollViewer>
       <!-- What's open, as panes -->
-      <vReference:PaneLayoutView x:Name="OpenItems" IsVisible="{Binding !ShowsCards}" />
+      <vReference:PaneLayoutView x:Name="OpenItems" IsVisible="{Binding ShowsPanes}" />
     </Panel>
   </DockPanel>
 </UserControl>

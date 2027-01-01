@@ -12,7 +12,6 @@
           <SolidColorBrush x:Key="PanelBrush" Color="#1C1D20" />
           <SolidColorBrush x:Key="RaisedBrush" Color="#27282C" />
           <SolidColorBrush x:Key="PaneBarBrush" Color="#27282C" />
-          <SolidColorBrush x:Key="PaneBarActiveBrush" Color="#34375C" />
           <SolidColorBrush x:Key="HoverBrush" Color="#2E3035" />
           <SolidColorBrush x:Key="LineBrush" Color="#2B2D31" />
           <SolidColorBrush x:Key="StrongLineBrush" Color="#3A3D43" />
@@ -54,7 +53,6 @@
           <SolidColorBrush x:Key="PanelBrush" Color="#FFFFFF" />
           <SolidColorBrush x:Key="RaisedBrush" Color="#FFFFFF" />
           <SolidColorBrush x:Key="PaneBarBrush" Color="#E9E9EC" />
-          <SolidColorBrush x:Key="PaneBarActiveBrush" Color="#DDE0F7" />
           <SolidColorBrush x:Key="HoverBrush" Color="#E9E9EC" />
           <SolidColorBrush x:Key="LineBrush" Color="#E2E3E6" />
           <SolidColorBrush x:Key="StrongLineBrush" Color="#CBCCD1" />
@@ -380,11 +378,8 @@
   <Style Selector="Border.danger"><Setter Property="Background" Value="{DynamicResource DangerBrush}" /></Style>
   <Style Selector="Border.danger SelectableTextBlock"><Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}" /></Style>
 
-  <!-- Reference panes: the active one is marked, each has a bar to drag it by, and the landing half is shaded while dragging. -->
-  <Style Selector="Border.pane"><Setter Property="BorderBrush" Value="Transparent" /></Style>
-  <Style Selector="Border.pane.active"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Style>
+  <!-- Reference panes: each has a bar to drag it by, and the landing half is shaded while dragging. -->
   <Style Selector="Border.paneBar"><Setter Property="Background" Value="{DynamicResource PaneBarBrush}" /></Style>
-  <Style Selector="Border.pane.active Border.paneBar"><Setter Property="Background" Value="{DynamicResource PaneBarActiveBrush}" /></Style>
   <Style Selector="GridSplitter.paneDivider"><Setter Property="Background" Value="{DynamicResource FrameBrush}" /></Style>
   <Style Selector="Border.dropMark"><Setter Property="Background" Value="{DynamicResource AccentBrush}" /></Style>
 </Styles>

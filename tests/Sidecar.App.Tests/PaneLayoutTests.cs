@@ -99,17 +99,14 @@ public sealed class PaneLayoutTests
         layout.Start("Symbols");
         layout.Split(Pane("Symbols"), "First", PaneEdge.Right);
         layout.Split(Pane("First"), "Second", PaneEdge.Bottom);
-        layout.Active = Pane("Second");
 
         layout.Remove(Pane("Second"));
         Assert.Equal("[Symbols | First]", Shown);
-        Assert.Equal("First", layout.Active!.Item);   // its neighbor
 
         layout.Remove(Pane("First"));
         Assert.Equal("Symbols", Shown);
         layout.Remove(Pane("Symbols"));
         Assert.Null(layout.Root);
-        Assert.Null(layout.Active);
         Assert.Empty(layout.Panes);
     }
 
@@ -127,7 +124,7 @@ public sealed class PaneLayoutTests
     }
 
     [Fact]
-    public void Starting_again_clears_what_was_there_and_makes_the_one_pane_active()
+    public void Starting_again_clears_what_was_there()
     {
         layout.Start("Symbols");
         layout.Split(Pane("Symbols"), "First", PaneEdge.Right);
@@ -135,7 +132,28 @@ public sealed class PaneLayoutTests
         layout.Start("Guide");
 
         Assert.Equal("Guide", Shown);
-        Assert.Equal("Guide", layout.Active!.Item);
+    }
+
+    [Fact]
+    public void Adding_puts_a_new_column_at_the_right_of_everything_as_wide_as_the_average()
+    {
+        layout.AddRight("Symbols");
+        Assert.Equal("Symbols", Shown);
+
+        layout.AddRight("First");
+        Assert.Equal("[Symbols | First]", Shown);
+
+        layout.Split(Pane("First"), "Second", PaneEdge.Bottom);
+        layout.AddRight("Third");
+        Assert.Equal("[Symbols | [First / Second] | Third]", Shown);   // joins the columns, not the rows at the right
+        Assert.Equal([1, 1, 1], ((PaneSplit<string>)layout.Root!).Weights);
+
+        layout.Move(Pane("Symbols"), Pane("Third"), PaneEdge.Bottom);
+        layout.Move(Pane("First"), Pane("Third"), PaneEdge.Top);
+        layout.Move(Pane("Second"), Pane("First"), PaneEdge.Top);
+        Assert.Equal("[Second / First / Third / Symbols]", Shown);   // all rows now
+        layout.AddRight("Fourth");
+        Assert.Equal("[[Second / First / Third / Symbols] | Fourth]", Shown);
     }
 
     [Theory]

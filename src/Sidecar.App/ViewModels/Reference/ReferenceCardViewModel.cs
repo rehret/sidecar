@@ -118,7 +118,13 @@ public sealed partial class ReferenceCardViewModel(ReferenceViewModel owner, Ref
         return string.Join("\n", (isMarkdown ? ReadingView.PlainText(start) : start).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0));
     }
 
-    [RelayCommand] private void Open() => owner.OpenItem(Item);
+    [RelayCommand] private void Open() => owner.Choose(Item);
+    [RelayCommand] private void AddToView() => owner.AddToView(Item);
+    [RelayCommand] private void OpenAlone() => owner.OpenAlone(Item);
+
+    /// <summary>Something is open, so the card can be added to it or opened instead of it.</summary>
+    public bool ShowsViewChoices => owner.HasPanes;
+    public void NoticePanes() => OnPropertyChanged(nameof(ShowsViewChoices));
     [RelayCommand] private void OpenOwnPage() => owner.OpenOwnPage(Item);
     [RelayCommand] private void OpenWebPage() => owner.OpenWebPage(Item);
     [RelayCommand] private void OpenInBrowser() => owner.OpenInBrowser(Item);

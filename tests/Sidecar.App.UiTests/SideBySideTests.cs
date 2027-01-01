@@ -37,7 +37,7 @@ public sealed class SideBySideTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task Panes_are_laid_out_as_the_tree_says_and_a_header_dragged_onto_an_edge_moves_its_pane()
+    public async Task Panes_are_laid_out_as_the_tree_says_and_a_bar_dragged_onto_an_edge_moves_its_pane()
     {
         var game = Path.Combine(folder, "games", "destiny-2");
         Directory.CreateDirectory(game);
@@ -61,12 +61,25 @@ public sealed class SideBySideTests : IDisposable
         var panes = screen.FindControl<PaneLayoutView>("OpenItems")!;
         var byName = reference.Cards.ToDictionary(c => c.Name, c => c.Item);
         ReferenceItemViewModel Item(string name) => reference.Panes.Panes.Single(p => p.Item.Name == name).Item;
-        Border PaneView(string name) => panes.GetVisualDescendants().OfType<Border>().Single(b => b.Child is DockPanel inside && inside.Children.OfType<ContentControl>().Any(c => c.Content == Item(name)));
+        Border PaneView(string name) => panes.GetVisualDescendants().OfType<Border>().Single(b => b.Child is ContentControl c && c.Content == Item(name));
+        Control Named(Visual within, string name) => within.GetVisualDescendants().OfType<Control>().First(c => c.Name == name);
+        void Click(Visual view)
+        {
+            Draw(window);
+            var at = Middle(view, 0.5, 0.5);
+            window.MouseDown(at, MouseButton.Left);
+            window.MouseUp(at, MouseButton.Left);
+            Draw(window);
+        }
         Point Middle(Visual view, double x, double y) => view.TranslatePoint(new Point(view.Bounds.Width * x, view.Bounds.Height * y), window)!.Value;
 
         reference.OpenOwnPage(byName["Symbols"]);
-        reference.OpenBeside(byName["First encounter"]);
-        reference.OpenBeside(byName["Second encounter"]);
+        Draw(window);
+        var alone = PaneView("Symbols");   // one item open: its own header, no bar, no tabs needed but there
+        Assert.True(Named(alone, ReferenceItemView.HeaderName).IsEffectivelyVisible);
+        Assert.False(Named(alone, ReferenceItemView.PaneBarName).IsEffectivelyVisible);
+        reference.AddToView(byName["First encounter"]);
+        reference.AddToView(byName["Second encounter"]);
         Draw(window);
 
         var row = panes.GetVisualDescendants().OfType<Grid>().First(g => g.ColumnDefinitions.Count == 5);
@@ -78,30 +91,25 @@ public sealed class SideBySideTests : IDisposable
             var right = ((Control)row.Children.Single(c => Grid.GetColumn(c) == Grid.GetColumn(divider) + 1)).Bounds;
             Assert.True(divider.Bounds.Left >= left.Right && divider.Bounds.Right <= right.Left, $"divider {divider.Bounds} overlaps {left} or {right}");
         }
+        // With several, each pane's only header is a bar as wide as the pane, filled so a press anywhere on it lands on it.
         foreach (var name in new[] { "Symbols", "First encounter", "Second encounter" })
         {
             var pane = PaneView(name);
+            var paneBar = (Border)Named(pane, ReferenceItemView.PaneBarName);
+            Assert.True(paneBar.IsEffectivelyVisible);
+            Assert.False(Named(pane, ReferenceItemView.HeaderName).IsEffectivelyVisible);
+            Assert.Equal(pane.Bounds.Width, paneBar.Bounds.Width, 1);
+            Assert.True(paneBar.Bounds.Height >= 28);
+            Assert.NotNull(paneBar.Background);
+            Assert.NotNull(paneBar.Cursor);
             var right = pane.TranslatePoint(new Point(pane.Bounds.Width, 0), window)!.Value.X;
-            var paneHeader = pane.GetVisualDescendants().OfType<Control>().First(c => c.Name == ReferenceItemView.HeaderName);
-            Assert.All(paneHeader.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible), b => Assert.True(b.TranslatePoint(new Point(b.Bounds.Width, 0), window)!.Value.X <= right + 0.5, $"{AutomationName(b)} runs past {name}"));
+            Assert.All(paneBar.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible), b => Assert.True(b.TranslatePoint(new Point(b.Bounds.Width, 0), window)!.Value.X <= right + 0.5, $"{AutomationName(b)} runs past {name}"));
         }
-
-        // Each pane has a bar across its top to drag it by, the whole width of the pane.
-        var bar = PaneView("Second encounter").GetVisualDescendants().OfType<Control>().Single(c => c.Name == PaneLayoutView.DragBarName);
-        Assert.True(bar.IsEffectivelyVisible);
-        Assert.True(bar.Bounds.Height >= 24);
-        Assert.Equal(PaneView("Second encounter").Bounds.Width - 2, bar.Bounds.Width, 1);   // inside the pane's border
-        Assert.NotNull(bar.Cursor);   // the move cursor, anywhere on it
-        Assert.NotNull(((Border)bar).Background);   // filled, so a press anywhere on it lands on it
-        Assert.NotNull(((Border)PaneView("Symbols").GetVisualDescendants().OfType<Control>().Single(c => c.Name == PaneLayoutView.DragBarName)).Background);   // an inactive one too
         Assert.All(row.Children.OfType<GridSplitter>(), d => Assert.NotNull(d.Background));
-        var activeBorder = PaneView("Second encounter").BorderBrush as Avalonia.Media.ISolidColorBrush;   // just opened, so active
-        Assert.NotNull(activeBorder);
-        Assert.NotEqual(Avalonia.Media.Colors.Transparent, activeBorder.Color);
-        Assert.Equal(Avalonia.Media.Colors.Transparent, ((Avalonia.Media.ISolidColorBrush)PaneView("Symbols").BorderBrush!).Color);
+        var bar = Named(PaneView("Second encounter"), ReferenceItemView.PaneBarName);
 
         // Drag the second encounter by it, near its end, onto the bottom edge of the symbols.
-        var from = Middle(bar, 0.9, 0.5);
+        var from = Middle(bar, 0.3, 0.5);
         var onto = Middle(PaneView("Symbols"), 0.5, 0.92);
         window.MouseDown(from, MouseButton.Left);
         window.MouseMove(new Point(from.X - 20, from.Y));
@@ -113,8 +121,8 @@ public sealed class SideBySideTests : IDisposable
         Assert.Same(first, PaneView("First encounter"));   // the same view, so a picture keeps its zoom
         Assert.Contains(panes.GetVisualDescendants().OfType<Grid>(), g => g.RowDefinitions.Count == 3);
 
-        // A drop in the middle of a pane is no target. This drag starts on a header button: the header drags too.
-        var button = PaneView("First encounter").GetVisualDescendants().OfType<Button>().Single(b => AutomationName(b) == "Open beside");
+        // A drop in the middle of a pane is no target. This drag starts on a button on the bar, which drags too.
+        var button = PaneView("First encounter").GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && AutomationName(b) == "Add another");
         from = Middle(button, 0.5, 0.5);
         onto = Middle(PaneView("Symbols"), 0.5, 0.5);
         window.MouseDown(from, MouseButton.Left);
@@ -123,23 +131,37 @@ public sealed class SideBySideTests : IDisposable
         window.MouseUp(onto, MouseButton.Left);
         Assert.Equal("[[Symbols / Second encounter] | First encounter]", Describe(reference.Panes.Root));
 
-        // A click in a pane makes it the one things open into.
-        var inSymbols = Middle(PaneView("Symbols"), 0.5, 0.7);
-        window.MouseDown(inSymbols, MouseButton.Left);
-        window.MouseUp(inSymbols, MouseButton.Left);
-        Assert.Equal("Symbols", reference.Opened!.Name);
-
-        // A plain click on a header button still clicks it.
-        var close = PaneView("First encounter").GetVisualDescendants().OfType<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Close this one");
+        // A plain click on a button on the bar still clicks it.
+        var close = PaneView("First encounter").GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && AutomationName(b) == "Close this one");
         var onClose = Middle(close, 0.5, 0.5);
         window.MouseDown(onClose, MouseButton.Left);
         window.MouseUp(onClose, MouseButton.Left);
         Draw(window);
         Assert.Equal("[Symbols / Second encounter]", Describe(reference.Panes.Root));
 
+        // The bar's menu is the pane's own: the same menu as the item's header, for this item.
+        var more = PaneView("Second encounter").GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && AutomationName(b) == "Item actions");
+        Click(more);
+        var menu = Assert.IsType<MenuFlyout>(more.Flyout);
+        Assert.True(menu.IsOpen);
+        var addAnother = Assert.Single(menu.Items.OfType<MenuItem>(), m => m.Header as string == "Add another...");
+        Assert.Same(Item("Second encounter"), addAnother.DataContext);
+        menu.Hide();
+
+        // All of Reference is a tab away, and a card clicked there joins what's open on the right.
+        var tabs = screen.FindControl<Control>("Tabs")!;
+        Assert.True(tabs.IsVisible);
+        Click(tabs.GetVisualDescendants().OfType<Button>().Single(b => AutomationName(b) == "All reference"));
+        Assert.False(panes.IsVisible);
+        var card = screen.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && AutomationName(b) == "First encounter");
+        Click(card);
+        Assert.True(panes.IsVisible);
+        Assert.Equal("[[Symbols / Second encounter] | First encounter]", Describe(reference.Panes.Root));
+
         reference.CloseItem();
         Draw(window);
         Assert.False(panes.IsVisible);
+        Assert.False(tabs.IsVisible);
         window.Close();
         main.Notes.Dispose();
         main.Lists.Dispose();

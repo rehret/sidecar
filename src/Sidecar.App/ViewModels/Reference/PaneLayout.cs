@@ -8,27 +8,11 @@ public sealed class PaneLayout<T> where T : class
 {
     private const double EdgeShare = 0.25;   // how far in from an edge a drop still lands on it
 
-    private ItemPane<T>? active;
-
     /// <summary>The whole arrangement; null when nothing is open.</summary>
     public PaneNode<T>? Root { get; private set; }
 
-    /// <summary>The pane last used: what's opened from elsewhere goes into it.</summary>
-    public ItemPane<T>? Active
-    {
-        get => active;
-        set
-        {
-            if (active == value) return;
-            active = value;
-            ActiveChanged?.Invoke();
-        }
-    }
-
     /// <summary>Panes were added, moved, replaced or closed. Not raised for shares changed by dragging a divider.</summary>
     public event Action? Changed;
-
-    public event Action? ActiveChanged;
 
     /// <summary>Every pane, left to right and top to bottom.</summary>
     public IReadOnlyList<ItemPane<T>> Panes => Root is null ? [] : PanesIn(Root).ToList();
@@ -40,7 +24,6 @@ public sealed class PaneLayout<T> where T : class
     {
         var pane = new ItemPane<T>(item);
         Root = pane;
-        Active = pane;
         Changed?.Invoke();
         return pane;
     }
@@ -48,8 +31,28 @@ public sealed class PaneLayout<T> where T : class
     public void Clear()
     {
         Root = null;
-        Active = null;
         Changed?.Invoke();
+    }
+
+    /// <summary>A new column at the right of everything, as wide as the average column there; the only pane when nothing is open.</summary>
+    public ItemPane<T> AddRight(T item)
+    {
+        if (Root is null) return Start(item);
+        var pane = new ItemPane<T>(item);
+        if (Root is not PaneSplit<T> { Direction: SplitDirection.Columns } columns)
+        {
+            columns = new PaneSplit<T>(SplitDirection.Columns);
+            var old = Root;
+            columns.Children.Add(old);
+            columns.Weights.Add(1);
+            old.Parent = columns;
+            Root = columns;
+        }
+        columns.Weights.Add(columns.Weights.Average());
+        columns.Children.Add(pane);
+        pane.Parent = columns;
+        Changed?.Invoke();
+        return pane;
     }
 
     /// <summary>A new pane on one edge of another, which gives it half its room.</summary>
@@ -77,15 +80,11 @@ public sealed class PaneLayout<T> where T : class
         Changed?.Invoke();
     }
 
-    /// <summary>Closes a pane. Its room goes to the rest; if it was active, the pane before it is, or else the one after.</summary>
+    /// <summary>Closes a pane. Its room goes to the rest.</summary>
     public void Remove(ItemPane<T> pane)
     {
-        var panes = Panes.ToList();
-        var at = panes.IndexOf(pane);
-        if (at < 0) return;
-        var neighbor = at > 0 ? panes[at - 1] : panes.ElementAtOrDefault(1);
+        if (!Panes.Contains(pane)) return;
         Detach(pane);
-        if (Active == pane) Active = neighbor;
         Changed?.Invoke();
     }
 

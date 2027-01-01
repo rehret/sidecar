@@ -77,11 +77,11 @@ public sealed class NoteLinksTests : IDisposable
     public void A_link_opens_a_card_or_a_goal()
     {
         Notes.OnLink("Map of it", 0);
-        Assert.Equal("Map of it", main.Reference.Opened!.Name);
+        Assert.Equal("Map of it", main.Reference.Opened()!.Name);
         Notes.OnLink("goals/Bow", 0);
         Assert.True(main.Lists.OpenList!.Goals.Single(e => e.Title == "Bow").IsOpen);
         Notes.OnLink("Find Bow", 0);   // its card's own page
-        Assert.Equal("Bow", main.Reference.Opened!.Name);
+        Assert.Equal("Bow", main.Reference.Opened()!.Name);
         Notes.OnLink("goals/Gone", 0);
         Assert.Contains("no goal called \"Gone\"", main.StatusMessage);
     }
@@ -112,9 +112,9 @@ public sealed class NoteLinksTests : IDisposable
 
         var map = main.Reference.Cards.Single(c => c.Name == "Map of it");
         map.OpenOwnPageCommand.Execute(null);
-        Assert.Equal(["Gate"], main.Reference.Opened!.Mentions.Select(m => m.Title));
+        Assert.Equal(["Gate"], main.Reference.Opened()!.Mentions.Select(m => m.Title));
         Show("World");
-        main.Reference.Opened.Mentions[0].OpenCommand.Execute(null);
+        main.Reference.Opened()!.Mentions[0].OpenCommand.Execute(null);
         Assert.Equal(("Gate", 3), (Notes.SelectedNote!.Title, lines.Last()));
     }
 

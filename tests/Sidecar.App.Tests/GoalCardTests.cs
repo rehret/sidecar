@@ -185,11 +185,12 @@ public sealed class GoalCardTests : IDisposable
         Lists.Reload();
         Card("Boss").OpenCommand.Execute(null);
         Assert.Equal("https://b.example/boss", main.SelectedPage!.Current.AbsoluteUri);
-        Assert.Null(Reference.Opened);
+        Assert.Null(Reference.Opened());
         Card("Boss").OpenOwnPageCommand.Execute(null);
-        Assert.Equal("Boss", Reference.Opened!.Goal!.Title);
+        Assert.Equal("Boss", Reference.Opened()!.Goal!.Title);
+        Reference.CloseItem();   // with something open, a click adds to it instead
         Card("Keys").OpenCommand.Execute(null);
-        Assert.NotNull(Reference.Opened!.Table);
+        Assert.NotNull(Reference.Opened()!.Table);
     }
 
     [Fact]
@@ -198,7 +199,7 @@ public sealed class GoalCardTests : IDisposable
         Write("reference.yaml", Index.Replace("\r\n", "\n").Replace("title: Boss\n", "title: Boss\n    notes: Bring a lantern\n"));
         Lists.Reload();
         Reference.OpenFound("Boss", "https://b.example/boss", inside: true);
-        Assert.Equal("Bring a lantern", Reference.Opened!.Notes);
+        Assert.Equal("Bring a lantern", Reference.Opened()!.Notes);
         Reference.OpenFound("Boss", "https://b.example/boss", inside: false);
         Assert.Equal("https://b.example/boss", main.SelectedPage!.Current.AbsoluteUri);
         Assert.False(Reference.IsOpen);   // the page is in the center; the card's page waits behind it
@@ -286,9 +287,9 @@ public sealed class GoalCardTests : IDisposable
         Assert.Equal("Long run", Lists.Playthrough.ActiveGoals.Single().Definition.Title);
         Card("Long: night route").OpenOwnPageCommand.Execute(null);
         Assert.True(Reference.IsOpen);
-        Assert.Equal("Long run", Reference.Opened!.Goal!.Title);
-        Assert.Equal("Builds · working on it in Goals", Reference.Opened.Standing);
-        Reference.Opened.OpenWebPageCommand.Execute(null);
+        Assert.Equal("Long run", Reference.Opened()!.Goal!.Title);
+        Assert.Equal("Builds · working on it in Goals", Reference.Opened()!.Standing);
+        Reference.Opened()!.OpenWebPageCommand.Execute(null);
         Assert.True(main.ShowsPage);
     }
 
@@ -298,10 +299,10 @@ public sealed class GoalCardTests : IDisposable
         await Start("Long: night route", "Long");
         Lists.Do(() => Lists.ListEditor.AddNeed(Lists.Playthrough.Lists[0].Definition, "Long", "Aim", null, false));
         Card("Long: night route").OpenOwnPageCommand.Execute(null);
-        var page = Reference.Opened!;
+        var page = Reference.Opened()!;
         Assert.False(page.CanFinish);
         page.Goal!.Needs.Single().ToggleCommand.Execute(null);
-        Assert.Same(page, Reference.Opened);   // what's open stays open while everything is read again
+        Assert.Same(page, Reference.Opened());   // what's open stays open while everything is read again
         Assert.True(page.CanFinish);
         Assert.Equal("Working on it · 1 of 1", Card("Long: night route").Detail);
         page.FinishCommand.Execute(null);
@@ -345,7 +346,7 @@ public sealed class GoalCardTests : IDisposable
         row.ToggleOpenCommand.Execute(null);
         Assert.False(row.IsOpen);
         row.OpenCardCommand.Execute(null);
-        Assert.Equal("Boss", Reference.Opened!.Name);
+        Assert.Equal("Boss", Reference.Opened()!.Name);
         Reference.UndoCommand.Execute(null);
         Assert.DoesNotContain("card:", Read("lists/farm.yaml"));
         Assert.False(File.Exists(Path.Combine(Game, "playthroughs", "main", "progress.yaml")));
@@ -359,9 +360,9 @@ public sealed class GoalCardTests : IDisposable
         Assert.Equal(["Keys", "Long: night route", "Ranks"], dialogs.Pickable);
         Assert.Equal("Includes Keys", Card("Boss").Detail);
         Card("Boss").OpenOwnPageCommand.Execute(null);
-        Assert.Equal("Keys", Reference.Opened!.Includes.Single().Name);
-        Reference.Opened.Includes.Single().OpenCommand.Execute(null);
-        Assert.NotNull(Reference.Opened!.Table);
+        Assert.Equal("Keys", Reference.Opened()!.Includes.Single().Name);
+        Reference.Opened()!.Includes.Single().OpenCommand.Execute(null);
+        Assert.NotNull(Reference.Opened()!.Table);
     }
 
     [Fact]
@@ -399,12 +400,12 @@ public sealed class GoalCardTests : IDisposable
         var pin = main.Pages.Last();
         Assert.True(pin.IsCard);
         main.SelectedPage = pin;
-        Assert.Equal("Keys", Reference.Opened!.Name);
+        Assert.Equal("Keys", Reference.Opened()!.Name);
         Assert.False(main.ShowsPage);
         Reference.Close();
         Assert.True(main.ShowsHome);
         main.OpenPage(pin);   // it's still the selected one
-        Assert.Equal("Keys", Reference.Opened!.Name);
+        Assert.Equal("Keys", Reference.Opened()!.Name);
 
         Card("Keys").DeleteCommand.Execute(null);
         Assert.Equal(["A"], main.Pages.Select(p => p.Title));
@@ -431,8 +432,8 @@ public sealed class GoalCardTests : IDisposable
         await Reference.Add([Page("https://b.example/vault")], "Vault", highlighted: "Wait for the flare - then run");
         Assert.Equal("Wait for the flare - then run", Card("Vault").Text);
         Card("Vault").OpenOwnPageCommand.Execute(null);
-        Assert.Equal("Wait for the flare - then run", Reference.Opened!.Highlighted);
-        Reference.Opened.OpenWebPageCommand.Execute(null);
+        Assert.Equal("Wait for the flare - then run", Reference.Opened()!.Highlighted);
+        Reference.Opened()!.OpenWebPageCommand.Execute(null);
         Assert.Equal("https://b.example/vault#:~:text=Wait%20for%20the%20flare%20-%20then%20run", main.SelectedPage!.Url.AbsoluteUri);
 
         dialogs.Answers.Enqueue(0);   // to the notes of the card that's there
@@ -451,7 +452,7 @@ public sealed class GoalCardTests : IDisposable
         Assert.Equal("https://b.example/boss", main.SelectedPage!.Url.AbsoluteUri);
         Assert.True(main.ShowsPage);
         main.OpenFound(found.Find("the eye", _ => true, 1).Single());   // in its notes, so those show
-        Assert.Equal("Boss", Reference.Opened!.Name);
+        Assert.Equal("Boss", Reference.Opened()!.Name);
     }
 
     [Fact]

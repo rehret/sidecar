@@ -63,7 +63,6 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         SectionsOf = new(layout.Sections ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
         nowPlaying.Reloaded += Reload;   // it watches the whole game folder
         Panes.Changed += PlacePanes;
-        Panes.ActiveChanged += PlacePanes;
         messenger.RegisterAll(this);
     }
 
@@ -106,19 +105,25 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
 
     /// <summary>The collection, or an item of it, is in the center of the window.</summary>
     [ObservableProperty] private bool isOpen;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsCards))] private ReferenceItemViewModel? opened;
+
+    /// <summary>All of Reference is shown while panes are open, to add more to them.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsCards)), NotifyPropertyChangedFor(nameof(ShowsPanes))] private bool showsAll;
     [ObservableProperty] private string? filter = "";
     [ObservableProperty] private string? notice;
     [ObservableProperty] private bool canUndo;
     [ObservableProperty] private string? problems;
 
-    public bool ShowsCards => Opened is null;
+    public bool ShowsCards => !HasPanes || ShowsAll;
+    public bool ShowsPanes => HasPanes && !ShowsAll;
 
-    /// <summary>What's open, as panes to look at together; <see cref="Opened"/> is the active one's.</summary>
+    /// <summary>What's open, as panes to look at together.</summary>
     public PaneLayout<ReferenceItemViewModel> Panes { get; } = new();
 
-    /// <summary>More than one pane is open, so each can be closed on its own and dragged elsewhere.</summary>
+    public bool HasPanes => Panes.Root is not null;
+
+    /// <summary>More than one pane is open, so each has a bar to drag it by and closes on its own.</summary>
     public bool HasSeveral => Panes.Panes.Count > 1;
+    public string PanesText => $"Open ({Panes.Panes.Count})";
     public string? CountText => all.Count == 0 ? null : all.Count.ToString();
     public bool IsReadable { get; private set; } = true;
     public bool IsEmpty => all.Count == 0 && IsReadable;
@@ -215,8 +220,6 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     }
 
     private readonly Dictionary<ReferenceItemViewModel, ReferenceCardViewModel?> shownCards = [];   // the card each pane shows
-
-    private ReferenceCardViewModel? OpenedCard => Opened is null ? null : shownCards.GetValueOrDefault(Opened);
 
     private ReferenceCardViewModel? CardFor(string file) => all.FirstOrDefault(c => c.Item is FileCard card && string.Equals(card.File, file, StringComparison.OrdinalIgnoreCase));
 
@@ -377,17 +380,18 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         IsOpen = false;
     }
 
-    /// <summary>Comes into the center: back to what's open, or from there to all of it.</summary>
+    /// <summary>
+    /// Comes into the center: back to what's open, or from there to all of it. What's open stays open
+    /// beside all of it, so a click here never loses an arrangement.
+    /// </summary>
     public void Arrive()
     {
-        if (!IsOpen && Opened is not null)
-        {
-            Open();
-            return;
-        }
-        CloseItem();
+        if (IsOpen && ShowsPanes) ShowsAll = true;
         Open();
     }
+
+    [RelayCommand] private void ShowAll() => ShowsAll = true;
+    [RelayCommand] private void ShowPanes() => ShowsAll = false;
 
     /// <summary>Saves what's being typed, before the window closes or the game's folder is renamed.</summary>
     public void Flush()
@@ -401,6 +405,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         var open = Panes.Panes.Select(p => p.Item).ToList();
         shownCards.Clear();
         Panes.Clear();
+        ShowsAll = false;
         foreach (var view in open) view.Close();
     }
 
@@ -413,29 +418,21 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         view.Close();
     }
 
-    /// <summary>Makes a pane the one things open into, as when it's clicked in.</summary>
-    public void Activate(ReferenceItemViewModel view)
-    {
-        if (Panes.Find(view) is { } pane) Panes.Active = pane;
-    }
-
     /// <summary>Puts a pane on an edge of another, where it was dropped.</summary>
     public void MovePane(ReferenceItemViewModel view, ReferenceItemViewModel target, PaneEdge edge)
     {
         if (Panes.Find(view) is { } pane && Panes.Find(target) is { } onto) Panes.Move(pane, onto, edge);
     }
 
-    /// <summary>Tells each pane where it stands, and the window which is open, after the panes change.</summary>
+    /// <summary>Tells the screen and the cards, after the panes change.</summary>
     private void PlacePanes()
     {
-        var panes = Panes.Panes;
-        for (var i = 0; i < panes.Count; i++)
-        {
-            panes[i].Item.IsFirstPane = i == 0;
-            panes[i].Item.IsMarkedActive = panes.Count > 1 && panes[i] == Panes.Active;
-        }
-        Opened = Panes.Active?.Item;
+        OnPropertyChanged(nameof(HasPanes));
         OnPropertyChanged(nameof(HasSeveral));
+        OnPropertyChanged(nameof(PanesText));
+        OnPropertyChanged(nameof(ShowsCards));
+        OnPropertyChanged(nameof(ShowsPanes));
+        foreach (var card in all) card.NoticePanes();
     }
 
     private ReferenceItemViewModel NewPane(ReferenceFiles files, ReferenceItem item)
@@ -445,35 +442,34 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         return view;
     }
 
-    /// <summary>Asks for another item and opens it to the right of a pane.</summary>
-    public async Task PickBeside(ReferenceItemViewModel from)
+    /// <summary>Shows all of Reference, where a card clicked is added to what's open.</summary>
+    public void PickAnother() => ShowsAll = true;
+
+    /// <summary>A card clicked: added to what's open as a new column on the right, or else opened as itself.</summary>
+    public void Choose(ReferenceItem item)
     {
-        var open = Panes.Panes.Select(p => p.Item.Item).ToList();
-        var choices = all.Where(c => !open.Any(o => o.IsSameEntry(c.Item))).ToList();
-        if (choices.Count == 0)
-        {
-            await questions.Inform("Open beside", "There's nothing else in Reference to open beside it.");
-            return;
-        }
-        // Two of one name say their group.
-        string Telling(ReferenceCardViewModel card) => choices.Count(c => Names.Same(c.Name, card.Name)) > 1 && card.Item.Groups.Count > 0 ? $"{card.Name} ({string.Join(", ", card.Item.Groups)})" : card.Name;
-        choices = Names.InOrder(choices, Telling);
-        if (await questions.Pick("Open beside", "What do you want to see next to it?", choices.Select(Telling).ToList()) is not { } at) return;
-        OpenBeside(choices[at].Item, from);
+        if (HasPanes) AddToView(item);
+        else OpenItem(item);
     }
 
-    /// <summary>Opens an item's own page in a new pane to the right of another, the active one unless said, or on its own when nothing is open.</summary>
-    public void OpenBeside(ReferenceItem item, ReferenceItemViewModel? from = null)
+    /// <summary>Adds an item's own page as a new column at the right, or shows it where it's open already.</summary>
+    public void AddToView(ReferenceItem item)
     {
         if (Files is not { } files) return;
-        var target = (from is null ? null : Panes.Find(from)) ?? Panes.Active;
-        if (target is null)
-        {
-            OpenOwnPage(item);
-            return;
-        }
-        Panes.Active = Panes.Split(target, NewPane(files, item), PaneEdge.Right);
+        Open();
+        if (FindPane(item) is null) Panes.AddRight(NewPane(files, item));
+        ShowsAll = false;
+        messenger.Send(new ScreenUsed());
     }
+
+    /// <summary>Closes what's open and opens this on its own.</summary>
+    public void OpenAlone(ReferenceItem item)
+    {
+        CloseItem();
+        OpenItem(item);
+    }
+
+    private ItemPane<ReferenceItemViewModel>? FindPane(ReferenceItem item) => Panes.Panes.FirstOrDefault(p => p.Item.Item.IsSameEntry(item));
 
     /// <summary>Opens the thing itself: a website, or else the picture, table or text. A web page card's goal and notes are on its own page.</summary>
     /// <param name="at">The row or line to bring into view.</param>
@@ -508,7 +504,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     public bool OpenCard(string id)
     {
         if (all.FirstOrDefault(c => Same(c.Item.Id, id)) is not { } card) return false;
-        if (!IsOpen || OpenedCard != card) OpenOwnPage(card.Item);
+        OpenOwnPage(card.Item);
         return true;
     }
 
@@ -525,26 +521,42 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         else messenger.Send(new LinkWanted(new OpenedLink(new ListLink(title, url))));
     }
 
-    /// <summary>Opens an item's own page in the active pane, or in the pane that shows it already, so it isn't open twice.</summary>
+    /// <summary>
+    /// Opens an item's own page from elsewhere. Open already, it's shown where it is. Otherwise it takes the place
+    /// of the one pane open, as browsing does, or is added as a new column at the right of several.
+    /// </summary>
     public void OpenOwnPage(ReferenceItem item, int? at = null)
     {
         if (Files is not { } files) return;
         Open();
-        var target = Panes.Panes.FirstOrDefault(p => p.Item.Item.IsSameEntry(item)) ?? Panes.Active;
-        var screen = NewPane(files, item);
-        if (target is null) Panes.Start(screen);
-        else
+        ShowsAll = false;
+        var screen = FindPane(item)?.Item;
+        if (screen is null)
         {
-            var old = target.Item;
-            shownCards.Remove(old);
-            Panes.Replace(target, screen);
-            Panes.Active = target;
-            PlacePanes();   // the active pane's item is new even when the pane isn't
-            old.Close();
+            screen = NewPane(files, item);
+            ShowIn(screen);
         }
         messenger.Send(new ScreenUsed());
         if (at is not { } place) return;
         if (screen.Table is { } table) table.Show(place); else screen.Line = place;
+    }
+
+    private void ShowIn(ReferenceItemViewModel screen)
+    {
+        if (HasSeveral)
+        {
+            Panes.AddRight(screen);
+            return;
+        }
+        if (Panes.Root is not ItemPane<ReferenceItemViewModel> only)
+        {
+            Panes.Start(screen);
+            return;
+        }
+        var old = only.Item;
+        shownCards.Remove(old);
+        Panes.Replace(only, screen);
+        old.Close();
     }
 
     /// <summary>Opens the item with that file, or the collection when there's none anymore.</summary>
@@ -756,7 +768,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         if (!await Add([empty], "", fromHere: false)) return;
         if (lastFile is not { } file) return;
         OpenFile(file, null);
-        Opened?.EditTextCommand.Execute(null);
+        if (CardFor(file) is { } card) FindPane(card.Item)?.Item.EditTextCommand.Execute(null);
     }
 
     [RelayCommand]
@@ -835,10 +847,15 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         if (choice.Url is not null) { status.Message = "A web address can't take the place of a file. Add it as an item of its own."; return; }
         if (!CanKeep(choice)) return;
         Flush();
+        var wasShown = FindPane(item) is not null;
         IReadOnlyList<FileChange> done = [];
         if (!Do(f => done = f.Replace(item, choice.Extension, choice.Data), $"Replaced \"{item.Name}\"")) return;
-        // Of another kind, it has another file now, and what was open closed with the old one.
-        if (Opened is null && done.FirstOrDefault(c => c.After is not null && Path.GetFileName(c.Path) != ReferenceFiles.IndexName) is { } file) OpenFile(Path.GetFileName(file.Path), null);
+        // Of another kind, it has another file now, and its pane closed with the old one.
+        if (!wasShown) return;
+        if (done.FirstOrDefault(c => c.After is not null && Path.GetFileName(c.Path) != ReferenceFiles.IndexName) is not { } file) return;
+        var name = Path.GetFileName(file.Path);
+        if (CardFor(name) is { } card && FindPane(card.Item) is not null) return;
+        OpenFile(name, null);
     }
 
     internal bool Save(string file, byte[] before, byte[] after) => Do(f => f.Save(file, before, after), $"Changed \"{CardFor(file)?.Name ?? file}\"");

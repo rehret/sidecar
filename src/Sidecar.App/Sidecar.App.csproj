@@ -43,6 +43,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Sidecar.App.Tests" />
+    <InternalsVisibleTo Include="Sidecar.App.UiTests" />
   </ItemGroup>
 
   <!-- WebView2's package also brings its WPF and Windows Forms controls, which Sidecar doesn't use and which clash with .NET's own WPF types. -->

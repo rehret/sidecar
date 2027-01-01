@@ -160,9 +160,9 @@ public sealed class ReferenceViewModelTests : IDisposable
         Write();
         var reference = await Open();
         reference.OpenFile("keys.csv", null);
-        Assert.NotNull(reference.Opened!.Table);
-        reference.Opened.DeleteCommand.Execute(null);
-        Assert.Null(reference.Opened);
+        Assert.NotNull(reference.Opened()!.Table);
+        reference.Opened()!.DeleteCommand.Execute(null);
+        Assert.Null(reference.Opened());
         Assert.True(reference.IsOpen);
         Assert.False(File.Exists(FileOf("keys.csv")));
 
@@ -177,7 +177,7 @@ public sealed class ReferenceViewModelTests : IDisposable
         Write();
         var reference = await Open();
         reference.OpenFile("keys.csv", null);
-        var table = reference.Opened!.Table!;
+        var table = reference.Opened()!.Table!;
         table.SortBy(1);
         Assert.Equal(["Dire Marsh", "Lab", "Dock"], table.Rows.Select(r => r.Cells[0].Typed));
         var row = table.Rows[0];
@@ -200,7 +200,7 @@ public sealed class ReferenceViewModelTests : IDisposable
         Write();
         var reference = await Open();
         reference.OpenFile("keys.csv", null);
-        reference.Opened!.Table!.Rows[0].Cells[0].Typed = "Docks";
+        reference.Opened()!.Table!.Rows[0].Cells[0].Typed = "Docks";
         reference.Show(null);
         Assert.Contains("Docks,10%", File.ReadAllText(FileOf("keys.csv")));
         Assert.False(reference.IsOpen);
@@ -213,12 +213,12 @@ public sealed class ReferenceViewModelTests : IDisposable
         var reference = await Open();
         reference.OpenFile("keys.csv", null);
         File.WriteAllText(FileOf("keys.csv"), "Key,Chance\nOther,1%\n");
-        var cell = reference.Opened!.Table!.Rows[0].Cells[0];
+        var cell = reference.Opened()!.Table!.Rows[0].Cells[0];
         cell.Typed = "Docks";
         cell.Commit();
         Assert.Equal("Key,Chance\nOther,1%\n", File.ReadAllText(FileOf("keys.csv")));
         Assert.Contains("what you typed wasn't saved: Docks", reports[^1]);
-        Assert.Equal("Other", Assert.Single(reference.Opened.Table.Rows).Cells[0].Typed);
+        Assert.Equal("Other", Assert.Single(reference.Opened()!.Table!.Rows).Cells[0].Typed);
     }
 
     [Fact]
@@ -227,7 +227,7 @@ public sealed class ReferenceViewModelTests : IDisposable
         Write();
         var reference = await Open();
         reference.OpenFile("keys.csv", null);
-        var table = reference.Opened!.Table!;
+        var table = reference.Opened()!.Table!;
         var cell = table.Rows[1].Cells[1];
         table.Rows.CollectionChanged += (_, e) => { if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset) cell.Commit(); };   // its box loses the focus
         cell.Typed = "typed for Lab";
@@ -245,13 +245,13 @@ public sealed class ReferenceViewModelTests : IDisposable
         Write();
         var reference = await Open();
         reference.OpenFile("keys.csv", null);
-        var cell = reference.Opened!.Table!.Rows[0].Cells[0];
+        var cell = reference.Opened()!.Table!.Rows[0].Cells[0];
         using (new FileStream(FileOf("keys.csv"), FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
         {
             cell.Typed = "Docks";
             Assert.False(cell.Commit());
             Assert.Equal("Docks", cell.Typed);
-            Assert.Same(cell, reference.Opened.Table.Rows[0].Cells[0]);
+            Assert.Same(cell, reference.Opened()!.Table!.Rows[0].Cells[0]);
             reference.CloseItem();
         }
         Assert.Contains("Dock,10%", File.ReadAllText(FileOf("keys.csv")));
@@ -276,7 +276,7 @@ public sealed class ReferenceViewModelTests : IDisposable
         Write();
         var reference = await Open();
         reference.OpenFile("tips.md", null);
-        var item = reference.Opened!;
+        var item = reference.Opened()!;
         item.EditTextCommand.Execute(null);
         item.TypedText = "# Tips\n\nMine\n";
         item.FinishTextCommand.Execute(null);
@@ -297,7 +297,7 @@ public sealed class ReferenceViewModelTests : IDisposable
         Write();
         var reference = await Open();
         reference.OpenFile("tips.md", null);
-        var item = reference.Opened!;
+        var item = reference.Opened()!;
         var loads = new List<(string Text, EditorLoad How, int Id)>();
         item.EditorLoadRequested += (text, how, id) => loads.Add((text, how, id));
         item.ResendToEditor();
@@ -332,7 +332,7 @@ public sealed class ReferenceViewModelTests : IDisposable
         Write();
         var reference = await Open();
         reference.OpenFile("tips.md", null);
-        var item = reference.Opened!;
+        var item = reference.Opened()!;
         var load = 0;
         item.EditorLoadRequested += (_, _, id) => load = id;
         item.ResendToEditor();
@@ -353,7 +353,7 @@ public sealed class ReferenceViewModelTests : IDisposable
         File.WriteAllText(FileOf("route.txt"), "Left, then *left*\n");
         var reference = await Open();
         reference.OpenFile("route.txt", null);
-        var item = reference.Opened!;
+        var item = reference.Opened()!;
         var loads = 0;
         item.EditorLoadRequested += (_, _, _) => loads++;
         item.ResendToEditor();
@@ -372,7 +372,7 @@ public sealed class ReferenceViewModelTests : IDisposable
         await reference.AddTextCommand.ExecuteAsync(null);
         Assert.Equal("", dialogs.Reference!.Title);
         Assert.Equal("", File.ReadAllText(FileOf("Merchants.md")));
-        var item = reference.Opened!;
+        var item = reference.Opened()!;
         Assert.Equal("Merchants", item.Name);
         Assert.True(item.IsEditing);
         item.TypedText = "Twin Maiden Husks: Roundtable Hold\n";
@@ -403,11 +403,11 @@ public sealed class ReferenceViewModelTests : IDisposable
         File.Move(FileOf("keys.csv"), FileOf("all keys.csv"));
         var reference = await Open();
         reference.OpenItem(reference.Cards.First(c => c.Name == "Keys").Item);
-        Assert.True(reference.Opened!.IsMissing);
-        Assert.Equal(["all keys.csv"], reference.Opened.Candidates);
-        reference.Opened.Reattach("all keys.csv");
-        Assert.Equal("Keys", reference.Opened!.Name);
-        Assert.Equal(3, reference.Opened.Table!.Rows.Count);
+        Assert.True(reference.Opened()!.IsMissing);
+        Assert.Equal(["all keys.csv"], reference.Opened()!.Candidates);
+        reference.Opened()!.Reattach("all keys.csv");
+        Assert.Equal("Keys", reference.Opened()!.Name);
+        Assert.Equal(3, reference.Opened()!.Table!.Rows.Count);
         Assert.Equal(3, reference.Cards.Count);
     }
 
@@ -449,7 +449,7 @@ public sealed class ReferenceViewModelTests : IDisposable
         Assert.Equal(0, host.Starts);
         Assert.True(main.Reference.IsOpen);
         Assert.False(main.ShowsHome || main.ShowsPage);
-        Assert.Equal("Dire Marsh", main.Reference.Opened!.Table!.Selected!.Cells[0].Typed);
+        Assert.Equal("Dire Marsh", main.Reference.Opened()!.Table!.Selected!.Cells[0].Typed);
 
         var line = -1;
         main.Notes.LineWanted += l => line = l;
@@ -569,56 +569,64 @@ public sealed class ReferenceViewModelTests : IDisposable
         Write();
         var reference = await Open();
         CardOf(reference, "Keys").OpenCommand.Execute(null);
-        dialogs.Answers.Enqueue("Tips");
-        await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
+        reference.Opened()!.AddAnotherCommand.Execute(null);
+        CardOf(reference, "Tips").OpenCommand.Execute(null);
         return reference;
     }
 
     [Fact]
-    public async Task Another_item_opens_in_a_pane_right_of_the_one_it_was_asked_from_and_becomes_active()
+    public async Task A_card_clicked_while_something_is_open_is_added_as_a_column_on_the_right()
     {
-        var reference = await OpenKeysAndTips();
+        Write();
+        var reference = await Open();
+        var keysCard = CardOf(reference, "Keys");
+        Assert.False(keysCard.ShowsViewChoices);
+        keysCard.OpenCommand.Execute(null);   // nothing open: it opens alone
+        Assert.Equal(["Keys"], PaneNames(reference));
+        Assert.True(reference.ShowsPanes);
+        Assert.False(reference.ShowsCards);
 
-        Assert.Equal(["Ranks", "Tips"], dialogs.Pickable);   // not what's open already
+        reference.Opened()!.AddAnotherCommand.Execute(null);   // to all of Reference, with Keys still open
+        Assert.True(reference.ShowsCards);
+        Assert.False(reference.ShowsPanes);
+        Assert.Equal(["Keys"], PaneNames(reference));
+        Assert.True(keysCard.ShowsViewChoices);
+
+        CardOf(reference, "Tips").OpenCommand.Execute(null);
         Assert.Equal(["Keys", "Tips"], PaneNames(reference));
-        Assert.Equal("Tips", reference.Opened!.Name);
+        Assert.True(reference.ShowsPanes);
         Assert.True(reference.HasSeveral);
-        Assert.True(reference.Opened.IsMarkedActive);
-        Assert.True(reference.Panes.Panes[0].Item.IsFirstPane);   // the way back to all of it is on the first
-        Assert.False(reference.Opened.IsFirstPane);
+        Assert.Equal("Open (2)", reference.PanesText);
 
-        var keys = reference.Panes.Panes[0].Item;
-        dialogs.Answers.Enqueue("Ranks");
-        await keys.OpenBesideCommand.ExecuteAsync(null);   // asked from Keys, so between Keys and Tips
-        Assert.Equal(["Keys", "Ranks", "Tips"], PaneNames(reference));
+        reference.ShowAllCommand.Execute(null);
+        CardOf(reference, "Ranks").OpenCommand.Execute(null);   // a web page card too: its own page, not the website
+        keysCard.OpenCommand.Execute(null);   // open already: shown where it is
+        Assert.Equal(["Keys", "Tips", "Ranks"], PaneNames(reference));
+        Assert.True(reference.ShowsPanes);
+        Assert.Empty(opened);
+
+        keysCard.OpenAloneCommand.Execute(null);
+        Assert.Equal(["Keys"], PaneNames(reference));
     }
 
     [Fact]
-    public async Task What_opens_from_elsewhere_goes_into_the_pane_last_clicked_in()
+    public async Task What_opens_from_elsewhere_takes_the_place_of_one_pane_or_joins_several()
     {
-        var reference = await OpenKeysAndTips();
-        var keys = reference.Panes.Panes[0].Item;
+        Write();
+        var reference = await Open();
 
-        reference.OpenOwnPage(CardOf(reference, "Ranks").Item);   // Tips, just opened, is active
-        Assert.Equal(["Keys", "Ranks"], PaneNames(reference));
+        reference.OpenOwnPage(CardOf(reference, "Keys").Item);
+        reference.OpenOwnPage(CardOf(reference, "Tips").Item);   // one open, as browsing does
+        Assert.Equal(["Tips"], PaneNames(reference));
 
-        keys.Activate();
-        reference.OpenOwnPage(CardOf(reference, "Tips").Item);
-        Assert.Equal(["Tips", "Ranks"], PaneNames(reference));
-        Assert.Equal("Tips", reference.Opened!.Name);
-        Assert.True(reference.Opened.IsMarkedActive);
-    }
+        reference.AddToView(CardOf(reference, "Keys").Item);
+        reference.OpenOwnPage(CardOf(reference, "Ranks").Item);
+        Assert.Equal(["Tips", "Keys", "Ranks"], PaneNames(reference));
 
-    [Fact]
-    public async Task An_item_open_in_another_pane_is_shown_there_rather_than_twice()
-    {
-        var reference = await OpenKeysAndTips();
-        reference.Panes.Panes[0].Item.Activate();
-
-        reference.OpenOwnPage(CardOf(reference, "Tips").Item);
-
-        Assert.Equal(["Keys", "Tips"], PaneNames(reference));
-        Assert.Equal("Tips", reference.Opened!.Name);
+        reference.ShowAllCommand.Execute(null);
+        reference.OpenOwnPage(CardOf(reference, "Tips").Item);   // open already: nothing moves
+        Assert.Equal(["Tips", "Keys", "Ranks"], PaneNames(reference));
+        Assert.True(reference.ShowsPanes);
     }
 
     [Fact]
@@ -631,17 +639,15 @@ public sealed class ReferenceViewModelTests : IDisposable
         var column = Assert.IsType<PaneSplit<ReferenceItemViewModel>>(reference.Panes.Root);
         Assert.Equal(SplitDirection.Rows, column.Direction);
         Assert.Equal(["Tips", "Keys"], PaneNames(reference));
-        Assert.True(tips.IsFirstPane);
 
         tips.ClosePaneCommand.Execute(null);
         Assert.Equal(["Keys"], PaneNames(reference));
         Assert.False(reference.HasSeveral);
-        Assert.False(keys.IsMarkedActive);   // one pane needs no mark
 
         keys.BackCommand.Execute(null);   // back to all of it
-        Assert.Null(reference.Opened);
         Assert.Empty(reference.Panes.Panes);
         Assert.True(reference.ShowsCards);
+        Assert.False(reference.HasPanes);
     }
 
     [Fact]
@@ -655,17 +661,15 @@ public sealed class ReferenceViewModelTests : IDisposable
         Assert.False(reference.IsOpen);
         reference.Arrive();   // Reference in the sidebar comes back to them
         Assert.True(reference.IsOpen);
+        Assert.True(reference.ShowsPanes);
         Assert.Equal(["Keys", "Tips"], PaneNames(reference));
-        reference.Arrive();   // and from them, to all of it
+        reference.Arrive();   // and from them to all of it, keeping them
         Assert.True(reference.ShowsCards);
-        Assert.Empty(reference.Panes.Panes);
+        Assert.Equal(["Keys", "Tips"], PaneNames(reference));
 
-        CardOf(reference, "Keys").OpenCommand.Execute(null);
-        dialogs.Answers.Enqueue("Tips");
-        await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
         reference.Show(GameLibrary.LoadGame(Game("two")));
-        Assert.Null(reference.Opened);
         Assert.Empty(reference.Panes.Panes);
+        Assert.False(reference.HasPanes);
     }
 
     [Fact]
@@ -679,27 +683,6 @@ public sealed class ReferenceViewModelTests : IDisposable
 
         reference.Panes.Panes[1].Item.DeleteCommand.Execute(null);
         Assert.Equal(["Keys"], PaneNames(reference));
-        Assert.Equal("Keys", reference.Opened!.Name);
-
-        dialogs.Answers.Enqueue("Ranks");
-        await reference.Opened.OpenBesideCommand.ExecuteAsync(null);
-        reference.Panes.Panes[0].Item.DeleteCommand.Execute(null);   // the first one goes, and the other takes its room
-        Assert.Equal(["Ranks"], PaneNames(reference));
-        Assert.True(reference.Opened!.IsFirstPane);
-    }
-
-    [Fact]
-    public async Task With_nothing_else_there_is_nothing_to_open_beside()
-    {
-        Write("items:\n  - title: Ranks\n    url: https://x.example/ranks\n");
-        File.Delete(FileOf("keys.csv"));
-        File.Delete(FileOf("tips.md"));
-        var reference = await Open();
-        reference.OpenOwnPage(CardOf(reference, "Ranks").Item);
-
-        await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
-
-        Assert.Single(reference.Panes.Panes);
-        Assert.Single(dialogs.Informed);
+        Assert.Equal("Keys", reference.Opened()!.Name);
     }
 }

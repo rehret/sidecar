@@ -18,6 +18,9 @@ public partial class ReferenceItemView : UserControl
     /// <summary>The header's name: a pane is dragged by it.</summary>
     public const string HeaderName = "Header";
 
+    /// <summary>The compact bar a pane has for a header while several are open, dragged by too.</summary>
+    public const string PaneBarName = "PaneBar";
+
     private TableViewModel? table;
     private ReferenceItemViewModel? shown;
 
