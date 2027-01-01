@@ -354,6 +354,9 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
 
     /// <summary>Open beside another item, so it closes on its own rather than going back to all of it.</summary>
     public bool IsBeside { get; init; }
+
+    /// <summary>The reference material it's open in, for what concerns all that's open, such as stacking them.</summary>
+    public ReferenceViewModel Reference => owner;
     [RelayCommand] private void OpenSource() => owner.OpenSource(Item);
     [RelayCommand] private Task Edit() => owner.Edit(Item);
     [RelayCommand] private void Delete() => owner.Delete(Item);

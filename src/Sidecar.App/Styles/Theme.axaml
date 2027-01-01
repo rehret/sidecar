@@ -117,6 +117,8 @@
       <StreamGeometry x:Key="IconPin">M6,2.8 H10 M6.6,2.8 V6.8 L4.5,9.2 H11.5 L9.4,6.8 V2.8 M8,9.2 V13.4</StreamGeometry>
       <StreamGeometry x:Key="IconDown">M8,3 V12.5 M4,8.5 L8,12.5 L12,8.5</StreamGeometry>
       <StreamGeometry x:Key="IconBeside">M2.5,3.5 H13.5 V12.5 H2.5 Z M7,3.5 V12.5 M10.25,6.5 V9.5 M8.75,8 H11.75</StreamGeometry>
+      <StreamGeometry x:Key="IconStacked">M2.5,3.5 H13.5 V12.5 H2.5 Z M2.5,8 H13.5</StreamGeometry>
+      <StreamGeometry x:Key="IconSideBySide">M2.5,3.5 H13.5 V12.5 H2.5 Z M8,3.5 V12.5</StreamGeometry>
       <StreamGeometry x:Key="IconImport">M8,2.5 V9.5 M5,6.5 L8,9.5 L11,6.5 M3,10 V13 H13 V10</StreamGeometry>
     </ResourceDictionary>
   </Styles.Resources>

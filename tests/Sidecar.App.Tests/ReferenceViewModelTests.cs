@@ -594,6 +594,28 @@ public sealed class ReferenceViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Items_beside_each_other_can_be_stacked_instead_and_stay_so_until_switched_back()
+    {
+        Write();
+        var reference = await Open();
+        CardOf(reference, "Keys").OpenCommand.Execute(null);
+        dialogs.Answers.Enqueue("Tips");
+        await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
+        Assert.False(reference.IsStacked);
+        Assert.Equal("Stack them", reference.StackingText);
+
+        reference.Beside[0].Reference.SwitchStackingCommand.Execute(null);
+        Assert.True(reference.IsStacked);
+        Assert.Equal("Side by side", reference.StackingText);
+
+        reference.CloseItem();
+        CardOf(reference, "Keys").OpenCommand.Execute(null);
+        dialogs.Answers.Enqueue("Tips");
+        await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
+        Assert.True(reference.IsStacked);   // the next two open the same way
+    }
+
+    [Fact]
     public async Task Opening_another_item_in_place_keeps_what_is_beside_it()
     {
         Write();

@@ -38,38 +38,66 @@ public partial class ReferenceScreen : UserControl
 
     private void Watch(ReferenceViewModel? reference)
     {
-        if (watched is not null) watched.Beside.CollectionChanged -= OnBesideChanged;
+        if (watched is not null)
+        {
+            watched.Beside.CollectionChanged -= OnBesideChanged;
+            watched.PropertyChanged -= OnReferenceChanged;
+        }
         watched = reference;
-        if (reference is not null) reference.Beside.CollectionChanged += OnBesideChanged;
+        if (reference is not null)
+        {
+            reference.Beside.CollectionChanged += OnBesideChanged;
+            reference.PropertyChanged += OnReferenceChanged;
+        }
         LayOutBeside();
     }
 
     private void OnBesideChanged(object? sender, NotifyCollectionChangedEventArgs e) => LayOutBeside();
 
-    /// <summary>One column for what's open and one for each item beside it, evenly wide, with a divider to drag between each two.</summary>
+    private void OnReferenceChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ReferenceViewModel.IsStacked)) LayOutBeside();
+    }
+
+    /// <summary>
+    /// A place for what's open and one for each item beside it, evenly sized, with a divider to drag between each two:
+    /// columns side by side, or rows when they're stacked.
+    /// </summary>
     private void LayOutBeside()
     {
         var beside = watched?.Beside.ToList() ?? [];
+        var stacked = watched?.IsStacked == true;
         foreach (var gone in besideViews.Keys.Except(beside).ToList()) besideViews.Remove(gone);
         var main = OpenItems.Children[0];
         OpenItems.Children.Clear();
         OpenItems.ColumnDefinitions.Clear();
-        OpenItems.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MinWidth = MinColumn });
-        OpenItems.Children.Add(main);
+        OpenItems.RowDefinitions.Clear();
+        var places = 0;
+        void AddPlace(Control control, GridLength size, double least)
+        {
+            if (stacked) OpenItems.RowDefinitions.Add(new RowDefinition(size) { MinHeight = least });
+            else OpenItems.ColumnDefinitions.Add(new ColumnDefinition(size) { MinWidth = least });
+            Grid.SetRow(control, stacked ? places : 0);
+            Grid.SetColumn(control, stacked ? 0 : places);
+            OpenItems.Children.Add(control);
+            places++;
+        }
+        AddPlace(main, GridLength.Star, stacked ? LeastHeight : LeastWidth);
         foreach (var item in beside)
         {
-            OpenItems.ColumnDefinitions.Add(new ColumnDefinition(5, GridUnitType.Pixel));
-            var divider = new GridSplitter { ResizeDirection = GridResizeDirection.Columns, Background = this.FindResource("FrameBrush") as Avalonia.Media.IBrush };
-            Grid.SetColumn(divider, OpenItems.ColumnDefinitions.Count - 1);
-            OpenItems.Children.Add(divider);
-            OpenItems.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MinWidth = MinColumn });
-            var view = ViewOf(item);
-            Grid.SetColumn(view, OpenItems.ColumnDefinitions.Count - 1);
-            OpenItems.Children.Add(view);
+            var divider = new GridSplitter
+            {
+                ResizeDirection = stacked ? GridResizeDirection.Rows : GridResizeDirection.Columns,
+                Background = this.FindResource("FrameBrush") as Avalonia.Media.IBrush,
+            };
+            AddPlace(divider, new GridLength(5), 0);
+            AddPlace(ViewOf(item), GridLength.Star, stacked ? LeastHeight : LeastWidth);
         }
+        if (OpenItems.ColumnDefinitions.Count == 0) OpenItems.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+        if (OpenItems.RowDefinitions.Count == 0) OpenItems.RowDefinitions.Add(new RowDefinition(GridLength.Star));
     }
 
-    private const double MinColumn = 240;
+    private const double LeastWidth = 240, LeastHeight = 160;
 
     private ContentControl ViewOf(ReferenceItemViewModel item)
     {

@@ -53,8 +53,16 @@ public sealed class SideBySideTests : IDisposable
         Assert.Equal(3, items.ColumnDefinitions.Count);
         Assert.Same(first, items.Children.OfType<ContentControl>().Single(c => c.Content == reference.Beside[0]));   // the same view, so a picture keeps its zoom
 
+        reference.SwitchStackingCommand.Execute(null);   // one above the other
+        Assert.Single(items.ColumnDefinitions);
+        Assert.Equal(3, items.RowDefinitions.Count);
+        Assert.Equal(2, Grid.GetRow(first));
+        Assert.Same(first, items.Children.OfType<ContentControl>().Single(c => c.Content == reference.Beside[0]));
+        Assert.Equal(GridResizeDirection.Rows, items.Children.OfType<GridSplitter>().Single().ResizeDirection);
+
         reference.CloseItem();
         Assert.Single(items.ColumnDefinitions);
+        Assert.Single(items.RowDefinitions);
         Assert.False(items.IsVisible);
         window.Close();
         main.Notes.Dispose();

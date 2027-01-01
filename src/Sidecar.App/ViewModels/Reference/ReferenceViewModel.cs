@@ -114,6 +114,13 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
 
     /// <summary>Items open beside <see cref="Opened"/>, left to right, to look at together.</summary>
     public ObservableCollection<ReferenceItemViewModel> Beside { get; } = [];
+
+    /// <summary>Items open together go one above the other instead of side by side, for pictures wider than tall. Kept until switched back.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StackingText))] private bool isStacked;
+
+    public string StackingText => IsStacked ? "Side by side" : "Stack them";
+
+    [RelayCommand] private void SwitchStacking() => IsStacked = !IsStacked;
     public string? CountText => all.Count == 0 ? null : all.Count.ToString();
     public bool IsReadable { get; private set; } = true;
     public bool IsEmpty => all.Count == 0 && IsReadable;
