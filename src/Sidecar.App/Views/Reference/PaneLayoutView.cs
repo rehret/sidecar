@@ -16,7 +16,8 @@ namespace Sidecar.App.Views.Reference;
 /// </summary>
 public sealed class PaneLayoutView : Panel
 {
-    private const double LeastWidth = 300, LeastHeight = 140, DragStart = 6, DividerSize = 5, BarHeight = 26;
+    // The theme makes a GridSplitter at least 6 wide; a narrower column lets it cover the pane beside it.
+    private const double LeastWidth = 300, LeastHeight = 140, DragStart = 6, DividerSize = 6, BarHeight = 26;
 
     /// <summary>The bar across a pane's top it's dragged by, shown while several are open.</summary>
     public const string DragBarName = "DragBar";

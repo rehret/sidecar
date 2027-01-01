@@ -72,6 +72,12 @@ public sealed class SideBySideTests : IDisposable
         var row = panes.GetVisualDescendants().OfType<Grid>().First(g => g.ColumnDefinitions.Count == 5);
         Assert.Equal(2, row.Children.OfType<GridSplitter>().Count());
         var first = PaneView("First encounter");
+        foreach (var divider in row.Children.OfType<GridSplitter>())   // a divider drawn over a pane would hide that pane's border
+        {
+            var left = ((Control)row.Children.Single(c => Grid.GetColumn(c) == Grid.GetColumn(divider) - 1)).Bounds;
+            var right = ((Control)row.Children.Single(c => Grid.GetColumn(c) == Grid.GetColumn(divider) + 1)).Bounds;
+            Assert.True(divider.Bounds.Left >= left.Right && divider.Bounds.Right <= right.Left, $"divider {divider.Bounds} overlaps {left} or {right}");
+        }
         foreach (var name in new[] { "Symbols", "First encounter", "Second encounter" })
         {
             var pane = PaneView(name);
