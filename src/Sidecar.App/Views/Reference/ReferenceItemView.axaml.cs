@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -12,7 +13,10 @@ namespace Sidecar.App.Views.Reference;
 /// <summary>One opened reference item.</summary>
 public partial class ReferenceItemView : UserControl
 {
-    private const double RoomForAll = 640, RoomForTools = 500;
+    private const double RoomForAll = 640, RoomForWords = 560, RoomForTools = 500;
+
+    /// <summary>The header's name: a pane is dragged by it.</summary>
+    public const string HeaderName = "Header";
 
     private TableViewModel? table;
     private ReferenceItemViewModel? shown;
@@ -25,6 +29,8 @@ public partial class ReferenceItemView : UserControl
             // The title comes first. What goes is in the menu or the edit form too.
             GroupList.IsVisible = TagList.IsVisible = SourceText.IsVisible = Bounds.Width >= RoomForAll;
             Tools.IsVisible = Bounds.Width >= RoomForTools;
+            WordButtons.IsVisible = Bounds.Width >= RoomForWords;   // they're in the menu too
+            Page.Margin = Bounds.Width >= RoomForTools ? new Thickness(24, 14, 24, 16) : new Thickness(12, 10, 12, 12);   // a narrow pane
         };
         Reading.LinkOpened += url => Item?.OpenLink(url);
         Editor.AddressOpened += url => Item?.OpenLink(url.AbsoluteUri);

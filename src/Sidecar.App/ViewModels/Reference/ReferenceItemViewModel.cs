@@ -349,11 +349,17 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     // ---- what can be done with it ----
 
     [RelayCommand] private void Back() => owner.CloseItem();
-    [RelayCommand] private Task OpenBeside() => owner.PickBeside();
-    [RelayCommand] private void CloseBeside() => owner.CloseBeside(this);
+    [RelayCommand] private Task OpenBeside() => owner.PickBeside(this);
+    [RelayCommand] private void ClosePane() => owner.ClosePane(this);
 
-    /// <summary>Open beside another item, so it closes on its own rather than going back to all of it.</summary>
-    public bool IsBeside { get; init; }
+    /// <summary>The top left pane, which has the way back to all of Reference.</summary>
+    [ObservableProperty] private bool isFirstPane = true;
+
+    /// <summary>Several panes are open and this is the one that what's opened next goes into.</summary>
+    [ObservableProperty] private bool isMarkedActive;
+
+    /// <summary>Clicked in: what's opened next goes into this pane.</summary>
+    public void Activate() => owner.Activate(this);
 
     /// <summary>The reference material it's open in, for what concerns all that's open, such as stacking them.</summary>
     public ReferenceViewModel Reference => owner;

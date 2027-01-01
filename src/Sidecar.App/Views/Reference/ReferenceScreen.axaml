@@ -6,7 +6,6 @@
              x:Class="Sidecar.App.Views.Reference.ReferenceScreen"
              x:DataType="vmReference:ReferenceViewModel">
   <UserControl.Resources>
-    <DataTemplate x:Key="OpenItem" x:DataType="vmReference:ReferenceItemViewModel"><vReference:ReferenceItemView /></DataTemplate>
     <DataTemplate x:Key="Chip" x:DataType="vmReference:FilterChipViewModel">
       <Button Classes="chip" Classes.on="{Binding IsOn}" Command="{Binding PickCommand}" Margin="0,0,8,8" AutomationProperties.Name="{Binding Name}">
         <StackPanel Orientation="Horizontal" Spacing="7">
@@ -183,10 +182,8 @@
           </ItemsControl>
         </StackPanel>
       </ScrollViewer>
-      <!-- What's open, and to its right what's open beside it, a column each (see the code) -->
-      <Grid x:Name="OpenItems" IsVisible="{Binding !ShowsCards}">
-        <ContentControl Content="{Binding Opened}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" ContentTemplate="{StaticResource OpenItem}" />
-      </Grid>
+      <!-- What's open, as panes -->
+      <vReference:PaneLayoutView x:Name="OpenItems" IsVisible="{Binding !ShowsCards}" />
     </Panel>
   </DockPanel>
 </UserControl>

@@ -558,132 +558,134 @@ public sealed class ReferenceViewModelTests : IDisposable
         Assert.Equal(before, Saved());   // the last tag takes its line with it
     }
 
-    // ---- side by side ----
+    // ---- panes ----
 
     private static ReferenceCardViewModel CardOf(ReferenceViewModel reference, string name) => reference.Cards.Single(c => c.Name == name);
 
-    [Fact]
-    public async Task Another_item_opens_beside_the_one_open_and_each_closes_on_its_own()
+    private static List<string> PaneNames(ReferenceViewModel reference) => reference.Panes.Panes.Select(p => p.Item.Name).ToList();
+
+    private async Task<ReferenceViewModel> OpenKeysAndTips()
     {
         Write();
         var reference = await Open();
         CardOf(reference, "Keys").OpenCommand.Execute(null);
         dialogs.Answers.Enqueue("Tips");
-
         await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
+        return reference;
+    }
+
+    [Fact]
+    public async Task Another_item_opens_in_a_pane_right_of_the_one_it_was_asked_from_and_becomes_active()
+    {
+        var reference = await OpenKeysAndTips();
 
         Assert.Equal(["Ranks", "Tips"], dialogs.Pickable);   // not what's open already
-        Assert.Equal("Keys", reference.Opened!.Name);
-        var tips = Assert.Single(reference.Beside);
-        Assert.Equal("Tips", tips.Name);
-        Assert.True(tips.IsBeside);
-        Assert.False(reference.Opened.IsBeside);
+        Assert.Equal(["Keys", "Tips"], PaneNames(reference));
+        Assert.Equal("Tips", reference.Opened!.Name);
+        Assert.True(reference.HasSeveral);
+        Assert.True(reference.Opened.IsMarkedActive);
+        Assert.True(reference.Panes.Panes[0].Item.IsFirstPane);   // the way back to all of it is on the first
+        Assert.False(reference.Opened.IsFirstPane);
 
+        var keys = reference.Panes.Panes[0].Item;
         dialogs.Answers.Enqueue("Ranks");
-        await tips.OpenBesideCommand.ExecuteAsync(null);
-        Assert.Equal(["Tips", "Ranks"], reference.Beside.Select(b => b.Name));
+        await keys.OpenBesideCommand.ExecuteAsync(null);   // asked from Keys, so between Keys and Tips
+        Assert.Equal(["Keys", "Ranks", "Tips"], PaneNames(reference));
+    }
 
-        tips.CloseBesideCommand.Execute(null);
-        Assert.Equal(["Ranks"], reference.Beside.Select(b => b.Name));
-        Assert.Equal("Keys", reference.Opened!.Name);
+    [Fact]
+    public async Task What_opens_from_elsewhere_goes_into_the_pane_last_clicked_in()
+    {
+        var reference = await OpenKeysAndTips();
+        var keys = reference.Panes.Panes[0].Item;
 
-        reference.Opened.BackCommand.Execute(null);   // back to all of it
+        reference.OpenOwnPage(CardOf(reference, "Ranks").Item);   // Tips, just opened, is active
+        Assert.Equal(["Keys", "Ranks"], PaneNames(reference));
+
+        keys.Activate();
+        reference.OpenOwnPage(CardOf(reference, "Tips").Item);
+        Assert.Equal(["Tips", "Ranks"], PaneNames(reference));
+        Assert.Equal("Tips", reference.Opened!.Name);
+        Assert.True(reference.Opened.IsMarkedActive);
+    }
+
+    [Fact]
+    public async Task An_item_open_in_another_pane_is_shown_there_rather_than_twice()
+    {
+        var reference = await OpenKeysAndTips();
+        reference.Panes.Panes[0].Item.Activate();
+
+        reference.OpenOwnPage(CardOf(reference, "Tips").Item);
+
+        Assert.Equal(["Keys", "Tips"], PaneNames(reference));
+        Assert.Equal("Tips", reference.Opened!.Name);
+    }
+
+    [Fact]
+    public async Task Panes_move_onto_each_others_edges_and_close_on_their_own()
+    {
+        var reference = await OpenKeysAndTips();
+        var (keys, tips) = (reference.Panes.Panes[0].Item, reference.Panes.Panes[1].Item);
+
+        reference.MovePane(tips, keys, PaneEdge.Top);
+        var column = Assert.IsType<PaneSplit<ReferenceItemViewModel>>(reference.Panes.Root);
+        Assert.Equal(SplitDirection.Rows, column.Direction);
+        Assert.Equal(["Tips", "Keys"], PaneNames(reference));
+        Assert.True(tips.IsFirstPane);
+
+        tips.ClosePaneCommand.Execute(null);
+        Assert.Equal(["Keys"], PaneNames(reference));
+        Assert.False(reference.HasSeveral);
+        Assert.False(keys.IsMarkedActive);   // one pane needs no mark
+
+        keys.BackCommand.Execute(null);   // back to all of it
         Assert.Null(reference.Opened);
-        Assert.Empty(reference.Beside);
+        Assert.Empty(reference.Panes.Panes);
         Assert.True(reference.ShowsCards);
-    }
-
-    [Fact]
-    public async Task Items_beside_each_other_can_be_stacked_instead_and_stay_so_until_switched_back()
-    {
-        Write();
-        var reference = await Open();
-        CardOf(reference, "Keys").OpenCommand.Execute(null);
-        dialogs.Answers.Enqueue("Tips");
-        await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
-        Assert.False(reference.IsStacked);
-        Assert.Equal("Stack them", reference.StackingText);
-        Assert.True(reference.HasBeside);   // the switch shows on each of them
-
-        reference.Beside[0].Reference.SwitchStackingCommand.Execute(null);
-        Assert.True(reference.IsStacked);
-        Assert.Equal("Side by side", reference.StackingText);
-
-        reference.CloseItem();
-        Assert.False(reference.HasBeside);
-        CardOf(reference, "Keys").OpenCommand.Execute(null);
-        dialogs.Answers.Enqueue("Tips");
-        await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
-        Assert.True(reference.IsStacked);   // the next two open the same way
-    }
-
-    [Fact]
-    public async Task Opening_another_item_in_place_keeps_what_is_beside_it()
-    {
-        Write();
-        var reference = await Open();
-        CardOf(reference, "Keys").OpenCommand.Execute(null);
-        dialogs.Answers.Enqueue("Tips");
-        await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
-
-        reference.OpenOwnPage(CardOf(reference, "Ranks").Item);
-
-        Assert.Equal("Ranks", reference.Opened!.Name);
-        Assert.Equal(["Tips"], reference.Beside.Select(b => b.Name));
     }
 
     [Fact]
     public async Task What_is_open_stays_open_while_another_screen_is_in_the_center_until_the_game_changes()
     {
-        Write();
+        var reference = await OpenKeysAndTips();
         Directory.CreateDirectory(Game("two"));
         File.WriteAllText(Path.Combine(Game("two"), "game.yaml"), "name: Two\n");
-        var reference = await Open();
-        CardOf(reference, "Keys").OpenCommand.Execute(null);
-        dialogs.Answers.Enqueue("Tips");
-        await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
 
         reference.Close();   // a page, a list or home took the center
         Assert.False(reference.IsOpen);
         reference.Arrive();   // Reference in the sidebar comes back to them
         Assert.True(reference.IsOpen);
-        Assert.Equal("Keys", reference.Opened!.Name);
-        Assert.Equal(["Tips"], reference.Beside.Select(b => b.Name));
+        Assert.Equal(["Keys", "Tips"], PaneNames(reference));
         reference.Arrive();   // and from them, to all of it
         Assert.True(reference.ShowsCards);
-        Assert.Empty(reference.Beside);
+        Assert.Empty(reference.Panes.Panes);
 
         CardOf(reference, "Keys").OpenCommand.Execute(null);
         dialogs.Answers.Enqueue("Tips");
         await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
         reference.Show(GameLibrary.LoadGame(Game("two")));
         Assert.Null(reference.Opened);
-        Assert.Empty(reference.Beside);
+        Assert.Empty(reference.Panes.Panes);
     }
 
     [Fact]
-    public async Task An_item_beside_follows_its_file_and_closes_when_it_is_deleted()
+    public async Task A_pane_follows_its_file_and_closes_when_it_is_deleted()
     {
-        Write();
-        var reference = await Open();
-        CardOf(reference, "Keys").OpenCommand.Execute(null);
-        dialogs.Answers.Enqueue("Tips");
-        await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
+        var reference = await OpenKeysAndTips();
 
         File.WriteAllText(Path.Combine(Game("one"), "reference.yaml"), Index.Replace("title: Tips", "title: Flare tips"));
         reference.Reload();
-        Assert.Equal("Flare tips", Assert.Single(reference.Beside).Name);
+        Assert.Equal(["Keys", "Flare tips"], PaneNames(reference));
 
-        reference.Beside[0].DeleteCommand.Execute(null);
-        Assert.Empty(reference.Beside);
+        reference.Panes.Panes[1].Item.DeleteCommand.Execute(null);
+        Assert.Equal(["Keys"], PaneNames(reference));
         Assert.Equal("Keys", reference.Opened!.Name);
 
         dialogs.Answers.Enqueue("Ranks");
         await reference.Opened.OpenBesideCommand.ExecuteAsync(null);
-        reference.Opened!.DeleteCommand.Execute(null);   // the one beside takes its place
-        Assert.Equal("Ranks", reference.Opened!.Name);
-        Assert.False(reference.Opened.IsBeside);
-        Assert.Empty(reference.Beside);
+        reference.Panes.Panes[0].Item.DeleteCommand.Execute(null);   // the first one goes, and the other takes its room
+        Assert.Equal(["Ranks"], PaneNames(reference));
+        Assert.True(reference.Opened!.IsFirstPane);
     }
 
     [Fact]
@@ -697,7 +699,7 @@ public sealed class ReferenceViewModelTests : IDisposable
 
         await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
 
-        Assert.Empty(reference.Beside);
+        Assert.Single(reference.Panes.Panes);
         Assert.Single(dialogs.Informed);
     }
 }
