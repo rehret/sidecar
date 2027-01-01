@@ -200,7 +200,8 @@ public sealed class GoalCardTests : IDisposable
         Reference.OpenFound("Boss", "https://b.example/boss", inside: true);
         Assert.Equal("Bring a lantern", Reference.Opened!.Notes);
         Reference.OpenFound("Boss", "https://b.example/boss", inside: false);
-        Assert.Null(Reference.Opened);
+        Assert.Equal("https://b.example/boss", main.SelectedPage!.Current.AbsoluteUri);
+        Assert.False(Reference.IsOpen);   // the page is in the center; the card's page waits behind it
     }
 
     [Fact]

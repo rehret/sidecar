@@ -349,6 +349,11 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     // ---- what can be done with it ----
 
     [RelayCommand] private void Back() => owner.CloseItem();
+    [RelayCommand] private Task OpenBeside() => owner.PickBeside();
+    [RelayCommand] private void CloseBeside() => owner.CloseBeside(this);
+
+    /// <summary>Open beside another item, so it closes on its own rather than going back to all of it.</summary>
+    public bool IsBeside { get; init; }
     [RelayCommand] private void OpenSource() => owner.OpenSource(Item);
     [RelayCommand] private Task Edit() => owner.Edit(Item);
     [RelayCommand] private void Delete() => owner.Delete(Item);

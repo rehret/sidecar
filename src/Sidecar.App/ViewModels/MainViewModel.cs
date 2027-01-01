@@ -237,13 +237,9 @@ public sealed partial class MainViewModel : ObservableObject,
         Used(page);
     }
 
-    /// <summary>Goes to the game's reference material, all of it, also from one of its items.</summary>
+    /// <summary>Goes to the game's reference material: back to what's open there, or from it to all of it.</summary>
     [RelayCommand]
-    private void GoReference()
-    {
-        Reference.CloseItem();
-        Reference.Open();
-    }
+    private void GoReference() => Reference.Arrive();
 
     // ---- what the screens tell the window ----
 

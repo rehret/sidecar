@@ -557,4 +557,123 @@ public sealed class ReferenceViewModelTests : IDisposable
         await Card("Keys").TagChoices.Single(t => t.Name == "Early").PickCommand.ExecuteAsync(null);
         Assert.Equal(before, Saved());   // the last tag takes its line with it
     }
+
+    // ---- side by side ----
+
+    private static ReferenceCardViewModel CardOf(ReferenceViewModel reference, string name) => reference.Cards.Single(c => c.Name == name);
+
+    [Fact]
+    public async Task Another_item_opens_beside_the_one_open_and_each_closes_on_its_own()
+    {
+        Write();
+        var reference = await Open();
+        CardOf(reference, "Keys").OpenCommand.Execute(null);
+        dialogs.Answers.Enqueue("Tips");
+
+        await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
+
+        Assert.Equal(["Ranks", "Tips"], dialogs.Pickable);   // not what's open already
+        Assert.Equal("Keys", reference.Opened!.Name);
+        var tips = Assert.Single(reference.Beside);
+        Assert.Equal("Tips", tips.Name);
+        Assert.True(tips.IsBeside);
+        Assert.False(reference.Opened.IsBeside);
+
+        dialogs.Answers.Enqueue("Ranks");
+        await tips.OpenBesideCommand.ExecuteAsync(null);
+        Assert.Equal(["Tips", "Ranks"], reference.Beside.Select(b => b.Name));
+
+        tips.CloseBesideCommand.Execute(null);
+        Assert.Equal(["Ranks"], reference.Beside.Select(b => b.Name));
+        Assert.Equal("Keys", reference.Opened!.Name);
+
+        reference.Opened.BackCommand.Execute(null);   // back to all of it
+        Assert.Null(reference.Opened);
+        Assert.Empty(reference.Beside);
+        Assert.True(reference.ShowsCards);
+    }
+
+    [Fact]
+    public async Task Opening_another_item_in_place_keeps_what_is_beside_it()
+    {
+        Write();
+        var reference = await Open();
+        CardOf(reference, "Keys").OpenCommand.Execute(null);
+        dialogs.Answers.Enqueue("Tips");
+        await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
+
+        reference.OpenOwnPage(CardOf(reference, "Ranks").Item);
+
+        Assert.Equal("Ranks", reference.Opened!.Name);
+        Assert.Equal(["Tips"], reference.Beside.Select(b => b.Name));
+    }
+
+    [Fact]
+    public async Task What_is_open_stays_open_while_another_screen_is_in_the_center_until_the_game_changes()
+    {
+        Write();
+        Directory.CreateDirectory(Game("two"));
+        File.WriteAllText(Path.Combine(Game("two"), "game.yaml"), "name: Two\n");
+        var reference = await Open();
+        CardOf(reference, "Keys").OpenCommand.Execute(null);
+        dialogs.Answers.Enqueue("Tips");
+        await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
+
+        reference.Close();   // a page, a list or home took the center
+        Assert.False(reference.IsOpen);
+        reference.Arrive();   // Reference in the sidebar comes back to them
+        Assert.True(reference.IsOpen);
+        Assert.Equal("Keys", reference.Opened!.Name);
+        Assert.Equal(["Tips"], reference.Beside.Select(b => b.Name));
+        reference.Arrive();   // and from them, to all of it
+        Assert.True(reference.ShowsCards);
+        Assert.Empty(reference.Beside);
+
+        CardOf(reference, "Keys").OpenCommand.Execute(null);
+        dialogs.Answers.Enqueue("Tips");
+        await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
+        reference.Show(GameLibrary.LoadGame(Game("two")));
+        Assert.Null(reference.Opened);
+        Assert.Empty(reference.Beside);
+    }
+
+    [Fact]
+    public async Task An_item_beside_follows_its_file_and_closes_when_it_is_deleted()
+    {
+        Write();
+        var reference = await Open();
+        CardOf(reference, "Keys").OpenCommand.Execute(null);
+        dialogs.Answers.Enqueue("Tips");
+        await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
+
+        File.WriteAllText(Path.Combine(Game("one"), "reference.yaml"), Index.Replace("title: Tips", "title: Flare tips"));
+        reference.Reload();
+        Assert.Equal("Flare tips", Assert.Single(reference.Beside).Name);
+
+        reference.Beside[0].DeleteCommand.Execute(null);
+        Assert.Empty(reference.Beside);
+        Assert.Equal("Keys", reference.Opened!.Name);
+
+        dialogs.Answers.Enqueue("Ranks");
+        await reference.Opened.OpenBesideCommand.ExecuteAsync(null);
+        reference.Opened!.DeleteCommand.Execute(null);   // the one beside takes its place
+        Assert.Equal("Ranks", reference.Opened!.Name);
+        Assert.False(reference.Opened.IsBeside);
+        Assert.Empty(reference.Beside);
+    }
+
+    [Fact]
+    public async Task With_nothing_else_there_is_nothing_to_open_beside()
+    {
+        Write("items:\n  - title: Ranks\n    url: https://x.example/ranks\n");
+        File.Delete(FileOf("keys.csv"));
+        File.Delete(FileOf("tips.md"));
+        var reference = await Open();
+        reference.OpenOwnPage(CardOf(reference, "Ranks").Item);
+
+        await reference.Opened!.OpenBesideCommand.ExecuteAsync(null);
+
+        Assert.Empty(reference.Beside);
+        Assert.Single(dialogs.Informed);
+    }
 }

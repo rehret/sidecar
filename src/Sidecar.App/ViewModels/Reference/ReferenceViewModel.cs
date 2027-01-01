@@ -111,6 +111,9 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     [ObservableProperty] private string? problems;
 
     public bool ShowsCards => Opened is null;
+
+    /// <summary>Items open beside <see cref="Opened"/>, left to right, to look at together.</summary>
+    public ObservableCollection<ReferenceItemViewModel> Beside { get; } = [];
     public string? CountText => all.Count == 0 ? null : all.Count.ToString();
     public bool IsReadable { get; private set; } = true;
     public bool IsEmpty => all.Count == 0 && IsReadable;
@@ -143,6 +146,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         var shown = entry as ReadableGame;
         if (!string.Equals(shown?.FolderPath, game?.FolderPath, StringComparison.OrdinalIgnoreCase))
         {
+            CloseItem();
             Close();
             ClearNotice();
             all.Clear();
@@ -198,13 +202,20 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         if (Opened is { } open && found.Readable)
         {
             if (openedCard is not null && all.Contains(openedCard)) open.Refresh(openedCard.Item);
-            else CloseItem();
+            else CloseOpenedOnly();
         }
+        if (found.Readable)
+            foreach (var view in Beside.ToList())
+            {
+                if (besideCards.GetValueOrDefault(view) is { } card && all.Contains(card)) view.Refresh(card.Item);
+                else CloseBeside(view);
+            }
         ShowCards();
         Reading = ReadPreviews(++round);
     }
 
     private ReferenceCardViewModel? openedCard;
+    private readonly Dictionary<ReferenceItemViewModel, ReferenceCardViewModel?> besideCards = [];   // the card each item beside shows
 
     private ReferenceCardViewModel? CardFor(string file) => all.FirstOrDefault(c => c.Item is FileCard card && string.Equals(card.File, file, StringComparison.OrdinalIgnoreCase));
 
@@ -358,22 +369,92 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
 
     public void Open() => IsOpen = true;
 
-    /// <summary>Leaves the center to something else. What narrowed the cards stays, to come back to.</summary>
+    /// <summary>Leaves the center to something else. What narrowed the cards, and what's open, stay to come back to.</summary>
     public void Close()
     {
-        CloseItem();
+        Flush();
         IsOpen = false;
     }
 
-    /// <summary>Saves what's being typed, before the window closes or the game's folder is renamed.</summary>
-    public void Flush() => Opened?.Flush();
+    /// <summary>Comes into the center: back to what's open, or from there to all of it.</summary>
+    public void Arrive()
+    {
+        if (!IsOpen && Opened is not null)
+        {
+            Open();
+            return;
+        }
+        CloseItem();
+        Open();
+    }
 
+    /// <summary>Saves what's being typed, before the window closes or the game's folder is renamed.</summary>
+    public void Flush()
+    {
+        Opened?.Flush();
+        foreach (var view in Beside) view.Flush();
+    }
+
+    /// <summary>Closes what's open, beside it too, to show all of it.</summary>
     public void CloseItem()
+    {
+        CloseOpened();
+        foreach (var view in Beside.ToList()) CloseBeside(view);
+    }
+
+    private void CloseOpened()
     {
         var old = Opened;
         Opened = null;
         openedCard = null;
         old?.Close();
+    }
+
+    /// <summary>Closes what's open but not what's beside it: the first of those takes its place.</summary>
+    private void CloseOpenedOnly()
+    {
+        CloseOpened();
+        if (Beside.FirstOrDefault() is not { } next) return;
+        CloseBeside(next);
+        OpenOwnPage(next.Item);
+    }
+
+    public void CloseBeside(ReferenceItemViewModel view)
+    {
+        Beside.Remove(view);
+        besideCards.Remove(view);
+        view.Close();
+    }
+
+    /// <summary>Asks for another item and opens it beside what's open.</summary>
+    public async Task PickBeside()
+    {
+        var open = Beside.Select(b => b.Item).Prepend(Opened?.Item).OfType<ReferenceItem>().ToList();
+        var choices = all.Where(c => !open.Any(o => o.IsSameEntry(c.Item))).ToList();
+        if (choices.Count == 0)
+        {
+            await questions.Inform("Open beside", "There's nothing else in Reference to open beside it.");
+            return;
+        }
+        // Two of one name say their group.
+        string Telling(ReferenceCardViewModel card) => choices.Count(c => Names.Same(c.Name, card.Name)) > 1 && card.Item.Groups.Count > 0 ? $"{card.Name} ({string.Join(", ", card.Item.Groups)})" : card.Name;
+        choices = Names.InOrder(choices, Telling);
+        if (await questions.Pick("Open beside", "What do you want to see next to it?", choices.Select(Telling).ToList()) is not { } at) return;
+        OpenBeside(choices[at].Item);
+    }
+
+    /// <summary>Opens an item's own page beside what's open, or on its own when nothing is.</summary>
+    public void OpenBeside(ReferenceItem item)
+    {
+        if (Files is not { } files) return;
+        if (Opened is null)
+        {
+            OpenOwnPage(item);
+            return;
+        }
+        var view = new ReferenceItemViewModel(this, item, files.PathOf((item as FileCard)?.File ?? "")) { IsBeside = true };
+        Beside.Add(view);
+        besideCards[view] = all.FirstOrDefault(c => ReferenceEquals(c.Item, item)) ?? all.FirstOrDefault(c => c.Item.IsSameEntry(item));
     }
 
     /// <summary>Opens the thing itself: a website, or else the picture, table or text. A web page card's goal and notes are on its own page.</summary>
@@ -429,7 +510,8 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     public void OpenOwnPage(ReferenceItem item, int? at = null)
     {
         if (Files is not { } files) return;
-        CloseItem();
+        CloseOpened();
+        foreach (var view in Beside.Where(b => b.Item.IsSameEntry(item)).ToList()) CloseBeside(view);   // not twice
         Open();
         openedCard = all.FirstOrDefault(c => ReferenceEquals(c.Item, item)) ?? all.FirstOrDefault(c => c.Item.IsSameEntry(item));
         var screen = new ReferenceItemViewModel(this, item, files.PathOf((item as FileCard)?.File ?? ""));
@@ -702,7 +784,8 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
 
     public void Delete(ReferenceItem item)
     {
-        if (openedCard?.Item.IsSameEntry(item) == true) CloseItem();
+        if (openedCard?.Item.IsSameEntry(item) == true) CloseOpenedOnly();
+        foreach (var view in Beside.Where(b => b.Item.IsSameEntry(item)).ToList()) CloseBeside(view);
         if (nowPlaying.Folder is null) Do(f => f.Delete(item), $"Deleted \"{item.Name}\"");
         else DoCards(c => c.Delete(item), () => $"Deleted \"{item.Name}\"");
     }
