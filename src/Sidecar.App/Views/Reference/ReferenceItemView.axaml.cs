@@ -13,7 +13,7 @@ namespace Sidecar.App.Views.Reference;
 /// <summary>One opened reference item.</summary>
 public partial class ReferenceItemView : UserControl
 {
-    private const double RoomForAll = 640, RoomForWords = 560, RoomForTools = 500;
+    private const double RoomForAll = 640, RoomForWords = 560, RoomForTools = 500, PaneMargin = 4;
 
     /// <summary>The header's name: a pane is dragged by it.</summary>
     public const string HeaderName = "Header";
@@ -33,7 +33,7 @@ public partial class ReferenceItemView : UserControl
             GroupList.IsVisible = TagList.IsVisible = SourceText.IsVisible = Bounds.Width >= RoomForAll;
             Tools.IsVisible = Bounds.Width >= RoomForTools;
             WordButtons.IsVisible = Bounds.Width >= RoomForWords;   // they're in the menu too
-            Page.Margin = Bounds.Width >= RoomForTools ? new Thickness(24, 14, 24, 16) : new Thickness(12, 10, 12, 12);   // a narrow pane
+            PlacePage();
         };
         Reading.LinkOpened += url => Item?.OpenLink(url);
         Editor.AddressOpened += url => Item?.OpenLink(url.AbsoluteUri);
@@ -54,6 +54,36 @@ public partial class ReferenceItemView : UserControl
     }
 
     private ReferenceItemViewModel? Item => DataContext as ReferenceItemViewModel;
+
+    private ReferenceViewModel? reference;   // watched while this is on screen, for whether several are open
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        reference = Item?.Reference;
+        if (reference is not null) reference.PropertyChanged += OnReferenceChanged;
+        PlacePage();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        if (reference is not null) reference.PropertyChanged -= OnReferenceChanged;
+        reference = null;
+    }
+
+    private void OnReferenceChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ReferenceViewModel.HasSeveral)) PlacePage();
+    }
+
+    /// <summary>Among several panes, what's shown goes almost to the edges, so a zoomed picture loses little at its sides.</summary>
+    private void PlacePage()
+    {
+        if (Item?.Reference.HasSeveral == true) Page.Margin = new Thickness(PaneMargin);
+        else if (Bounds.Width >= RoomForTools) Page.Margin = new Thickness(24, 14, 24, 16);
+        else Page.Margin = new Thickness(12, 10, 12, 12);   // a narrow window
+    }
 
     /// <summary>The editor follows the item that's open; this view is used again for the next one.</summary>
     private void ShowInEditor(ReferenceItemViewModel? item)

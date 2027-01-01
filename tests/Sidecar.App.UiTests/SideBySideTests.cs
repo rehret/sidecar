@@ -77,6 +77,7 @@ public sealed class SideBySideTests : IDisposable
         Draw(window);
         var alone = PaneView("Symbols");   // one item open: its own header, no bar, no tabs needed but there
         Assert.True(Named(alone, ReferenceItemView.HeaderName).IsEffectivelyVisible);
+        Assert.Equal(24, Named(alone, "Page").Margin.Left);
         Assert.False(Named(alone, ReferenceItemView.PaneBarName).IsEffectivelyVisible);
         reference.AddToView(byName["First encounter"]);
         reference.AddToView(byName["Second encounter"]);
@@ -102,10 +103,15 @@ public sealed class SideBySideTests : IDisposable
             Assert.True(paneBar.Bounds.Height >= 28);
             Assert.NotNull(paneBar.Background);
             Assert.NotNull(paneBar.Cursor);
+            Assert.True(Named(pane, "Page").Margin.Left <= 4);   // a zoomed picture loses little at its sides
+            var barButtons = paneBar.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).ToList();
+            Assert.All(barButtons, b => Assert.NotSame(paneBar.Cursor, b.Cursor));   // buttons keep the pointer, not the move cursor
             var right = pane.TranslatePoint(new Point(pane.Bounds.Width, 0), window)!.Value.X;
             Assert.All(paneBar.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible), b => Assert.True(b.TranslatePoint(new Point(b.Bounds.Width, 0), window)!.Value.X <= right + 0.5, $"{AutomationName(b)} runs past {name}"));
         }
-        Assert.All(row.Children.OfType<GridSplitter>(), d => Assert.NotNull(d.Background));
+        // A divider stands out from what's behind the panes, so it's easy to find and drag.
+        var frame = ((Avalonia.Media.ISolidColorBrush)window.FindResource(window.ActualThemeVariant, "FrameBrush")!).Color;
+        Assert.All(row.Children.OfType<GridSplitter>(), d => Assert.NotEqual(frame, Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(d.Background).Color));
         var bar = Named(PaneView("Second encounter"), ReferenceItemView.PaneBarName);
 
         // Drag the second encounter by it, near its end, onto the bottom edge of the symbols.

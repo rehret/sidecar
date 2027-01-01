@@ -380,6 +380,7 @@
 
   <!-- Reference panes: each has a bar to drag it by, and the landing half is shaded while dragging. -->
   <Style Selector="Border.paneBar"><Setter Property="Background" Value="{DynamicResource PaneBarBrush}" /></Style>
-  <Style Selector="GridSplitter.paneDivider"><Setter Property="Background" Value="{DynamicResource FrameBrush}" /></Style>
+  <Style Selector="GridSplitter.paneDivider"><Setter Property="Background" Value="{DynamicResource StrongLineBrush}" /></Style>
+  <Style Selector="GridSplitter.paneDivider:pointerover"><Setter Property="Background" Value="{DynamicResource AccentBrush}" /></Style>
   <Style Selector="Border.dropMark"><Setter Property="Background" Value="{DynamicResource AccentBrush}" /></Style>
 </Styles>

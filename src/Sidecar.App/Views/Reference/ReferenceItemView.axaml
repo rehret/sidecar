@@ -39,7 +39,7 @@
     <Border x:Name="PaneBar" DockPanel.Dock="Top" Classes="paneBar" Height="32" Padding="8,0,4,0" Cursor="SizeAll" IsVisible="{Binding Reference.HasSeveral}">
       <DockPanel>
         <Path DockPanel.Dock="Left" Classes="icon" Data="{StaticResource IconGrip}" VerticalAlignment="Center" Margin="0,0,8,0" />
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Cursor="Arrow">
           <Button Classes="accent" Content="Done" Command="{Binding FinishTextCommand}" IsVisible="{Binding IsEditing}" Padding="10,2" Margin="0,0,4,0" />
           <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding !IsPage}">
             <Button Classes="quiet" Classes.pinned="{Binding IsPinned}" Command="{Binding SwitchPinCommand}" ToolTip.Tip="{Binding PinText}" AutomationProperties.Name="{Binding PinText}">
