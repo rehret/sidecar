@@ -49,12 +49,21 @@
               <Path Classes="icon" Data="{StaticResource IconEdit}" />
             </Button>
           </StackPanel>
-          <Button Classes="quiet" Content="{Binding SiteSwitchText}" Command="{Binding SwitchSiteCommand}" IsVisible="{Binding IsPage}" Padding="8,2" ToolTip.Tip="Switch between the website and its notes" AutomationProperties.Name="Website or notes" />
+          <Button Classes="quiet" Content="{Binding SiteSwitchText}" Command="{Binding SwitchSiteCommand}" IsVisible="{Binding CanSwitchSite}" Padding="8,2" ToolTip.Tip="Switch between the website and its notes" AutomationProperties.Name="Website or notes" />
           <Button Classes="quiet" Command="{Binding AddAnotherCommand}" ToolTip.Tip="Add another: pick it from all of Reference" AutomationProperties.Name="Add another">
             <Path Classes="icon" Data="{StaticResource IconBeside}" />
           </Button>
-          <Button Classes="quiet" ToolTip.Tip="More" AutomationProperties.Name="Item actions" Flyout="{StaticResource ItemMenu}">
+          <Button Classes="quiet" ToolTip.Tip="More" AutomationProperties.Name="Item actions" Flyout="{StaticResource ItemMenu}" IsVisible="{Binding IsReferenceItem}">
             <Path Classes="icon dots" Data="{StaticResource IconMore}" />
+          </Button>
+          <Button Classes="quiet" ToolTip.Tip="More" AutomationProperties.Name="Page actions" IsVisible="{Binding IsSidebarPage}">
+            <Path Classes="icon dots" Data="{StaticResource IconMore}" />
+            <Button.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuItem Header="Open in your browser" Command="{Binding OpenInBrowserCommand}" />
+                <MenuItem Header="Copy link" Command="{Binding CopyLinkCommand}" />
+              </MenuFlyout>
+            </Button.Flyout>
           </Button>
           <Button Classes="quiet" Command="{Binding ClosePaneCommand}" ToolTip.Tip="Close this one" AutomationProperties.Name="Close this one">
             <Path Classes="icon" Data="{StaticResource IconClose}" />
@@ -90,7 +99,7 @@
               </Button>
             </StackPanel>
           </Panel>
-          <Button Content="{Binding SiteSwitchText}" Command="{Binding SwitchSiteCommand}" IsVisible="{Binding IsPage}" ToolTip.Tip="Switch between the website and its notes" AutomationProperties.Name="Website or notes" />
+          <Button Content="{Binding SiteSwitchText}" Command="{Binding SwitchSiteCommand}" IsVisible="{Binding CanSwitchSite}" ToolTip.Tip="Switch between the website and its notes" AutomationProperties.Name="Website or notes" />
           <Button Classes="quiet" Command="{Binding AddAnotherCommand}" ToolTip.Tip="Add another beside it: pick it from all of Reference. With several open, drag one by its bar onto another's edge to move it." AutomationProperties.Name="Add another">
             <Path Classes="icon" Data="{StaticResource IconBeside}" />
           </Button>

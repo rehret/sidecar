@@ -199,6 +199,13 @@ public sealed class SideBySideTests : IDisposable
         Click(openAlone);
         Assert.Equal("Symbols", Describe(reference.Panes.Root));
 
+        // A page from the sidebar shows its website, with only a page's choices on its bar.
+        reference.AddSidebarPage("Raid map", new Uri("https://maps.example/raid"));
+        Draw(window);
+        Assert.True(SiteIn("Raid map").IsEffectivelyVisible);
+        var raidButtons = Named(PaneView("Raid map"), ReferenceItemView.PaneBarName).GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Select(AutomationName).ToList();
+        Assert.Equal(["Add another", "Page actions", "Close this one"], raidButtons);
+
         reference.CloseItem();
         Draw(window);
         Assert.False(panes.IsVisible);

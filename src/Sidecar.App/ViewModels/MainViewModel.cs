@@ -342,6 +342,13 @@ public sealed partial class MainViewModel : ObservableObject,
 
     private bool lookingUp;
 
+    /// <summary>Shows a sidebar page beside what's open in Reference: its card, if it's one of Reference's, or else the website for a while.</summary>
+    public void AddToPanes(PageViewModel page)
+    {
+        if (page.CardId is { } id && Reference.FindItem(id) is { } card) Reference.AddToView(card);
+        else if (!page.IsCard) Reference.AddSidebarPage(page.Title, page.Current);
+    }
+
     public void OpenPage(PageViewModel page)
     {
         if (SelectedPage == page) ShowPage(); else SelectedPage = page;

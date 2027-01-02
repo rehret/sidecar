@@ -42,6 +42,10 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     }
 
     public ReferenceItem Item { get; private set; }
+
+    /// <summary>A page from the sidebar, open here for a while: a website only, and none of Reference's own.</summary>
+    public bool IsSidebarPage { get; init; }
+    public bool IsReferenceItem => !IsSidebarPage;
     public string Name => Item.Name;
     public IReadOnlyList<string> Groups => Item.Groups;
     /// <summary>Its tags. Picking one takes it off.</summary>
@@ -108,10 +112,11 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsNotesPage)), NotifyPropertyChangedFor(nameof(SiteSwitchText))] private bool showsSite;
 
     public bool ShowsNotesPage => IsPage && !ShowsSite;
+    public bool CanSwitchSite => IsPage && !IsSidebarPage;
     public string SiteSwitchText => ShowsSite ? "Notes" : "Website";
 
     /// <summary>Between the website and its notes page.</summary>
-    [RelayCommand] private void SwitchSite() => ShowsSite = IsPage && !ShowsSite;
+    [RelayCommand] private void SwitchSite() => ShowsSite = CanSwitchSite ? !ShowsSite : ShowsSite;
     public string? Address => (Item as WebPageCard)?.Url;
     public bool IsPinned => owner.IsPinned(Item);
     public string PinText => IsPinned ? "Take out of the sidebar" : "Pin to the sidebar";

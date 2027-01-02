@@ -642,6 +642,32 @@ public sealed class ReferenceViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task A_sidebar_page_joins_what_is_open_for_a_while_without_becoming_reference()
+    {
+        Write();
+        var reference = await Open();
+
+        reference.AddSidebarPage("Raid map", new Uri("https://maps.example/raid"));   // nothing open: it's the one pane
+        Assert.Equal(["Raid map"], PaneNames(reference));
+        Assert.True(reference.IsOpen);
+        var page = reference.Opened()!;
+        Assert.True(page.IsSidebarPage);
+        Assert.True(page.ShowsSite);
+        Assert.False(page.CanSwitchSite);   // it has no notes page
+        Assert.Equal("https://maps.example/raid", page.Address);
+
+        reference.AddToView(CardOf(reference, "Keys").Item);
+        reference.AddSidebarPage("Raid map", new Uri("https://maps.example/raid"));   // there already
+        Assert.Equal(["Raid map", "Keys"], PaneNames(reference));
+
+        File.WriteAllText(Path.Combine(Game("one"), "reference.yaml"), Index.Replace("title: Tips", "title: Flare tips"));
+        reference.Reload();   // it isn't one of the cards, and stays
+        Assert.Equal(["Raid map", "Keys"], PaneNames(reference));
+        Assert.DoesNotContain(reference.Cards, c => c.Name == "Raid map");
+        Assert.DoesNotContain("maps.example", File.ReadAllText(Path.Combine(Game("one"), "reference.yaml")));
+    }
+
+    [Fact]
     public async Task What_opens_from_elsewhere_takes_the_place_of_one_pane_or_joins_several()
     {
         Write();

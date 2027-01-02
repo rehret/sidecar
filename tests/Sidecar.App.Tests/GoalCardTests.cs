@@ -96,6 +96,24 @@ public sealed class GoalCardTests : IDisposable
     }
 
     [Fact]
+    public void A_sidebar_page_added_to_what_is_open_is_its_website_or_its_card()
+    {
+        main.AddToPanes(main.Pages.Single());
+        Assert.True(Reference.IsOpen);
+        var page = Reference.Opened()!;
+        Assert.Equal("A", page.Name);
+        Assert.True(page.IsSidebarPage);
+        Assert.Equal("https://x.example/a", page.Address);
+        Assert.DoesNotContain(Reference.Cards, c => c.Name == "A");
+
+        Pinned();   // Boss in the sidebar is Reference's card
+        main.AddToPanes(main.Pages.Single());
+        var boss = Reference.Panes.Panes.Select(p => p.Item).Single(i => i.Name == "Boss");
+        Assert.False(boss.IsSidebarPage);
+        Assert.True(boss.ShowsSite);
+    }
+
+    [Fact]
     public void The_center_shows_a_list_or_the_reference_material_and_goes_home_when_both_close()
     {
         Write("lists/goals.yaml", "name: Goals\nentries:\n  - title: Boss\n");

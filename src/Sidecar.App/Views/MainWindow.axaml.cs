@@ -349,7 +349,7 @@ public partial class MainWindow : Window
     private void OnPageMenu(object? sender, ContextRequestedEventArgs e)
     {
         if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { DataContext: PageViewModel page } row) return;
-        var items = new List<Control> { Menus.Item("Open", () => ViewModel.OpenPage(page)) };
+        var items = new List<Control> { Menus.Item("Open", () => ViewModel.OpenPage(page)), Menus.Item("Add to what's open", () => ViewModel.AddToPanes(page)) };
         if (!page.IsCard) items.AddRange(AddressItems(page));
         items.Add(new Separator());
         if (page.IsLinked)

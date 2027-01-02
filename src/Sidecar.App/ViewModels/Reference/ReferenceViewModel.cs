@@ -210,7 +210,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         }
         // With an index that can't be read there are no cards, but what's open and being typed in stays.
         if (found.Readable)
-            foreach (var view in Panes.Panes.Select(p => p.Item).ToList())
+            foreach (var view in ReferencePanes.Select(p => p.Item).ToList())
             {
                 if (shownCards.GetValueOrDefault(view) is { } card && all.Contains(card)) view.Refresh(card.Item);
                 else ClosePane(view);
@@ -477,7 +477,20 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         return screen;
     }
 
-    private ItemPane<ReferenceItemViewModel>? FindPane(ReferenceItem item) => Panes.Panes.FirstOrDefault(p => p.Item.Item.IsSameEntry(item));
+    private ItemPane<ReferenceItemViewModel>? FindPane(ReferenceItem item) => ReferencePanes.FirstOrDefault(p => p.Item.Item.IsSameEntry(item));
+
+    /// <summary>The panes showing Reference's own items, not pages from the sidebar.</summary>
+    private IEnumerable<ItemPane<ReferenceItemViewModel>> ReferencePanes => Panes.Panes.Where(p => p.Item.IsReferenceItem);
+
+    /// <summary>Adds a page from the sidebar to what's open, as a website, for as long as it's open; Reference keeps nothing of it.</summary>
+    public void AddSidebarPage(string title, Uri address)
+    {
+        Open();
+        var there = Panes.Panes.FirstOrDefault(p => p.Item.IsSidebarPage && p.Item.Address == address.AbsoluteUri);
+        if (there is null) Panes.AddRight(new ReferenceItemViewModel(this, new WebPageCard(title, address.AbsoluteUri), "") { IsSidebarPage = true, ShowsSite = true });
+        ShowsAll = false;
+        messenger.Send(new ScreenUsed());
+    }
 
     /// <summary>Opens the thing itself: a website, or else the picture, table or text. A web page card's goal and notes are on its own page.</summary>
     /// <param name="at">The row or line to bring into view.</param>
@@ -508,11 +521,14 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         base.OnPropertyChanged(e);
     }
 
+    /// <summary>The item with a card id, if Reference has it.</summary>
+    public ReferenceItem? FindItem(string id) => all.FirstOrDefault(c => Same(c.Item.Id, id))?.Item;
+
     /// <summary>Opens a card's own page. False when there's no such card.</summary>
     public bool OpenCard(string id)
     {
-        if (all.FirstOrDefault(c => Same(c.Item.Id, id)) is not { } card) return false;
-        OpenOwnPage(card.Item);
+        if (FindItem(id) is not { } item) return false;
+        OpenOwnPage(item);
         return true;
     }
 
@@ -830,7 +846,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
 
     public void Delete(ReferenceItem item)
     {
-        foreach (var view in Panes.Panes.Select(p => p.Item).Where(v => v.Item.IsSameEntry(item)).ToList()) ClosePane(view);
+        foreach (var view in ReferencePanes.Select(p => p.Item).Where(v => v.Item.IsSameEntry(item)).ToList()) ClosePane(view);
         if (nowPlaying.Folder is null) Do(f => f.Delete(item), $"Deleted \"{item.Name}\"");
         else DoCards(c => c.Delete(item), () => $"Deleted \"{item.Name}\"");
     }
