@@ -206,8 +206,8 @@ public sealed class SideBySideTests : IDisposable
         var raidButtons = Named(PaneView("Raid map"), ReferenceItemView.PaneBarName).GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Select(AutomationName).ToList();
         Assert.Equal(["Add another", "Page actions", "Close this one"], raidButtons);
 
-        reference.CloseItem();
-        Draw(window);
+        Click(tabs.GetVisualDescendants().OfType<Button>().Single(b => AutomationName(b) == "Close all"));   // beside the tabs, whichever is shown
+        Assert.Empty(reference.Panes.Panes);
         Assert.False(panes.IsVisible);
         Assert.False(tabs.IsVisible);
         symbolsCard = screen.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && AutomationName(b) == "Symbols");

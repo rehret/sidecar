@@ -392,6 +392,7 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
 
     [RelayCommand] private void ShowAll() => ShowsAll = true;
     [RelayCommand] private void ShowPanes() => ShowsAll = false;
+    [RelayCommand] private void CloseAll() => CloseItem();
 
     /// <summary>Saves what's being typed, before the window closes or the game's folder is renamed.</summary>
     public void Flush()
