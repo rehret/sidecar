@@ -164,10 +164,28 @@ public sealed class SideBySideTests : IDisposable
         Assert.True(panes.IsVisible);
         Assert.Equal("[[Symbols / Second encounter] | First encounter]", Describe(reference.Panes.Root));
 
+        // Pointing at a card shows Add and Open alone across the bottom of its picture.
+        Click(tabs.GetVisualDescendants().OfType<Button>().Single(b => AutomationName(b) == "All reference"));
+        var symbolsCard = screen.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && AutomationName(b) == "Symbols");
+        Button OnCard(Button tile, string name) => tile.GetVisualDescendants().OfType<Button>().Single(b => AutomationName(b) == name);
+        var openAlone = OnCard(symbolsCard, "Open alone");
+        Assert.True(openAlone.IsEffectivelyVisible);
+        Assert.Equal(0, openAlone.Opacity);   // until pointed at
+        window.MouseMove(Middle(symbolsCard, 0.5, 0.3));
+        Draw(window);
+        Assert.Equal(1, openAlone.Opacity);
+        Assert.Equal(1, OnCard(symbolsCard, "Add to what's open").Opacity);
+        var tileBottom = symbolsCard.TranslatePoint(new Point(0, 150), window)!.Value.Y;   // the picture is the card's top 150 pixels
+        Assert.True(Math.Abs(openAlone.TranslatePoint(new Point(0, openAlone.Bounds.Height), window)!.Value.Y - tileBottom) < 16);
+        Click(openAlone);
+        Assert.Equal("Symbols", Describe(reference.Panes.Root));
+
         reference.CloseItem();
         Draw(window);
         Assert.False(panes.IsVisible);
         Assert.False(tabs.IsVisible);
+        symbolsCard = screen.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && AutomationName(b) == "Symbols");
+        Assert.False(OnCard(symbolsCard, "Open alone").IsEffectivelyVisible);   // nothing open to add to
         window.Close();
         main.Notes.Dispose();
         main.Lists.Dispose();

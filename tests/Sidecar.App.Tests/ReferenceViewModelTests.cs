@@ -607,6 +607,10 @@ public sealed class ReferenceViewModelTests : IDisposable
 
         keysCard.OpenAloneCommand.Execute(null);
         Assert.Equal(["Keys"], PaneNames(reference));
+        reference.AddToView(CardOf(reference, "Tips").Item);
+        CardOf(reference, "Ranks").OpenAloneCommand.Execute(null);   // a web page card: its own page, not the website
+        Assert.Equal(["Ranks"], PaneNames(reference));
+        Assert.Empty(opened);
     }
 
     [Fact]

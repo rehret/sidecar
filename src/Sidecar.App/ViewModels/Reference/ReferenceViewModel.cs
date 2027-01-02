@@ -462,11 +462,11 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
         messenger.Send(new ScreenUsed());
     }
 
-    /// <summary>Closes what's open and opens this on its own.</summary>
+    /// <summary>Closes what's open and opens this on its own: its own page, as it would be in a pane, a web page card's too.</summary>
     public void OpenAlone(ReferenceItem item)
     {
         CloseItem();
-        OpenItem(item);
+        OpenOwnPage(item);
     }
 
     private ItemPane<ReferenceItemViewModel>? FindPane(ReferenceItem item) => Panes.Panes.FirstOrDefault(p => p.Item.Item.IsSameEntry(item));

@@ -82,6 +82,11 @@
                 </StackPanel>
                 <TextBlock Classes="hint" Text="{Binding Address}" MaxLines="3" TextTrimming="CharacterEllipsis" />
               </StackPanel>
+              <!-- While something is open: a click adds the card, and these say so, beside the other choice -->
+              <Grid ColumnDefinitions="*,6,*" VerticalAlignment="Bottom" Margin="8" IsVisible="{Binding ShowsViewChoices}">
+                <Button Grid.Column="0" Classes="site more" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Add" Command="{Binding AddToViewCommand}" ToolTip.Tip="Add it beside what's open" AutomationProperties.Name="Add to what's open" />
+                <Button Grid.Column="2" Classes="site more" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Open alone" Command="{Binding OpenAloneCommand}" ToolTip.Tip="Close what's open and open this instead" AutomationProperties.Name="Open alone" />
+              </Grid>
               <StackPanel Classes="over" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8">
                 <Button Classes="site more" Classes.on="{Binding IsPinned}" Command="{Binding SwitchPinCommand}" ToolTip.Tip="{Binding PinText}" AutomationProperties.Name="{Binding PinText}"><Path Classes="icon" Data="{StaticResource IconPin}" /></Button>
                 <Button Classes="site more" Command="{Binding EditCommand}" ToolTip.Tip="{Binding EditText}" AutomationProperties.Name="Edit card"><Path Classes="icon" Data="{StaticResource IconEdit}" /></Button>
