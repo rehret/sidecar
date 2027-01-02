@@ -614,6 +614,34 @@ public sealed class ReferenceViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task A_web_page_card_beside_others_shows_its_website_and_switches_to_its_notes()
+    {
+        Write();
+        var reference = await Open();
+
+        reference.OpenOwnPage(CardOf(reference, "Ranks").Item);   // asked for its notes page, as from a search inside them
+        Assert.False(reference.Opened()!.ShowsSite);
+        Assert.True(reference.Opened()!.ShowsNotesPage);
+
+        CardOf(reference, "Keys").OpenAloneCommand.Execute(null);
+        reference.AddToView(CardOf(reference, "Ranks").Item);
+        var (keys, ranks) = (reference.Panes.Panes[0].Item, reference.Panes.Panes[1].Item);
+        Assert.True(ranks.ShowsSite);
+        Assert.False(ranks.ShowsNotesPage);
+        Assert.Equal("Notes", ranks.SiteSwitchText);
+        Assert.False(keys.ShowsSite);   // a table has no website
+
+        ranks.SwitchSiteCommand.Execute(null);
+        Assert.False(ranks.ShowsSite);
+        Assert.True(ranks.ShowsNotesPage);
+        keys.SwitchSiteCommand.Execute(null);
+        Assert.False(keys.ShowsSite);
+
+        CardOf(reference, "Ranks").OpenAloneCommand.Execute(null);
+        Assert.True(reference.Opened()!.ShowsSite);
+    }
+
+    [Fact]
     public async Task What_opens_from_elsewhere_takes_the_place_of_one_pane_or_joins_several()
     {
         Write();

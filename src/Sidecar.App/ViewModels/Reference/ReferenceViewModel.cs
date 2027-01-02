@@ -457,16 +457,24 @@ public sealed partial class ReferenceViewModel : ObservableObject, ITellsWhatHap
     {
         if (Files is not { } files) return;
         Open();
-        if (FindPane(item) is null) Panes.AddRight(NewPane(files, item));
+        if (FindPane(item) is null) Panes.AddRight(ShowingSite(NewPane(files, item)));
         ShowsAll = false;
         messenger.Send(new ScreenUsed());
     }
 
-    /// <summary>Closes what's open and opens this on its own: its own page, as it would be in a pane, a web page card's too.</summary>
+    /// <summary>Closes what's open and opens this on its own, as it would be in a pane: a web page card shows its website.</summary>
     public void OpenAlone(ReferenceItem item)
     {
         CloseItem();
         OpenOwnPage(item);
+        if (FindPane(item) is { } pane) ShowingSite(pane.Item);
+    }
+
+    /// <summary>A web page card added to what's open shows the website itself.</summary>
+    private static ReferenceItemViewModel ShowingSite(ReferenceItemViewModel screen)
+    {
+        screen.ShowsSite = screen.IsPage;
+        return screen;
     }
 
     private ItemPane<ReferenceItemViewModel>? FindPane(ReferenceItem item) => Panes.Panes.FirstOrDefault(p => p.Item.Item.IsSameEntry(item));

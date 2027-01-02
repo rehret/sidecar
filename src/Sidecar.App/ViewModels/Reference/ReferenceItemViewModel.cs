@@ -103,6 +103,15 @@ public sealed partial class ReferenceItemViewModel : ObservableObject
     public string? Highlighted => (Item as WebPageCard)?.Text;
     public bool HasHighlighted => Highlighted is not null;
     public bool IsPage => Item.Kind == ReferenceKind.Page;
+
+    /// <summary>A web page card shows the website itself rather than its notes page, as when it's added beside others.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsNotesPage)), NotifyPropertyChangedFor(nameof(SiteSwitchText))] private bool showsSite;
+
+    public bool ShowsNotesPage => IsPage && !ShowsSite;
+    public string SiteSwitchText => ShowsSite ? "Notes" : "Website";
+
+    /// <summary>Between the website and its notes page.</summary>
+    [RelayCommand] private void SwitchSite() => ShowsSite = IsPage && !ShowsSite;
     public string? Address => (Item as WebPageCard)?.Url;
     public bool IsPinned => owner.IsPinned(Item);
     public string PinText => IsPinned ? "Take out of the sidebar" : "Pin to the sidebar";

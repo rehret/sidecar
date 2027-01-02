@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.VisualTree;
+using Sidecar.App.Controls;
 using Sidecar.App.ViewModels;
 using Sidecar.App.ViewModels.Reference;
 using Sidecar.App.Views.Reference;
@@ -61,7 +62,7 @@ public sealed class SideBySideTests : IDisposable
         var panes = screen.FindControl<PaneLayoutView>("OpenItems")!;
         var byName = reference.Cards.ToDictionary(c => c.Name, c => c.Item);
         ReferenceItemViewModel Item(string name) => reference.Panes.Panes.Single(p => p.Item.Name == name).Item;
-        Border PaneView(string name) => panes.GetVisualDescendants().OfType<Border>().Single(b => b.Child is ContentControl c && c.Content == Item(name));
+        Border PaneView(string name) => panes.GetVisualDescendants().OfType<Border>().Single(b => b.Child is ReferenceItemView v && v.DataContext == Item(name));
         Control Named(Visual within, string name) => within.GetVisualDescendants().OfType<Control>().First(c => c.Name == name);
         void Click(Visual view)
         {
@@ -114,16 +115,34 @@ public sealed class SideBySideTests : IDisposable
         Assert.All(row.Children.OfType<GridSplitter>(), d => Assert.NotEqual(frame, Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(d.Background).Color));
         var bar = Named(PaneView("Second encounter"), ReferenceItemView.PaneBarName);
 
+        // Added beside the others, a web page card shows its website; the one opened for its notes doesn't.
+        SiteView SiteIn(string name) => PaneView(name).GetVisualDescendants().OfType<SiteView>().Single();
+        Assert.True(SiteIn("Second encounter").IsEffectivelyVisible);
+        Assert.Equal(new Uri("https://x.example/second"), SiteIn("Second encounter").WebView!.Source);
+        Assert.False(SiteIn("Symbols").IsEffectivelyVisible);
+        var secondSite = SiteIn("Second encounter").WebView;
+        var secondView = PaneView("Second encounter").GetVisualDescendants().OfType<ReferenceItemView>().Single();
+
         // Drag the second encounter by it, near its end, onto the bottom edge of the symbols.
         var from = Middle(bar, 0.3, 0.5);
         var onto = Middle(PaneView("Symbols"), 0.5, 0.92);
         window.MouseDown(from, MouseButton.Left);
         window.MouseMove(new Point(from.X - 20, from.Y));
         window.MouseMove(onto);
+        Assert.False(SiteIn("First encounter").WebView!.IsVisible);   // hidden while dragging, so the shading shows over its pane
         window.MouseUp(onto, MouseButton.Left);
         Draw(window);
+        Assert.True(SiteIn("First encounter").WebView!.IsVisible);
 
         Assert.Equal("[[Symbols / Second encounter] | First encounter]", Describe(reference.Panes.Root));
+        Assert.Same(secondView, PaneView("Second encounter").GetVisualDescendants().OfType<ReferenceItemView>().Single());   // moved, a picture keeps its zoom
+        Assert.Same(secondSite, SiteIn("Second encounter").WebView);   // and a website its page
+
+        // Its bar switches between the website and its notes.
+        Click(PaneView("Second encounter").GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && AutomationName(b) == "Website or notes"));
+        Assert.False(SiteIn("Second encounter").IsEffectivelyVisible);
+        Click(PaneView("Second encounter").GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && AutomationName(b) == "Website or notes"));
+        Assert.True(SiteIn("Second encounter").IsEffectivelyVisible);
         Assert.Same(first, PaneView("First encounter"));   // the same view, so a picture keeps its zoom
         Assert.Contains(panes.GetVisualDescendants().OfType<Grid>(), g => g.RowDefinitions.Count == 3);
 

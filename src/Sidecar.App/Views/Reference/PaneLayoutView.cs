@@ -1,10 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.VisualTree;
 using Sidecar.App.ViewModels.Reference;
 
@@ -18,8 +15,6 @@ public sealed class PaneLayoutView : Panel
 {
     // The theme makes a GridSplitter at least 6 wide; a narrower column lets it cover the pane beside it.
     private const double LeastWidth = 300, LeastHeight = 140, DragStart = 6, DividerSize = 6;
-
-    private static readonly IDataTemplate ItemTemplate = new FuncDataTemplate<ReferenceItemViewModel>((_, _) => new ReferenceItemView());
 
     private readonly Border tree = new();
     private readonly Border dropMark = new() { Classes = { "dropMark" }, IsVisible = false, IsHitTestVisible = false, Opacity = 0.35 };
@@ -79,16 +74,9 @@ public sealed class PaneLayoutView : Panel
     private Border PaneViewOf(ReferenceItemViewModel item)
     {
         if (paneViews.TryGetValue(item, out var known)) return known;
-        var view = new Border
-        {
-            Child = new ContentControl
-            {
-                Content = item,
-                ContentTemplate = ItemTemplate,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                VerticalContentAlignment = VerticalAlignment.Stretch,
-            },
-        };
+        // The item's view itself, not a template for it: a template is applied again each time the pane is put back,
+        // as when it's moved, and a new view would lose a picture's zoom and a website's page.
+        var view = new Border { Child = new ReferenceItemView { DataContext = item } };
         paneViews[item] = view;
         return view;
     }
@@ -157,6 +145,7 @@ public sealed class PaneLayoutView : Panel
         {
             if (Math.Abs(at.X - drag.From.X) < DragStart && Math.Abs(at.Y - drag.From.Y) < DragStart) return;
             drag.IsMoving = true;
+            CoverSites(true);
             e.Pointer.Capture(this);
             Cursor = new Cursor(StandardCursorType.DragMove);
         }
@@ -178,9 +167,16 @@ public sealed class PaneLayoutView : Panel
 
     private void EndDrag()
     {
+        if (drag?.IsMoving == true) CoverSites(false);
         drag = null;
         dropMark.IsVisible = false;
         Cursor = null;
+    }
+
+    /// <summary>Websites are drawn over the window by Windows, so they're hidden while a pane is dragged, or the shading wouldn't show over them.</summary>
+    private void CoverSites(bool covered)
+    {
+        foreach (var site in this.GetVisualDescendants().OfType<Controls.SiteView>()) site.IsCovered = covered;
     }
 
     /// <summary>The pane under a point, other than the one being dragged, and the edge of it the point is near.</summary>
